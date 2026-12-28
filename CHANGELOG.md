@@ -13,17 +13,48 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ## [Unreleased]
 
-### Changed
+### Added
 
-- Claude: upgrade `@anthropic-ai/claude-agent-sdk` and the managed pin from `0.3.353` to `0.3.354` (Claude Code `2.1.354`). The runtime corrects structured output reported as success when a content filter stopped the reply, `query()` ending before a woken background subagent could report, and `forkSession` dropping skill instructions and the active `/goal` after compact.
+- Bot Evolution: add durable Bot Home, Behaviors, Actions, learning/evolution MCP tools, updated Profile UI, and mobile Bot Home client wiring for workspace bots.
+- File preview: support automatic read-only mode across local and remote reads, enforce read-only guards in code, Markdown, and diff editors, preserve unsaved drafts across permission transitions, and display a `Read Only` badge next to `LspStatusPill`.
+- Cross-harness session handoff: add "Hand Off to" in desktop and mobile model pickers to move idle sessions to another harness while keeping collaborators, settling predecessors on the first successor reply, showing handed-off row badges, and rendering read-only predecessor history above a handoff divider with a direct session link; rename the fork quote action to "Mention in New Session".
+- Codex: offer auto-resume for 5-hour usage limit errors, move Fast Mode into the model picker, enable persistent effort for bots, and align the mobile persistent effort slider with desktop.
+- Sidebar: show a green corner dot for a project folder with a streaming or background turn (red still takes precedence when waiting on input or unread).
+- Bots: mark Sandbox and Sandbox (GUI) choices as coming soon until SuperOne can issue its own tokens.
 
 ### Fixed
 
-- Mini-apps: attach a session lease when opening an app inside a session and when submitting or cancelling a tool intercept, so the runtime lease check accepts the desktop call.
-- Mini-apps: load app icons from the registered `<appId>.<hash>` origin. API v2 rejects a bare app id.
-- Mini-apps: regenerate SuperOne types in a packaged app from the bundled shared declarations. Packaged builds do not include `packages/shared/src`.
+- Git: share untracked added-line counting across desktop, remote nodes, and mobile so diff stats match, route mobile linked-worktree status through the owning project with `cwd`, and match desktop clean-checkout summaries.
+- Bots: build and start a sandbox bot container before announcing it (cleaning up on failure), open a bot panel with Bot Home when its home thread cannot start (returning to the parked session or main bot on delete), bind purged-bot session lookups positionally for `better-sqlite3`, and suppress pin errors for already-deleted remote nodes.
+- Session & collaboration: drop queued mailbox wakes for messages already acknowledged by a retrieve (including deferred remote acks).
+- Mini-apps: open without a lease when `acquireLease` throws `not_found` for an unsent draft session.
+- Desktop: harden the main ESM shim and add a pinned desktop layout bridge.
 
-## [0.91.2-alpha] - 2026-12-22
+## [0.92.0-alpha] - 2026-12-28
+
+### Added
+
+- Bot Evolution: add durable Bot Home, Behaviors, Actions, learning/evolution MCP tools, updated Profile UI, and mobile Bot Home client wiring for workspace bots.
+- File preview: support automatic read-only mode across local and remote reads (checking parent directory writability for remote atomic writes and using a Windows `r+` probe), enforce read-only guards in `CodeFileEditor`, `MarkdownEditor`, and `DiffHunkHoverCard`, preserve unsaved drafts across permission transitions, and show a `Read Only` badge next to `LspStatusPill`.
+- Cross-harness session handoff: add the "Hand Off to" menu in the model selector and mobile model picker, propagate `continuedFrom`/`continuedIn` across runtime/node storage, list rows, `session.load`, and transcript windows, render preloaded read-only predecessor history above an ornamental handoff divider with a direct-link `SessionChip`, show handed-off row badges, keep collaborators and settle predecessors on first successor reply, and rename the fork quote action to "Mention in New Session".
+- Codex: offer auto-resume for 5-hour usage limit errors, move Fast Mode into the model picker, enable persistent effort for bots, and align the mobile persistent effort slider with desktop (dedicated toggle, fallback while a goal is active, ultra/persistent marquee and glow).
+- Sidebar: show a green corner dot for a project folder with a streaming or background turn (red still takes precedence when waiting on input or unread).
+- Bots: mark Sandbox and Sandbox (GUI) choices as coming soon until SuperOne can issue its own tokens.
+
+### Fixed
+
+- Git: share untracked added-line counting via `@superone/runtime/git` so desktop, remote nodes, and mobile report identical diff stats, route mobile linked-worktree status through the owning project with `cwd`, and match desktop clean-checkout summaries.
+- Bots: build and start a sandbox bot container before announcing it (cleaning up both on failure, skipping unsigned `sbx`, avoiding registry pull for local GUI base), open a bot panel with Bot Home filling the window when its home thread cannot start (returning to the parked session or main bot on delete), bind purged-bot session lookups positionally for `better-sqlite3`, and return no pins when a deleted remote node is already gone.
+- Session & collaboration: drop queued mailbox wakes for messages already acknowledged by a retrieve (including deferred remote acks).
+- Mini-apps: open without a lease when `acquireLease` throws `not_found` for an unsent draft session.
+- Desktop: harden the main ESM shim and add a pinned desktop layout bridge.
+- Mobile: guard missing `restored.state` when reading continuation IDs in `ChatRuntime`.
+
+### Tests
+
+- Clear ESLint errors across desktop, mobile, and `chat-view`, remove the `git-added-lines` re-export shim, move `findCachedBot` into `@/lib/bots-cache`, replace new Codex harness branches in bot dialogs/stores with shared capability/strategy helpers, use scalable `text-2xs` on `SessionHandoffBadge`, and add `session_continuations` to sqlite test DDLs.
+
+## [0.91.2] - 2026-12-22
 
 ### Changed
 

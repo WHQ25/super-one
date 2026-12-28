@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { addedLinesReadCount, countAddedLines, resetAddedLinesCache } from './git-added-lines'
+import { addedLinesReadCount, countAddedLines, resetAddedLinesCache } from '@superone/runtime/git'
 
 const trash: string[] = []
 

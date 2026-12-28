@@ -82,15 +82,17 @@ export function BotDecisionSelect({
     return counts
   }, [groups])
 
-  const selectedMatch = useMemo(() => {
-    if (!value) return null
+  let selectedMatch: { group: (typeof groups)[number]; model: (typeof groups)[number]['models'][number] } | null = null
+  if (value) {
     for (const group of groups) {
       if (group.credential.id !== value.credentialId) continue
       const model = group.models.find((item) => item.id === value.modelId)
-      if (model) return { group, model }
+      if (model) {
+        selectedMatch = { group, model }
+        break
+      }
     }
-    return null
-  }, [groups, value])
+  }
 
   const triggerLabel = !value
     ? t(`${P}.decisionModelOff`)

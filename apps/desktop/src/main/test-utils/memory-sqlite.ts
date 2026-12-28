@@ -58,7 +58,7 @@ export const COLLABORATION_TABLES_DDL = `
     updated_at TEXT NOT NULL,
     PRIMARY KEY (credential_hash, session_id)
   );
-  CREATE TABLE session_continuations (
+  CREATE TABLE IF NOT EXISTS session_continuations (
     from_session_id TEXT PRIMARY KEY,
     to_session_id TEXT NOT NULL,
     created_at TEXT NOT NULL
@@ -66,6 +66,11 @@ export const COLLABORATION_TABLES_DDL = `
 `
 
 export const CORE_TABLES_DDL = `
+  CREATE TABLE IF NOT EXISTS session_continuations (
+    from_session_id TEXT PRIMARY KEY,
+    to_session_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
   CREATE TABLE projects (
     id TEXT PRIMARY KEY,
     path TEXT UNIQUE NOT NULL,

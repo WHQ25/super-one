@@ -27,7 +27,7 @@ describe('Bot Home upgrade and lifecycle verification (M9)', () => {
 
   afterEach(() => {
     for (const db of dbs.splice(0)) {
-      try { db.close() } catch {}
+      try { db.close() } catch { continue }
     }
     for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true })
   })

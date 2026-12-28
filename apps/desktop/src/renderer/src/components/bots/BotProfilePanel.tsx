@@ -15,6 +15,7 @@ import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import type { PermissionMode, SandboxMode, SessionAgentLaunchSettings, SessionAgentProfile } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import { HARNESS_PROFILE_OPTIONS } from '@superone/shared/agent-launch-options'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import {
   BOT_HARNESS_IDS,
@@ -427,7 +428,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
       else delete runtime.options
     }
     if ('serviceTier' in patch) {
-      if (runtime.harnessId === 'codex' && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()) {
+      if (HARNESS_PROFILE_OPTIONS[runtime.harnessId].includes('fastMode') && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()) {
         runtime.serviceTier = patch.serviceTier.trim()
       } else {
         delete runtime.serviceTier
@@ -459,7 +460,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
       if (!merged.permissionMode) delete merged.permissionMode
       if (!merged.sandboxMode) delete merged.sandboxMode
       if (!merged.options || Object.keys(merged.options).length === 0) delete merged.options
-      if (merged.harnessId !== 'codex' || !merged.serviceTier) delete merged.serviceTier
+      if (!HARNESS_PROFILE_OPTIONS[merged.harnessId].includes('fastMode') || !merged.serviceTier) delete merged.serviceTier
       return merged
     })
     await api.update({ id: bot.id, spec: { ...bot.spec, runtimes: nextRuntimes } })

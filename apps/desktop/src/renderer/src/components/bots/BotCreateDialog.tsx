@@ -78,7 +78,7 @@ export function botRuntimeFromLaunchChoice(
   if (settings.fastMode !== undefined && HARNESS_PROFILE_OPTIONS[harnessId].includes('fastMode')) {
     options.fastMode = settings.fastMode
   }
-  const serviceTier = harnessId === 'codex' && settings.serviceTier !== undefined
+  const serviceTier = HARNESS_PROFILE_OPTIONS[harnessId].includes('fastMode') && settings.serviceTier !== undefined
     ? (typeof settings.serviceTier === 'string' ? (settings.serviceTier.trim() || undefined) : null)
     : undefined
   return {

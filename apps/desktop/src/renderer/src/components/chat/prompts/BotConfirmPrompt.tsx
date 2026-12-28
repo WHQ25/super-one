@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Bot, ChevronDown, Pencil, Trash2 } from 'lucide-react'
 import type { HarnessId, PermissionRequest } from '@superone/shared/agent-types'
+import { HARNESS_PROFILE_OPTIONS } from '@superone/shared/agent-launch-options'
 import {
   BOT_DRAFT_FIELD,
   BOT_HARNESS_IDS,
@@ -179,7 +180,7 @@ export function BotConfirmPrompt({
     permissionMode: spec.runtime.permissionMode ?? null,
     sandboxMode: spec.runtime.sandboxMode ?? null,
     options: spec.runtime.options ?? null,
-    ...(spec.runtime.harnessId === 'codex' ? { serviceTier: spec.runtime.serviceTier ?? null } : {}),
+    ...(HARNESS_PROFILE_OPTIONS[spec.runtime.harnessId].includes('fastMode') ? { serviceTier: spec.runtime.serviceTier ?? null } : {}),
     avatar: spec.avatar ?? null,
     harnessId: spec.runtime.harnessId,
     acpAgentId: spec.runtime.acpAgentId ?? null,
@@ -291,7 +292,7 @@ export function BotConfirmPrompt({
         else delete nextRuntime.options
       }
       if ('serviceTier' in patch) {
-        if (nextRuntime.harnessId === 'codex' && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()) {
+        if (HARNESS_PROFILE_OPTIONS[nextRuntime.harnessId].includes('fastMode') && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()) {
           nextRuntime.serviceTier = patch.serviceTier.trim()
         } else {
           delete nextRuntime.serviceTier

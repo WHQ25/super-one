@@ -144,6 +144,7 @@ export class BotHomeService {
       try {
         listener(event)
       } catch {
+        continue
       }
     }
   }
@@ -279,7 +280,8 @@ export class BotHomeService {
           if (ok !== false) {
             db.prepare('UPDATE bot_homes SET legacy_migrated = ? WHERE home_id = ?').run(LEGACY_HOME_MIGRATION_VERSION, row.homeId)
           }
-        } catch {
+        } catch (err) {
+          console.warn('[bot-home] legacy migrate failed', err)
         }
       }
     }

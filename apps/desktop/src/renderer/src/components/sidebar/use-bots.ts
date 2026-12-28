@@ -1,31 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
+import { EMPTY_BOTS, botListStoreFor, findCachedBot } from '@/lib/bots-cache'
 
-const NONE: BotSummary[] = []
-
-/** One list and one change subscription per API, however many components read it. */
-interface BotListStore {
-  bots: BotSummary[]
-  listeners: Set<() => void>
-  stop: (() => void) | null
-  /** Counts list requests, so an older answer never replaces a newer one. */
-  request: number
-}
-
-const stores = new WeakMap<BotManagementAPI, BotListStore>()
-
-function storeFor(api: BotManagementAPI): BotListStore {
-  let store = stores.get(api)
-  if (!store) {
-    store = { bots: NONE, listeners: new Set(), stop: null, request: 0 }
-    stores.set(api, store)
-  }
-  return store
-}
+export { findCachedBot }
 
 function subscribe(api: BotManagementAPI, listener: () => void): () => void {
-  const store = storeFor(api)
+  const store = botListStoreFor(api)
   store.listeners.add(listener)
   if (!store.stop) {
     const load = () => {
@@ -44,23 +25,13 @@ function subscribe(api: BotManagementAPI, listener: () => void): () => void {
     if (store.listeners.size === 0) {
       store.stop?.()
       store.stop = null
-      // Nobody is listening for changes any more: the next reader starts from a fresh list.
-      store.bots = NONE
+      store.bots = EMPTY_BOTS
     }
   }
 }
 
-export function findCachedBot(
-  botId: string,
-  api: BotManagementAPI | undefined = window.app?.bots,
-): BotSummary | undefined {
-  if (!api) return undefined
-  return stores.get(api)?.bots.find((bot) => bot.id === botId)
-}
-
-/** The bots list, re-read whenever main says a bot's row changed. Empty while the feature is off. */
 export function useBots(enabled: boolean, api: BotManagementAPI | undefined = window.app?.bots): BotSummary[] {
   const active = enabled ? api : undefined
   const subscribeActive = useCallback((listener: () => void) => (active ? subscribe(active, listener) : () => {}), [active])
-  return useSyncExternalStore(subscribeActive, () => (active ? storeFor(active).bots : NONE))
+  return useSyncExternalStore(subscribeActive, () => (active ? botListStoreFor(active).bots : EMPTY_BOTS))
 }

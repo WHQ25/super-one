@@ -332,12 +332,13 @@ export function ChatTranscriptBody({
     () => (projectPath && continuedFrom ? { projectPath, sessionId: continuedFrom, plainSession: true, readOnly: true } : null),
     [continuedFrom, projectPath],
   )
+  const [now] = useState(() => Date.now())
   const predecessorItems = useMemo(() => {
     if (!continuedFrom || !projectPath || !predecessorScope || predecessor.messages.length === 0) {
       return []
     }
     const predRows = transcriptView(predecessor.messages).rows
-    const predDateSep = dateSeparators(predecessor.messages, Date.now())
+    const predDateSep = dateSeparators(predecessor.messages, now)
     const predNotices = partitionFooterNotices(predecessor.messages, { compactError: null, disabled: false })
     return buildVirtualTranscriptItems({
       rows: predRows,
@@ -376,6 +377,7 @@ export function ChatTranscriptBody({
     activeVoiceSessionId,
     continuedFrom,
     modelCatalog,
+    now,
     openBotRun,
     openBotVoice,
     predecessor.messages,
@@ -383,7 +385,7 @@ export function ChatTranscriptBody({
     projectPath,
   ])
 
-  const handoffDividerElement = continuedFrom && projectPath ? (
+  const handoffDividerElement = useMemo(() => (continuedFrom && projectPath ? (
     <SessionHandoffDividerView
       projectPath={projectPath}
       predecessorId={continuedFrom}
@@ -393,7 +395,7 @@ export function ChatTranscriptBody({
       empty={predecessor.loaded && predecessor.messages.length === 0}
       onRetry={predecessor.retry}
     />
-  ) : null
+  ) : null), [continuedFrom, predecessor.error, predecessor.loaded, predecessor.loading, predecessor.messages.length, predecessor.retry, predecessor.title, projectPath])
 
   const transcriptItems = useMemo(() => {
     if (!continuedFrom || !projectPath || !handoffDividerElement) return virtualItems

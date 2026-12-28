@@ -27,7 +27,7 @@ describe('BotHomeService (M1 durable Home, tasks, interactions, delivery)', () =
 
   afterEach(() => {
     for (const db of dbs.splice(0)) {
-      try { db.close() } catch {}
+      try { db.close() } catch { continue }
     }
     for (const dir of temps.splice(0)) {
       rmSync(dir, { recursive: true, force: true })

@@ -40,9 +40,13 @@ export function BotRuntimesPanel({ botId, api = window.app?.bots, initialRuntime
 
   useEffect(() => {
     if (initialRuntimes) return
-    void load(false)
+    let cancelled = false
+    void Promise.resolve().then(() => { if (!cancelled) void load(false) })
     const stop = api?.onChanged?.(() => { void load(true) })
-    return () => { stop?.() }
+    return () => {
+      cancelled = true
+      stop?.()
+    }
   }, [api, initialRuntimes, load])
 
   if (loading) {

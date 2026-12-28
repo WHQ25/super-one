@@ -81,8 +81,12 @@ export function BotFilesPanel({
     setError('')
   }
   useEffect(() => {
-    void fetchFiles()
-  }, [fetchFiles])
+    let cancelled = false
+    api.files(botId)
+      .then((next) => { if (!cancelled) setFiles(next) })
+      .catch((err) => { if (!cancelled) setError(message(err)) })
+    return () => { cancelled = true }
+  }, [api, botId])
 
   if (error && !files) {
     return (

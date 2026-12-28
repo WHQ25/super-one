@@ -1,4 +1,4 @@
-import { createContext, useCallback, useMemo, type ReactNode } from 'react'
+import { createContext, createElement, useCallback, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { Forward } from 'lucide-react'
@@ -44,7 +44,7 @@ function HarnessBrandIcon({ option }: { option: Pick<SuggestionHarnessOption, 'p
   if (!Icon) return null
   return (
     <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
-      <Icon status="default" size={16} renderLevel="compact" />
+      {createElement(Icon, { status: 'default', size: 16, renderLevel: 'compact' })}
     </span>
   )
 }

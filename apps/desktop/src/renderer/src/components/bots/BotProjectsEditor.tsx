@@ -38,7 +38,7 @@ export function BotProjectsEditor({
   const { t } = useTranslation()
   const [adding, setAdding] = useState(false)
   const projectSessions = useChatStore((s) => s.projectSessions)
-  const projects = bot.spec.projects ?? []
+  const projects = useMemo(() => bot.spec.projects ?? [], [bot.spec.projects])
   const isHost = bot.spec.computer.kind === 'host'
 
   const candidatePaths = useMemo(() => {

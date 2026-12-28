@@ -313,7 +313,9 @@ export function BotFriendlyFileTree({
   }, [botId, fileRoot, t])
 
   useEffect(() => {
-    void load(false)
+    let cancelled = false
+    void Promise.resolve().then(() => { if (!cancelled) void load(false) })
+    return () => { cancelled = true }
   }, [load])
 
   const toggleSection = (id: string) => {

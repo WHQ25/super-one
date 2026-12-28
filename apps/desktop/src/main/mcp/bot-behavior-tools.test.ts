@@ -27,7 +27,7 @@ describe('bot_behavior MCP tool', () => {
     sessionBotMock.mockReset()
     isEnabledMock.mockReturnValue(true)
     for (const db of dbs.splice(0)) {
-      try { db.close() } catch {}
+      try { db.close() } catch { continue }
     }
     for (const dir of dirs.splice(0)) removeBehaviorTreeForce(dir)
   })

@@ -692,6 +692,7 @@ export function listBotDebugSessions(botId: string): BotSessionDebugRow[] {
       })
     }
   } catch {
+    return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
   return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }

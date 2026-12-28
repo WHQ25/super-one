@@ -376,6 +376,7 @@ describe('db-sessions session query + mapping', () => {
         provider_session_id TEXT, provider_id TEXT, provider TEXT, acp_agent_id TEXT, tags_json TEXT,
         seen_completed_message_id TEXT, last_user_message_at TEXT, bot_id TEXT, bot_role TEXT, bot_control TEXT
       );
+      CREATE TABLE session_continuations (from_session_id TEXT PRIMARY KEY, to_session_id TEXT NOT NULL, created_at TEXT NOT NULL);
       INSERT INTO projects VALUES ('p', '/work/p', 'p', NULL);`)
     const sessions: Array<{ id: string; title: string; tags: string[] | string | null }> = [
       { id: 'tag-exact', title: 'Fix the tunnel', tags: ['remote-node', 'bugfix'] },
@@ -641,7 +642,7 @@ it('lists external-parent children through the local environment with project an
     is_automation INTEGER, automation_id TEXT, provider_session_id TEXT, provider_id TEXT, provider TEXT,
     acp_agent_id TEXT, selected_model TEXT, tags_json TEXT, remote_controller_json TEXT,
     seen_completed_message_id TEXT, last_user_message_at TEXT, bot_id TEXT, bot_role TEXT, bot_control TEXT
-  ); CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT);`)
+  ); CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT); CREATE TABLE session_continuations (from_session_id TEXT PRIMARY KEY, to_session_id TEXT NOT NULL, created_at TEXT NOT NULL);`)
   const insert = db.prepare('INSERT INTO sessions (id, project_id, title, created_at, remote_controller_json, is_settled) VALUES (?, ?, ?, ?, ?, ?)')
   for (const [id, project, parent, settled] of [['child', 'p', 'external-parent', 0], ['other', 'p', 'other-parent', 0], ['elsewhere', 'other', 'external-parent', 0], ['settled', 'p', 'external-parent', 1]] as const) {
     insert.run(id, project, id, '2026-11-06T00:00:00Z', JSON.stringify({ clientSessionId: 'c', externalParent: { sessionId: parent } }), settled)
@@ -663,7 +664,7 @@ it('lists a child whose parent runs on another machine as a root, and nests a lo
     is_automation INTEGER, automation_id TEXT, provider_session_id TEXT, provider_id TEXT, provider TEXT,
     acp_agent_id TEXT, selected_model TEXT, tags_json TEXT, remote_controller_json TEXT,
     seen_completed_message_id TEXT, last_user_message_at TEXT, bot_id TEXT, bot_role TEXT, bot_control TEXT
-  ); CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT);`)
+  ); CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT); CREATE TABLE session_continuations (from_session_id TEXT PRIMARY KEY, to_session_id TEXT NOT NULL, created_at TEXT NOT NULL);`)
   const insert = db.prepare('INSERT INTO sessions (id, project_id, title, created_at) VALUES (?, ?, ?, ?)')
   for (const id of ['parent', 'local-child', 'node-child']) insert.run(id, 'p', id, '2026-12-08T00:00:00Z')
   const grant = db.prepare('INSERT INTO session_collaboration_grants (child_session_id, parent_session_id, kind, config_json) VALUES (?, ?, ?, ?)')

@@ -29,7 +29,7 @@ export function SessionHandoffBadge({
       title={label}
       aria-label={label}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary',
+        'inline-flex shrink-0 items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-1.5 py-px text-2xs font-medium text-primary',
         className,
       )}
     >

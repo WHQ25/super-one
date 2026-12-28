@@ -14,12 +14,6 @@ beforeEach(() => {
 })
 afterEach(() => { rmSync(root, { recursive: true, force: true }) })
 
-function note(path: string, text: string): void {
-  const file = join(botHome, 'memory', path)
-  mkdirSync(join(file, '..'), { recursive: true })
-  writeFileSync(file, text, 'utf8')
-}
-
 describe('botFilesView and botFilePath for MACHINE.md', () => {
   it('ensures and scopes MACHINE.md per computer', () => {
     const hostView = botFilesView(botHome, root)

@@ -10,8 +10,8 @@ import { botPermissionMode, type BotRuntime } from '@superone/shared/bot'
 import { isBotHomeId } from '@superone/shared/bot-home'
 import type { BotHomeEntry, BotHomeInteraction, BotHomeReadPage } from '@superone/shared/bot-home'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { findCachedBot } from '@/components/sidebar/use-bots'
-import { seedNewSession } from '@/harness-ui/strategies'
+import { findCachedBot } from '@/lib/bots-cache'
+import { HARNESS_STRATEGIES, seedNewSession } from '@/harness-ui/strategies'
 import { useBotHomeStore } from '@/stores/bot-home-store'
 import { createDefaultPerSessionState } from '../defaults'
 import type { ChatStore, PerSessionState, ProjectState } from '../types'
@@ -88,25 +88,22 @@ export function applyBotRuntimeToSession(
     || (!isAcp && session.acpAgentId !== null)
   const nextApiProviderId = 'apiProviderId' in runtime ? (runtime.apiProviderId ?? null) : session.apiProviderId
   const nextPermissionMode = botPermissionMode(runtime) ?? session.permissionMode
+  const selectionAccess = HARNESS_STRATEGIES[runtime.harnessId].selection
+  const currentSelection = selectionAccess.read(session)
   const shouldUpdateModel = Boolean(runtime.model && (harnessChanged || !session.modelUserChosen))
   const nextModel = shouldUpdateModel ? runtime.model! : session.selectedModel
-  const nextCodexModel = shouldUpdateModel && runtime.harnessId === 'codex'
-    ? runtime.model!
-    : session.selectedCodexModel
   const parsedEffort = toEffortLevel(runtime.effort)
   const shouldUpdateEffort = Boolean(parsedEffort && (harnessChanged || !session.effortUserChosen))
   const nextEffort = shouldUpdateEffort ? parsedEffort : session.selectedEffort
-  const nextCodexEffort = shouldUpdateEffort && runtime.harnessId === 'codex'
-    ? (parsedEffort as PerSessionState['selectedCodexReasoningEffort'])
-    : session.selectedCodexReasoningEffort
+  const selectionChanged = (shouldUpdateModel && currentSelection.model !== nextModel)
+    || (shouldUpdateEffort && currentSelection.effort !== nextEffort)
   if (
     !harnessChanged
     && nextApiProviderId === session.apiProviderId
     && nextPermissionMode === session.permissionMode
     && nextModel === session.selectedModel
-    && nextCodexModel === session.selectedCodexModel
     && nextEffort === session.selectedEffort
-    && nextCodexEffort === session.selectedCodexReasoningEffort
+    && !selectionChanged
   ) {
     return session
   }
@@ -124,13 +121,17 @@ export function applyBotRuntimeToSession(
   next.acpAgentId = isAcp ? (runtime.acpAgentId ?? next.acpAgentId ?? null) : null
   next.apiProviderId = nextApiProviderId
   next.permissionMode = nextPermissionMode
+  const selectionChange: { model?: string | null; effort?: string | null } = {}
   if (shouldUpdateModel) {
     next.selectedModel = nextModel
-    if (runtime.harnessId === 'codex') next.selectedCodexModel = nextCodexModel
+    selectionChange.model = nextModel
   }
   if (shouldUpdateEffort) {
     next.selectedEffort = nextEffort
-    if (runtime.harnessId === 'codex') next.selectedCodexReasoningEffort = nextCodexEffort
+    selectionChange.effort = nextEffort
+  }
+  if (selectionChange.model !== undefined || selectionChange.effort !== undefined) {
+    Object.assign(next, selectionAccess.patch(selectionChange))
   }
   return next
 }
@@ -230,6 +231,7 @@ async function fetchBotRuntime(
       const bots = await botsApi.list()
       return bots.find((item) => item.id === botId)?.spec.runtime
     } catch {
+      return findCachedBot(botId, botsApi)?.spec.runtime
     }
   }
   return findCachedBot(botId, botsApi)?.spec.runtime

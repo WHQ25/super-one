@@ -69,6 +69,10 @@ const ALLOWED: Record<string, { targets: string[]; reason: string }> = {
     targets: ['components/chat/chat-shared', 'components/chat/markdown/rhai-highlight'],
     reason: 'reuses the Streamdown code plugin and the Rhai grammar from chat markdown',
   },
+  'stores/bot-home-store.test.ts': {
+    targets: ['components/sidebar/bot-fixtures'],
+    reason: 'uses the sidebar bot fixtures',
+  },
   'stores/bot-session-maximize.test.ts': {
     targets: ['components/bots/use-active-bot', 'components/sidebar/bot-fixtures'],
     reason: 'uses the bot DM predicate and the sidebar bot fixtures',

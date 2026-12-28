@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentProfileConfirmEditor, AgentProfileDraft, HarnessId, PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import { launchDefaultsFromConfig } from '@superone/shared/agent-launch-defaults'
-import { agentProfileOptionRows, agentProfileOptionsForModel, isModelBoundOption, setAgentProfileOptionRow, type AgentProfileOptionKey } from '@superone/shared/agent-launch-options'
+import { HARNESS_PROFILE_OPTIONS, agentProfileOptionRows, agentProfileOptionsForModel, isModelBoundOption, setAgentProfileOptionRow, type AgentProfileOptionKey } from '@superone/shared/agent-launch-options'
 import { resolveHarnessControls } from '@/harness-ui/controls'
 import type { LaunchModelPatch } from '@/harness-ui/launch-model'
 import { LaunchSettingsBar } from '../../launch-settings-bar'
@@ -38,7 +38,7 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
       userDefault: t(`${P}.userDefault`),
       on: t(`${P}.on`),
       off: t(`${P}.off`),
-    }).filter((row) => !(harnessId === 'codex' && row.id === 'fastMode')),
+    }).filter((row) => !(HARNESS_PROFILE_OPTIONS[harnessId].includes('fastMode') && row.id === 'fastMode')),
     [harnessId, catalog, model, draft.options, optionDefaults, t],
   )
 
@@ -60,7 +60,7 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
     }
     if (optionsChanged) next.options = nextOptions
     if ('serviceTier' in patch) {
-      next.serviceTier = harnessId === 'codex' && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()
+      next.serviceTier = HARNESS_PROFILE_OPTIONS[harnessId].includes('fastMode') && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()
         ? patch.serviceTier.trim()
         : null
     }

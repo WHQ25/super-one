@@ -115,10 +115,8 @@ export function MarkdownEditor({ content, diskContent, filePath, readOnly = fals
   const [prevReadOnly, setPrevReadOnly] = useState(readOnly)
   if (prevReadOnly !== readOnly) {
     setPrevReadOnly(readOnly)
-    if (readOnly) {
-      setTableMenu(null)
-      setMathEdit(null)
-    }
+    setTableMenu(null)
+    setMathEdit(null)
   }
   const editorRef = useRef<ReturnType<typeof useEditor>>(null)
 
@@ -203,7 +201,7 @@ export function MarkdownEditor({ content, diskContent, filePath, readOnly = fals
       MediaImageNode,
       RawMediaNode,
       ...htmlSchemas,
-      ...createMathExtensions({ onEdit: (target) => { if (!readOnlyRef.current) setMathEdit(target) } }),
+      ...createMathExtensions({ onEdit: setMathEdit }),
       SlashCommand,
       Placeholder.configure({ placeholder: ({ editor: ed }) => (ed.isEditable ? 'Start writing…' : '') }),
     ],

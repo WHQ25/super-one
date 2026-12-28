@@ -24,6 +24,8 @@ export const useBotFileTreePref = create<BotFileTreePrefState>((set) => ({
         else window.localStorage.removeItem(STORAGE_KEY)
       }
     } catch {
+      set({ showBotRawFiles: next })
+      return
     }
     set({ showBotRawFiles: next })
   },

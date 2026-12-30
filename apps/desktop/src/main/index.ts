@@ -44,6 +44,7 @@ import {
   parseGitStatusOutput,
   parseGitStatusFiles,
   readDirtyShortstat,
+  readGitHeadBranch,
   resolveEntryStatusPair,
   GIT_TREE_STATUS_ARGS,
   type GitStatusPair,
@@ -3745,25 +3746,41 @@ function registerIpcHandlers(): void {
   // often follows a checkout the user just made, and must not read a stale one.
   const gitInfoCoalescer = new AsyncCoalescer<GitInfoResult>()
 
-  ipcMain.handle(AgentIpcChannels.GIT_INFO, (_event, folderPath: string) =>
-    gitInfoCoalescer.get(folderPath, async () => {
+  ipcMain.handle(AgentIpcChannels.GIT_BRANCH, async (_event, folderPath: string) => {
+    if (parseRemoteProjectKey(folderPath)) {
+      const { getEnvironmentHost } = await import('./environment')
+      const { getRemoteGitInfo } = await import('./environment/remote-file-tree')
+      const info = await getRemoteGitInfo(getEnvironmentHost(), folderPath, { stats: false }).catch(() => null)
+      return info?.branch ?? null
+    }
+    return readGitHeadBranch(folderPath)
+  })
+
+  ipcMain.handle(AgentIpcChannels.GIT_INFO, (_event, folderPath: string, options?: { stats?: boolean }) => {
+    const includeStats = options?.stats !== false
+    return gitInfoCoalescer.get(`${includeStats ? 'full' : 'fast'}:${folderPath}`, async () => {
       const startedAt = Date.now()
       try {
         if (parseRemoteProjectKey(folderPath)) {
           const { getEnvironmentHost } = await import('./environment')
           const { getRemoteGitInfo } = await import('./environment/remote-file-tree')
-          return getRemoteGitInfo(getEnvironmentHost(), folderPath)
+          return getRemoteGitInfo(getEnvironmentHost(), folderPath, options)
         }
-        let branch: string
-        try {
-          branch = await gitRun(folderPath, ['rev-parse', '--abbrev-ref', 'HEAD'], undefined, GIT_READ_OPTS)
-        } catch {
-          const ref = await gitRun(folderPath, ['symbolic-ref', 'HEAD'], undefined, GIT_READ_OPTS)
-          branch = ref.replace('refs/heads/', '')
+        let branch = await readGitHeadBranch(folderPath)
+        if (!branch) {
+          try {
+            branch = await gitRun(folderPath, ['rev-parse', '--abbrev-ref', 'HEAD'], undefined, GIT_READ_OPTS)
+          } catch {
+            const ref = await gitRun(folderPath, ['symbolic-ref', 'HEAD'], undefined, GIT_READ_OPTS)
+            branch = ref.replace('refs/heads/', '')
+          }
         }
-        const status = await gitRun(folderPath, ['status', '--porcelain', '-uall'], undefined, GIT_READ_OPTS)
+        const statusArgs = includeStats
+          ? ['status', '--porcelain', '-uall']
+          : ['status', '--porcelain']
+        const status = await gitRun(folderPath, statusArgs, undefined, GIT_READ_OPTS)
         const files = status ? status.split('\n').filter(Boolean).length : 0
-        const { insertions, deletions } = files > 0
+        const { insertions, deletions } = files > 0 && includeStats
           ? await readDirtyShortstat(
               folderPath,
               (args) => gitRun(folderPath, args, undefined, GIT_READ_OPTS),
@@ -3777,16 +3794,12 @@ function registerIpcHandlers(): void {
           ...(files > 0 ? { dirty: { files, insertions, deletions } } : {}),
         }
       } catch (err) {
-        // `null` means "not a repo" and makes ChatStatusBar offer "Init Git".
-        // Only git's own not-a-repository answer earns that; any other failure
-        // (no binary, unaccepted Xcode license, dubious ownership) is reported
-        // so the bar can show why instead of offering an init that would fail too.
         if (isNotGitRepoError(err)) return null
         logGitFailure('GIT_INFO', folderPath, err, existsSync(join(folderPath, '.git')))
         return { branch: null, error: gitErrorMessage(err) }
       }
-    }),
-  )
+    })
+  })
 
   ipcMain.handle(AgentIpcChannels.GIT_IS_REPO, async (_event, folderPath: string) => {
     if (parseRemoteProjectKey(folderPath)) {

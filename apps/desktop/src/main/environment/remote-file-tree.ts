@@ -26,6 +26,7 @@ import type {
   GitFileContent,
   GitFileDiff,
   GitInfo,
+  GitInfoOptions,
   GitInfoResult,
   WorktreeEntry,
   WorktreeInfo,
@@ -318,6 +319,7 @@ async function fetchRemoteGitStatusRaw(
   host: EnvironmentHost,
   ctx: RemoteProjectContext,
   statusCwd?: string,
+  opts?: GitInfoOptions,
 ): Promise<{
   isRepo?: boolean
   branch?: string | null
@@ -329,11 +331,16 @@ async function fetchRemoteGitStatusRaw(
   statusCwd ??= ctx.cwd
   const gw = asRemoteGitGateway(host.getGateway(ctx.environmentId))
   if (!gw) return null
-  const cacheKey = `${ctx.connectionId}:${ctx.projectId}:${statusCwd ?? ''}`
+  const includeStats = opts?.stats !== false
+  const cacheKey = `${ctx.connectionId}:${ctx.projectId}:${statusCwd ?? ''}:${includeStats ? 'full' : 'fast'}`
   return remoteGitStatusCoalescer.get(cacheKey, async () => {
+    const rpcOpts = {
+      ...(statusCwd ? { cwd: statusCwd } : {}),
+      ...(includeStats ? {} : { stats: false }),
+    }
     return (await gw.gitStatus(
       ctx.projectId,
-      statusCwd ? { cwd: statusCwd } : undefined,
+      Object.keys(rpcOpts).length > 0 ? rpcOpts : undefined,
     )) as {
       isRepo?: boolean
       branch?: string | null
@@ -975,7 +982,7 @@ export async function saveRemoteProjectFile(
  */
 type RemoteGitGateway = {
   resolveWorkspaceCwd?: (projectId: string, cwd: string) => Promise<{ cwd: string }>
-  gitStatus: (projectId: string, opts?: { cwd?: string }) => Promise<unknown>
+  gitStatus: (projectId: string, opts?: { cwd?: string; stats?: boolean }) => Promise<unknown>
   gitHeadWatchStart?: (projectId: string, opts?: { cwd?: string }) => Promise<{ watchId: string } | null>
   gitHeadWatchWait?: (watchId: string, waitMs?: number) => Promise<{ changed: boolean; closed?: boolean }>
   gitHeadWatchStop?: (watchId: string) => Promise<void>
@@ -1052,21 +1059,23 @@ type RemoteGitStatusPayload = {
 async function fetchRemoteGitStatusForFolder(
   host: EnvironmentHost,
   folderPath: string,
+  opts?: GitInfoOptions,
 ): Promise<RemoteGitStatusPayload | null> {
   const remote = parseRemoteProjectKey(folderPath)
   if (!remote) return null
   const ctx = await resolveRemoteProjectContext(host, folderPath, { registerIfMissing: false })
   if (ctx) {
-    return fetchRemoteGitStatusRaw(host, ctx)
+    return fetchRemoteGitStatusRaw(host, ctx, undefined, opts)
   }
   const known = host.connections.listKnown().find((k) => k.connectionId === remote.connectionId)
   if (!known) return null
   const gw = asRemoteGitGateway(host.getGateway(known.environmentId))
   if (!gw) return null
   const projects = await host.listProjects(remote.connectionId)
+  const rpcOpts = opts?.stats === false ? { cwd: remote.path, stats: false } : { cwd: remote.path }
   for (const p of projects) {
     try {
-      const status = (await gw.gitStatus(p.projectId, { cwd: remote.path })) as RemoteGitStatusPayload
+      const status = (await gw.gitStatus(p.projectId, rpcOpts)) as RemoteGitStatusPayload
       if (status?.isRepo) return status
     } catch {
       // this project could not answer; try the next one
@@ -1078,10 +1087,11 @@ async function fetchRemoteGitStatusForFolder(
 export async function getRemoteGitInfo(
   host: EnvironmentHost,
   folderPath: string,
+  opts?: GitInfoOptions,
 ): Promise<GitInfoResult> {
   if (!parseRemoteProjectKey(folderPath)) return null
   try {
-    return mapStatusToGitInfo(await fetchRemoteGitStatusForFolder(host, folderPath))
+    return mapStatusToGitInfo(await fetchRemoteGitStatusForFolder(host, folderPath, opts))
   } catch (err) {
     // The node answers `isRepo: false` for a plain folder and throws when git
     // itself fails (see cli git-service `statusForCwd`) — keep that distinction
@@ -1323,7 +1333,7 @@ async function loadRemoteWorktreeInfo(
     if (!gw) return null
     // Parallel: status (coalesced with status-bar) + worktree list.
     const [status, rawWts] = await Promise.all([
-      fetchRemoteGitStatusRaw(host, ctx),
+      fetchRemoteGitStatusRaw(host, ctx, undefined, { stats: false }),
       typeof gw.gitWorktrees === 'function'
         ? gw.gitWorktrees(ctx.projectId).catch(() => [])
         : Promise.resolve([]),

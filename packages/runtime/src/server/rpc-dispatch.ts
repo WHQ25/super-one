@@ -1761,7 +1761,13 @@ async function handleGitStatus(payload: unknown, ctx: RpcContext): Promise<RpcRe
   try {
     const projectId = String(p.projectId ?? '')
     const cwd = typeof p.cwd === 'string' ? p.cwd : null
-    if (p.divergence === true) return { result: await ctx.workspaceGit.statusAt(projectId, cwd, { divergence: true }) }
+    const opts = {
+      ...(p.divergence === true ? { divergence: true } : {}),
+      ...(p.stats === false ? { stats: false } : {}),
+    }
+    if (opts.divergence || opts.stats === false) {
+      return { result: await ctx.workspaceGit.statusAt(projectId, cwd, opts) }
+    }
     return {
       result: cwd
         ? await ctx.workspaceGit.statusAt(projectId, cwd)

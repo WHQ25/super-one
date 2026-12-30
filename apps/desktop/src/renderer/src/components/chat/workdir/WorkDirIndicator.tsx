@@ -238,26 +238,30 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
 
   const refreshMainCheckout = useCallback(() => {
     if (!currentFolder || isGitRepo === false) return
-    window.app.getGitInfo(currentFolder).then((info) => {
+    window.app.getGitInfo(currentFolder, { stats: false }).then((info) => {
       setMainBranch((prev) => info?.branch || prev)
       setMainDirty(info?.dirty)
       setCheckoutResolvedFolder(currentFolder)
     }).catch(() => {})
   }, [currentFolder, isGitRepo])
 
-  // The chip names the shared checkout's branch before the popover opens.
-  // A missing read must not clear the name: session switches were painting
-  // "Local Checkout" until this RPC returned.
   useEffect(() => {
     if (!currentFolder || isGitRepo === false) return
     let cancelled = false
+    let infoSettled = false
     const read = () => {
-      window.app.getGitInfo(currentFolder).then((info) => {
+      window.app.getGitInfo(currentFolder, { stats: false }).then((info) => {
         if (cancelled) return
-        // A null branch must not wipe a name we already show. Switching sessions
-        // was landing on "Local Checkout" for the gap before the real HEAD arrived.
+        infoSettled = true
         setMainBranch((prev) => info?.branch || prev)
         setMainDirty(info?.dirty)
+        setCheckoutResolvedFolder(currentFolder)
+      }).catch(() => {})
+    }
+    if (typeof window.app.getGitBranch === 'function') {
+      window.app.getGitBranch(currentFolder).then((branch) => {
+        if (cancelled || infoSettled || !branch) return
+        setMainBranch((prev) => branch || prev)
         setCheckoutResolvedFolder(currentFolder)
       }).catch(() => {})
     }
@@ -270,7 +274,7 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
 
   const refreshActiveDirty = useCallback(() => {
     if (!activeGitPath) return
-    window.app.getGitInfo(activeGitPath).then((info) => {
+    window.app.getGitInfo(activeGitPath, { stats: false }).then((info) => {
       const next = knownDirty(info)
       setActiveDirty((prev) => (sameDirty(prev, next) ? prev : next))
     }).catch(() => {})
@@ -291,7 +295,7 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
   useEffect(() => {
     if (!activeGitPath) return
     let cancelled = false
-    window.app.getGitInfo(activeGitPath).then((info) => {
+    window.app.getGitInfo(activeGitPath, { stats: false }).then((info) => {
       if (cancelled) return
       const next = knownDirty(info)
       setActiveDirty((prev) => (sameDirty(prev, next) ? prev : next))
@@ -352,6 +356,13 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
           }
         }))
         setWtMetas(metas)
+        if (activePath) {
+          const activeEntry = nonMain.find((e) => sameWorktreePath(e.path, activePath))
+          if (activeEntry) {
+            const next = metas[activeEntry.path]?.dirty
+            setActiveDirty((prev) => (sameDirty(prev, next) ? prev : next))
+          }
+        }
       } else {
         setWtMetas({})
       }
@@ -360,7 +371,7 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
     } finally {
       setBranchesLoading(false)
     }
-  }, [currentFolder, isGitRepo])
+  }, [currentFolder, isGitRepo, activePath])
 
   // Every checkout lists its own git remotes; pull requests stay on this computer's.
   const loadCheckoutSources = useCallback(async () => {

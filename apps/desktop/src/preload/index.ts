@@ -8,7 +8,7 @@ import { collaborationMailbox } from './collaboration-mailbox'
 import { mediaComposerAPI } from './media-composer-api'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import { AgentIpcChannels, type AgentEvent, type NativeContextMenuItemSpec, type AgentPrewarmHint, type BashOutputEvent, type CodexExternalAgentItem, type CodexMcpOauthLoginOptions, type ProviderEndpointTestResponse, type DiscoverModelsResult, type RemoteDeviceConfig, type WorktreeActivateRequest, type WorktreeHandoffResult, type WorktreeAssignResult, type BranchImportResult, type CheckoutFromSourceRequest, type CheckoutProgress, type CheckoutSource, type CheckoutSourceBranchesResult, type CheckoutSourcesInfo, type LocalBranchSource, type GitDirtyStatus, type HookSavePayload, type TerminalEvent, type TerminalListItem, type TerminalSnapshot, type HarnessId, type BrowserAudioState, type BrowserCertError, type BrowserDownloadItem, type BrowserOpenTabRequest, type SpeechSpeakRequest, type SpeechSpeakClip, type SpeechSpeakResult, type SpeechSavedResult, type SpeechVoiceCatalogResult, type SpeechVoicePreviewResult, type ThemeMode, type ComputerUseDisplayInfo, type ComputerUseViewfinderClaim, type ComputerUseViewfinderFrame, type RealtimeVoiceStartRequest, type RealtimeTimelineResult, type CodexVoiceSettings } from '@superone/shared/agent-types'
+import { AgentIpcChannels, type AgentEvent, type NativeContextMenuItemSpec, type AgentPrewarmHint, type BashOutputEvent, type CodexExternalAgentItem, type CodexMcpOauthLoginOptions, type ProviderEndpointTestResponse, type DiscoverModelsResult, type RemoteDeviceConfig, type WorktreeActivateRequest, type WorktreeHandoffResult, type WorktreeAssignResult, type BranchImportResult, type CheckoutFromSourceRequest, type CheckoutProgress, type CheckoutSource, type CheckoutSourceBranchesResult, type CheckoutSourcesInfo, type LocalBranchSource, type GitDirtyStatus, type GitInfoOptions, type HookSavePayload, type TerminalEvent, type TerminalListItem, type TerminalSnapshot, type HarnessId, type BrowserAudioState, type BrowserCertError, type BrowserDownloadItem, type BrowserOpenTabRequest, type SpeechSpeakRequest, type SpeechSpeakClip, type SpeechSpeakResult, type SpeechSavedResult, type SpeechVoiceCatalogResult, type SpeechVoicePreviewResult, type ThemeMode, type ComputerUseDisplayInfo, type ComputerUseViewfinderClaim, type ComputerUseViewfinderFrame, type RealtimeVoiceStartRequest, type RealtimeTimelineResult, type CodexVoiceSettings } from '@superone/shared/agent-types'
 import type { McpbInstallRequest } from '@superone/shared/mcpb-types'
 import type { MobileAppDownloads } from '@superone/shared/mobile-updates'
 import type { TerminalCommandRule } from '@superone/shared/terminal-command-rules'
@@ -2590,8 +2590,10 @@ const appAPI = {
   },
 
   // Git
-  getGitInfo: (folderPath: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.GIT_INFO, folderPath),
+  getGitBranch: (folderPath: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.GIT_BRANCH, folderPath),
+  getGitInfo: (folderPath: string, options?: GitInfoOptions) =>
+    ipcRenderer.invoke(AgentIpcChannels.GIT_INFO, folderPath, options),
   getGitIsRepo: (folderPath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.GIT_IS_REPO, folderPath),
   gitInit: (folderPath: string) =>

@@ -579,11 +579,12 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
   }
 
   /** `divergence`: also the tracked ref and how many commits are not pushed. */
-  async gitStatus(projectId: string, opts?: { cwd?: string; divergence?: boolean }): Promise<unknown> {
+  async gitStatus(projectId: string, opts?: { cwd?: string; divergence?: boolean; stats?: boolean }): Promise<unknown> {
     return this.client.rpc('git.status', {
       projectId,
       ...(opts?.cwd ? { cwd: opts.cwd } : {}),
       ...(opts?.divergence ? { divergence: true } : {}),
+      ...(opts?.stats === false ? { stats: false } : {}),
     })
   }
 

@@ -321,6 +321,26 @@ describe('getRemoteGitInfo / isRepo / branches', () => {
     expect(await getRemoteGitIsRepo(host, 'remote:conn-1:/work/app')).toBe(true)
   })
 
+  it('forwards stats: false and isolates fast and full status caches', async () => {
+    const gitStatus = vi.fn().mockImplementation(async (_projectId: string, opts?: { stats?: boolean }) => ({
+      isRepo: true,
+      branch: 'main',
+      dirty: true,
+      porcelain: ' M a.ts\n',
+      insertions: opts?.stats === false ? 0 : 9,
+      deletions: opts?.stats === false ? 0 : 2,
+    }))
+    const host = mockHost({
+      getGateway: () => ({ gitStatus }),
+    })
+    const fast = await getRemoteGitInfo(host, 'remote:conn-1:/work/app', { stats: false })
+    const full = await getRemoteGitInfo(host, 'remote:conn-1:/work/app')
+    expect(fast).toEqual({ branch: 'main', dirty: { files: 1, insertions: 0, deletions: 0 } })
+    expect(full).toEqual({ branch: 'main', dirty: { files: 1, insertions: 9, deletions: 2 } })
+    expect(gitStatus).toHaveBeenNthCalledWith(1, 'proj-1', { stats: false })
+    expect(gitStatus).toHaveBeenNthCalledWith(2, 'proj-1', undefined)
+  })
+
   it('reads worktree statistics under the owning project without registering another project', async () => {
     const gitStatus = vi.fn().mockResolvedValue({
       isRepo: true,

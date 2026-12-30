@@ -2029,6 +2029,10 @@ export interface GitDirtyStatus {
   deletions: number
 }
 
+export interface GitInfoOptions {
+  stats?: boolean
+}
+
 export interface GitInfo {
   branch: string
   dirty?: GitDirtyStatus
@@ -4980,6 +4984,7 @@ export const AgentIpcChannels = {
   AGENTS_READ_FILE: 'agents:read-file',
 
   // Git
+  GIT_BRANCH: 'app:git-branch',
   GIT_INFO: 'app:git-info',
   GIT_IS_REPO: 'app:git-is-repo',
   GIT_INIT: 'app:git-init',

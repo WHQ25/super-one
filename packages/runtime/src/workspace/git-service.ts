@@ -79,6 +79,7 @@ export interface GitStatusResult {
 export interface GitStatusOptions {
   /** Also report what the checkout has that its remote lacks (one more `git` call without an upstream). */
   divergence?: boolean
+  stats?: boolean
 }
 
 export interface GitDiffResult {
@@ -173,11 +174,14 @@ export class WorkspaceGitService {
       return { isRepo: false, branch: null, dirty: false, ahead: 0, behind: 0, porcelain: '' }
     }
     try {
-      // Single process: branch header + file lines. No --ignored (expensive on large trees).
-      const raw = await this.read(cwd, ['status', '--porcelain=v1', '-b', '-uall'])
+      const includeStats = opts?.stats !== false
+      const statusArgs = includeStats
+        ? ['status', '--porcelain=v1', '-b', '-uall']
+        : ['status', '--porcelain=v1', '-b']
+      const raw = await this.read(cwd, statusArgs)
       const parsed = parseBranchPorcelain(raw)
       const dirty = parsed.porcelain.trim().length > 0
-      const shortstat = dirty
+      const shortstat = dirty && includeStats
         ? await readDirtyShortstat(cwd, (args) => this.read(cwd, args), { hasUntracked: /^\?\? /m.test(parsed.porcelain) })
         : { insertions: 0, deletions: 0 }
       return {

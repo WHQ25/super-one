@@ -89,6 +89,16 @@ describe('WorkspaceGitService worktree activate', () => {
     expect(st.deletions).toBe(0)
   })
 
+  it('status skips shortstat when stats is false', async () => {
+    writeFileSync(join(dir, 'README.md'), 'changed\n')
+    writeFileSync(join(dir, 'added.ts'), 'a\nb\nc')
+    const st = await svc.status('p1', { stats: false })
+    expect(st.isRepo).toBe(true)
+    expect(st.dirty).toBe(true)
+    expect(st.insertions).toBe(0)
+    expect(st.deletions).toBe(0)
+  })
+
   it('reports unpushed work on request, with and without an upstream', async () => {
     expect(await svc.status('p1')).not.toHaveProperty('unpushedCommits')
     // No upstream: commits on no remote count as unpushed.

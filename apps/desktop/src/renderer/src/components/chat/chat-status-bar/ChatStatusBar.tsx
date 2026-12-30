@@ -325,14 +325,14 @@ export function ChatStatusBar() {
 
   const refreshGitInfo = useCallback(async () => {
     if (!gitFolder) return
+    applyGitInfo(await window.app.getGitInfo(gitFolder, { stats: false }))
+  }, [gitFolder, applyGitInfo])
+
+  const refreshGitInfoFull = useCallback(async () => {
+    if (!gitFolder) return
     applyGitInfo(await window.app.getGitInfo(gitFolder))
   }, [gitFolder, applyGitInfo])
 
-  // Initial read for the project. Everything after this is event-driven — git
-  // state only changes when someone acts on the repo, and every actor that can
-  // do so already gives us a signal.
-  // Another folder starts over during render. Optimistic: assume a git repo
-  // until proven otherwise so the Local chip paints immediately.
   const [gitReadFor, setGitReadFor] = useState<typeof gitFolder | null>(null)
   if (gitReadFor !== gitFolder) {
     setGitReadFor(gitFolder)
@@ -344,12 +344,25 @@ export function ChatStatusBar() {
     if (!gitFolder) return
 
     let cancelled = false
-    window.app.getGitInfo(gitFolder).then((info) => {
+    let infoSettled = false
+    if (typeof window.app.getGitBranch === 'function') {
+      window.app.getGitBranch(gitFolder).then((branch) => {
+        if (cancelled || infoSettled || !branch) return
+        setGitInfo((prev) => prev?.branch === branch ? prev : { branch })
+        setIsGitRepo(true)
+        setGitError(null)
+      }).catch(() => {})
+    }
+    window.app.getGitInfo(gitFolder, { stats: false }).then((info) => {
       if (cancelled) return
+      infoSettled = true
       if (info?.branch == null) setGitInfo(null)
       applyGitInfo(info)
     }).catch(() => {
-      if (!cancelled) setIsGitRepo(false)
+      if (!cancelled) {
+        infoSettled = true
+        setIsGitRepo(false)
+      }
     })
     return () => { cancelled = true }
   }, [gitFolder, applyGitInfo])
@@ -580,7 +593,7 @@ export function ChatStatusBar() {
             gitError={gitError}
             isInWorktree={isInWorktree}
             sessionGitBranch={sessionGitBranch}
-            refreshGitInfo={refreshGitInfo}
+            refreshGitInfo={refreshGitInfoFull}
             onInitialized={() => setIsGitRepo(true)}
           />
         )}

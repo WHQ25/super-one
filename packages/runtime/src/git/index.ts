@@ -15,6 +15,7 @@ export {
   type WorktreePorcelainEntry,
 } from './worktree-porcelain'
 export { gitRun, type GitRunOptions } from './run'
+export { parseGitHeadContent, readGitHeadBranch } from './head'
 export { withRepoLock } from './repo-lock'
 export {
   GIT_READ_OPTS,

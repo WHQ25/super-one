@@ -144,7 +144,7 @@ export interface WorkspaceGitPort {
   readonly servedMethods?: ReadonlySet<string>
   status(projectId: string): Promise<unknown>
   /** `divergence`: also the tracked ref and the unpushed commit count (`GitStatusOptions`). */
-  statusAt(projectId: string, absolutePath?: string | null, opts?: { divergence?: boolean }): Promise<unknown>
+  statusAt(projectId: string, absolutePath?: string | null, opts?: { divergence?: boolean; stats?: boolean }): Promise<unknown>
   resolveHeadTarget?(projectId: string, absolutePath?: string | null): Promise<{ dir: string; file: string } | null>
   diff(projectId: string, opts?: { staged?: boolean; path?: string; cwd?: string }): Promise<unknown>
   branches(projectId: string, absolutePath?: string | null): Promise<unknown>

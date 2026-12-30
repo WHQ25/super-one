@@ -56,12 +56,14 @@ function setSessionStatus(status: AgentStatus): void {
 }
 
 const getWorktreeInfo = vi.fn<(folder: string) => Promise<WorktreeInfo>>()
-const getGitInfo = vi.fn<() => Promise<GitInfo>>(() => Promise.resolve({ branch: 'HEAD' }))
+const getGitBranch = vi.fn<(folder: string) => Promise<string | null>>(() => Promise.resolve(null))
+const getGitInfo = vi.fn<(folder: string, options?: { stats?: boolean }) => Promise<GitInfo>>(() => Promise.resolve({ branch: 'HEAD' }))
 
 beforeEach(() => {
   getWorktreeInfo.mockReset()
+  getGitBranch.mockReset().mockResolvedValue(null)
   getGitInfo.mockClear()
-  Object.assign(window.app, { getWorktreeInfo, getGitInfo })
+  Object.assign(window.app, { getWorktreeInfo, getGitBranch, getGitInfo })
   useChatStore.getState().ensureSession(PROJECT)
   useChatStore.setState({ activeProject: PROJECT })
   useChatStore.setState((state) => {
@@ -242,6 +244,22 @@ describe('merged status chip', () => {
     expect(screen.getByTitle('This PC · feat/mobile-live-activity')).toBeTruthy()
     expect(screen.queryByTitle(/Local Checkout/)).toBeNull()
     await act(async () => { await Promise.resolve() })
+  })
+
+  it('shows the fast branch before git info finishes and loads stats when opened', async () => {
+    let resolveGit: (info: GitInfo) => void = () => {}
+    getGitBranch.mockResolvedValue('feat/fast-head')
+    getGitInfo.mockImplementation((_folder, options) => {
+      if (options?.stats === false) return new Promise((resolve) => { resolveGit = resolve })
+      return Promise.resolve({ branch: 'feat/fast-head', dirty: { files: 2, insertions: 7, deletions: 1 } })
+    })
+    const user = userEvent.setup()
+    render(<WorkDirIndicator isGitRepo />)
+    await waitFor(() => expect(screen.getByTitle('This PC · feat/fast-head')).toBeTruthy())
+    expect(getGitInfo).toHaveBeenCalledWith(PROJECT, { stats: false })
+    resolveGit({ branch: 'feat/fast-head', dirty: { files: 1, insertions: 0, deletions: 0 } })
+    await user.click(screen.getByRole('button', { name: /feat\/fast-head/ }))
+    await waitFor(() => expect(getGitInfo).toHaveBeenCalledWith(PROJECT))
   })
 
   it('does not paint Local Checkout before the checkout branch arrives', async () => {

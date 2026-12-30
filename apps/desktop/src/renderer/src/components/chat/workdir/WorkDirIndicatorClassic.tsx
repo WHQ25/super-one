@@ -109,7 +109,7 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
 
   const refreshActiveDirty = useCallback(() => {
     if (!activeGitPath) return
-    window.app.getGitInfo(activeGitPath).then((info) => {
+    window.app.getGitInfo(activeGitPath, { stats: false }).then((info) => {
       const next = knownDirty(info)
       setActiveDirty((prev) => (sameDirty(prev, next) ? prev : next))
     }).catch(() => {})
@@ -132,7 +132,7 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
   useEffect(() => {
     if (!activeGitPath) return
     let cancelled = false
-    window.app.getGitInfo(activeGitPath).then((info) => {
+    window.app.getGitInfo(activeGitPath, { stats: false }).then((info) => {
       if (cancelled) return
       const next = knownDirty(info)
       setActiveDirty((prev) => (sameDirty(prev, next) ? prev : next))
@@ -182,10 +182,17 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
         }
       }))
       setWtMetas(metas)
+      if (activePath) {
+        const activeEntry = nonMain.find((e) => sameWorktreePath(e.path, activePath))
+        if (activeEntry) {
+          const next = metas[activeEntry.path]?.dirty
+          setActiveDirty((prev) => (sameDirty(prev, next) ? prev : next))
+        }
+      }
     } else {
       setWtMetas({})
     }
-  }, [currentFolder])
+  }, [currentFolder, activePath])
 
   const openPopover = useCallback((open: boolean) => {
     if (!open && currentFolder) {

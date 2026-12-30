@@ -116,14 +116,14 @@ describe('remote session worktree Git reads', () => {
       patchSession({ environmentSelection: { environmentId: 'office', selection: { kind: 'existing', path: WORKTREE } } })
     }
     render(<ChatStatusBar />)
-    await waitFor(() => expect(getGitInfo).toHaveBeenCalledWith(REMOTE_WORKTREE))
+    await waitFor(() => expect(getGitInfo).toHaveBeenCalledWith(REMOTE_WORKTREE, { stats: false }))
     expect(getGitInfo).not.toHaveBeenCalledWith(WORKTREE)
     expect(screen.queryByText('Git Unavailable')).toBeNull()
 
     getGitInfo.mockClear()
     act(() => patchSession({ status: 'streaming' }))
     act(() => patchSession({ status: 'idle' }))
-    await waitFor(() => expect(getGitInfo).toHaveBeenCalledWith(REMOTE_WORKTREE))
+    await waitFor(() => expect(getGitInfo).toHaveBeenCalledWith(REMOTE_WORKTREE, { stats: false }))
     expect(getGitInfo).not.toHaveBeenCalledWith(WORKTREE)
   })
 
@@ -138,7 +138,7 @@ describe('remote session worktree Git reads', () => {
       },
     })
     render(<WorkDirIndicator isGitRepo />)
-    await waitFor(() => expect(getGitInfo).toHaveBeenCalledWith(REMOTE_WORKTREE))
+    await waitFor(() => expect(getGitInfo).toHaveBeenCalledWith(REMOTE_WORKTREE, { stats: false }))
     expect(getGitInfo).not.toHaveBeenCalledWith(WORKTREE)
   })
 })

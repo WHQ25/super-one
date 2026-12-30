@@ -83,6 +83,7 @@ export interface SessionManagerPersistence {
   resolveProviderConfig?: (provider: SessionProvider, apiProviderId?: string | null) => unknown
   getActiveProvider?: (harnessId: HarnessId, apiProviderId: string | null) => RemoteActiveProvider | null
   getActiveDefaultApiProviderId?: (harnessId: HarnessId) => string | null
+  awaitReviewBaseline?: (sessionId: string) => Promise<void> | undefined
   onBeforeInterrupt?: (sessionId: string) => void
   /**
    * Project-level workspace folders (Edit Project).
@@ -383,6 +384,7 @@ export class SessionManagerImpl implements SessionManagerContract {
         ? (id) => resolveProviderConfig(getSessionProvider(provider.id) ?? provider, id)
         : undefined,
       getActiveDefaultApiProviderId: this.persistence.getActiveDefaultApiProviderId,
+      awaitReviewBaseline: this.persistence.awaitReviewBaseline,
       onBeforeInterrupt: this.persistence.onBeforeInterrupt
         ? () => this.persistence.onBeforeInterrupt!(sessionId)
         : undefined,
@@ -506,6 +508,7 @@ export class SessionManagerImpl implements SessionManagerContract {
         ? (id) => resolveProviderConfig(getSessionProvider(provider.id) ?? provider, id)
         : undefined,
       getActiveDefaultApiProviderId: this.persistence.getActiveDefaultApiProviderId,
+      awaitReviewBaseline: this.persistence.awaitReviewBaseline,
       onBeforeInterrupt: this.persistence.onBeforeInterrupt
         ? () => this.persistence.onBeforeInterrupt!(sessionId)
         : undefined,

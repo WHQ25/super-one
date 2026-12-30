@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react'
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReviewFileDiff } from '@superone/shared/review-types'
 import { ReviewDiffCanvas } from './ReviewDiffCanvas'
@@ -83,6 +83,41 @@ describe('ReviewDiffCanvas', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('loads only expanded, visible patches and reuses earlier pages', async () => {
+    const observer = mockOffscreenIntersectionObserver()
+    const getReviewPatch = vi.fn(async (_detail, offset) => ({
+      patch: SAMPLE_FILE.patch, next: offset === 0 ? 1500 : undefined,
+    }))
+    vi.stubGlobal('app', { getReviewPatch })
+    const detail = { sessionId: 'paging', path: SAMPLE_FILE.path, revision: 'first' }
+    const canvas = (collapsed: boolean) => (
+      <ReviewDiffCanvas file={{ ...SAMPLE_FILE, patch: '', detail }} scope="turn" workspaceRoot="/repo"
+        diffStyle="split" lspAllowed={false} lazyViewport collapsed={collapsed} />
+    )
+    const view = render(canvas(true))
+    expect(getReviewPatch).not.toHaveBeenCalled()
+    view.rerender(canvas(false))
+    expect(getReviewPatch).not.toHaveBeenCalled()
+    observer.emit(true)
+    await waitFor(() => expect(view.container.querySelector('diffs-container')).not.toBeNull())
+    const controls = () => view.container.querySelectorAll('button')
+    fireEvent.click(controls()[controls().length - 1])
+    await waitFor(() => expect(getReviewPatch).toHaveBeenCalledWith(detail, 1500))
+    await waitFor(() => expect(view.container.querySelector('diffs-container')).not.toBeNull())
+    fireEvent.click(controls()[controls().length - 2])
+    await waitFor(() => expect(view.container.querySelector('diffs-container')).not.toBeNull())
+    expect(getReviewPatch).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a large video metadata-only until preview is requested', () => {
+    const view = render(
+      <ReviewDiffCanvas file={{ ...IMAGE_FILE, path: 'clip.mp4', size: 123 }} scope="session" workspaceRoot="/repo"
+        diffStyle="split" lspAllowed={false} />,
+    )
+    expect(view.container.textContent).toContain('123 B')
+    expect(view.queryByTestId('mock-file-preview')).toBeNull()
   })
 
   it('gives a long path the full filename and leaves the directory to shrink', () => {

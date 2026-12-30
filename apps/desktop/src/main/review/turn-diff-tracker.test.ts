@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { memorySqlite } from '../test-utils/memory-sqlite'
 import { MainPluginHost } from '../kernel/main-plugin-host'
 import { createReviewMainPlugin, ReviewServiceToken } from './review-plugin'
 import { ensureSessionTurnDiffsSchema, listTurnDiffs, loadSessionNetDiff } from './turn-diff-repo'
+import { attachDetail, sessionPatch } from './review-patch'
 import * as git from './git-private-snapshot'
 
 const state = vi.hoisted(() => ({ temp: '', getDb: vi.fn() }))
@@ -131,11 +132,152 @@ describe('session review after a new snapshot baseline', () => {
     expect(netPaths()).toEqual(['first.txt', 'second.txt'])
   })
 
+  it('cancels a reverted file after release without counting edits between turns', async () => {
+    await edit('first.txt')
+    await host.shutdown()
+    mount()
+    writeFileSync(join(cwd, 'mine.txt'), 'outside the turn')
+    await begin()
+    rmSync(join(cwd, 'first.txt'))
+    finish()
+    await host.shutdown()
+    expect(netPaths()).toEqual([])
+    expect(listTurnDiffs(sid)).toHaveLength(2)
+  })
+
+  it('retains tracked ignored text and captures large text without binary blobs', async () => {
+    writeFileSync(join(cwd, 'tracked.txt'), 'before')
+    execFileSync('git', ['add', 'tracked.txt'], { cwd })
+    writeFileSync(join(cwd, '.gitignore'), '*.txt\n')
+    const index = readFileSync(join(cwd, '.git/index'))
+    const dir = await begin()
+    writeFileSync(join(cwd, 'tracked.txt'), 'after')
+    writeFileSync(join(cwd, 'ignored.txt'), 'ignored')
+    writeFileSync(join(cwd, 'clip.mp4'), Buffer.alloc(1024 * 1024, 0))
+    writeFileSync(join(cwd, 'large.csv'), 'example,1\n'.repeat(950000))
+    finish()
+    await host.shutdown()
+    const files = loadSessionNetDiff(sid)!.files
+    expect(netPaths()).toEqual(['clip.mp4', 'large.csv', 'tracked.txt'])
+    expect(files[0]).toMatchObject({ isBinary: true, size: 1024 * 1024 })
+    expect(files[1]).toMatchObject({ additions: 950000, patch: '' })
+    expect(files[1].versions?.after).toBeTruthy()
+    expect(readFileSync(join(cwd, '.git/index'))).toEqual(index)
+    expect(existsSync(dir)).toBe(false)
+  }, 15000)
+
+  it('keeps the original path when a renamed file is deleted after a restart', async () => {
+    writeFileSync(join(cwd, 'old.txt'), 'initial\n')
+    await begin()
+    renameSync(join(cwd, 'old.txt'), join(cwd, 'renamed.txt'))
+    finish()
+    await host.shutdown()
+    mount()
+    await begin()
+    rmSync(join(cwd, 'renamed.txt'))
+    finish()
+    await host.shutdown()
+    expect(loadSessionNetDiff(sid)?.files).toMatchObject([{ path: 'old.txt', status: 'deleted', deletions: 1 }])
+  })
+
+  it('persists actual multi-turn replacements, then cancels a full revert', async () => {
+    const file = join(cwd, 'code.ts')
+    writeFileSync(file, 'initial\n')
+    for (const value of ['middle', 'final']) {
+      await begin()
+      writeFileSync(file, value + '\n')
+      finish()
+      await host.shutdown()
+      mount()
+    }
+    const net = loadSessionNetDiff(sid)!
+    expect(net).toMatchObject({ totalAdditions: 1, totalDeletions: 1 })
+    const detail = attachDetail(sid, net.files[0]).detail!
+    if (!('sessionId' in detail)) throw new Error('Missing session detail')
+    expect((await sessionPatch(detail, 0)).patch).toContain('-initial\n+final')
+    await begin()
+    writeFileSync(file, 'initial\n')
+    finish()
+    await host.shutdown()
+    expect(netPaths()).toEqual([])
+  })
+
+  it('pages historical text after restart and loads only the selected turn', async () => {
+    await begin()
+    const text = Array.from({ length: 3100 }, (_, i) => i + ' ' + '字'.repeat(42)).join('\n')
+    writeFileSync(join(cwd, 'file.txt'), text)
+    finish()
+    await vi.waitFor(() => expect(netPaths()).toEqual(['file.txt']))
+    await begin()
+    writeFileSync(join(cwd, 'file.txt'), 'replacement\n')
+    finish()
+    await host.shutdown()
+    mount()
+    const tracker = host.services.require(ReviewServiceToken).tracker
+    const data = tracker.getSessionReviewData(sid, cwd, { scope: 'turn', turnIndex: 1 })
+    expect(data.sessionFiles).toEqual([])
+    expect(data.turns.map(turn => turn.files.length)).toEqual([1, 0])
+    const detail = attachDetail(sid, data.turns[0].files[0], 1).detail!
+    if (!('sessionId' in detail)) throw new Error('Missing session detail')
+    const first = await sessionPatch(detail, 0)
+    expect(first.next).toBe(1500)
+    const second = await sessionPatch(detail, first.next!)
+    expect(second.patch).toContain('@@ -0,0 +1501,1500 @@')
+    const last = await sessionPatch(detail, second.next!)
+    expect(last.next).toBeUndefined()
+    const restored = [first, second, last].flatMap(page =>
+      page.patch.trimEnd().split('\n').slice(4).filter(line => line.startsWith('+')).map(line => line.slice(1)))
+    expect(restored.join('\n')).toBe(text)
+    expect(loadSessionNetDiff(sid)).toMatchObject({ totalAdditions: 1, totalDeletions: 0 })
+    await expect(sessionPatch({ ...detail, revision: 'outdated' }, 0)).rejects.toThrow()
+  })
+
+  it('deduplicates content across sessions until both histories are deleted', async () => {
+    const first = sid
+    await edit('same.txt')
+    rmSync(join(cwd, 'same.txt'))
+    sid = randomUUID()
+    await edit('same.txt')
+    const chunks = () => state.getDb().prepare('SELECT count(*) AS n FROM review_chunks').get().n
+    expect(chunks()).toBe(1)
+    notifySessionsDeleted([first])
+    expect(chunks()).toBe(1)
+    expect(netPaths()).toEqual(['same.txt'])
+    notifySessionsDeleted([sid])
+    expect(chunks()).toBe(0)
+    expect(netPaths()).toBeUndefined()
+  })
+
+  it('drops an idle read-only baseline without retaining any content', async () => {
+    writeFileSync(join(cwd, 'readonly.csv'), 'line\n'.repeat(4000))
+    const dir = await begin()
+    const timer = vi.spyOn(globalThis, 'setTimeout')
+    finish()
+    await vi.waitFor(() => expect(netPaths()).toEqual([]))
+    expect(state.getDb().prepare('SELECT count(*) AS n FROM review_chunks').get().n).toBe(0)
+    const expire = timer.mock.calls.find(([, ms]) => ms === 60_000)?.[0]
+    expect(expire).toBeTypeOf('function')
+    if (typeof expire === 'function') expire()
+    await vi.waitFor(() => expect(existsSync(dir)).toBe(false))
+  })
+
+  it('shares one index across live sessions and releases it with the final owner', async () => {
+    const first = sid
+    const dir = await begin()
+    sid = randomUUID()
+    const second = await begin()
+    expect(second).toBe(dir)
+    const service = host.services.require(ReviewServiceToken)
+    service.cleanupSession(first)
+    expect(existsSync(dir)).toBe(true)
+    service.cleanupSession(sid)
+    await vi.waitFor(() => expect(existsSync(dir)).toBe(false))
+  })
+
   it('ignores a stale summary when the session resumes during the previous final diff', async () => {
     const gate = Promise.withResolvers<void>()
     const realDiff = git.diffPrivateTrees
     const diff = vi.spyOn(git, 'diffPrivateTrees')
-      .mockImplementationOnce(realDiff)
       .mockImplementationOnce(async (...args) => {
         await gate.promise
         return realDiff(...args)
@@ -144,9 +286,12 @@ describe('session review after a new snapshot baseline', () => {
       await begin()
       writeFileSync(join(cwd, 'first.txt'), 'first')
       finish()
-      await vi.waitFor(() => expect(diff).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(diff).toHaveBeenCalledOnce())
       notifySessionSettled(sid)
-      await edit('second.txt')
+      await begin()
+      writeFileSync(join(cwd, 'second.txt'), 'second')
+      finish()
+      await vi.waitFor(() => expect(diff).toHaveBeenCalledTimes(2))
     } finally {
       gate.resolve()
     }

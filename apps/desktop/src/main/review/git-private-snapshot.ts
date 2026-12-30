@@ -1,9 +1,10 @@
+import { createReadStream } from 'node:fs'
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type {
   ReviewCommitInfo,
+  ReviewDetail,
   ReviewFileContentsPair,
   ReviewFileDiff,
   ReviewRepoInfo,
@@ -11,17 +12,14 @@ import type {
   ReviewWorkspaceFilter,
 } from '@superone/shared/review-types'
 import { GIT_UTF8_PATHS_ARGS } from '@superone/runtime/git/run'
+import { CHANGE_ARGS, gitOutput, gitStream, parseChanges, privateEnv } from './review-git'
+import { binaryFile, emptyIndex, refreshIndex, type CaptureIndex } from './worktree-index'
 import { ensureShellPath } from '../shell-path'
-import {
-  countPatchLines,
-  normalizePosixPath,
-  splitUnifiedDiffByFile,
-  sumFileDiffTotals,
-  synthesizeAddedFilePatch,
-} from './patch-utils'
+import { normalizePosixPath, sumFileDiffTotals } from './patch-utils'
+import { patchPage, singleSidePatch } from './review-patch'
 
 const GIT_MAX_BUFFER = 24 * 1024 * 1024
-const MAX_UNTRACKED_TEXT_BYTES = 512 * 1024
+const MAX_LSP_BYTES = 2 * 1024 * 1024
 
 export interface GitRepoInfo {
   repoRoot: string
@@ -79,25 +77,9 @@ export async function resolveGitRepoInfo(cwd: string): Promise<GitRepoInfo | nul
 export async function capturePrivateTreeSnapshot(
   repo: GitRepoInfo,
   snapshotDir: string,
+  index: CaptureIndex = emptyIndex(),
 ): Promise<string | null> {
-  const privateObjects = join(snapshotDir, 'objects')
-  await mkdir(privateObjects, { recursive: true })
-  const tempIndex = join(snapshotDir, `idx-${randomUUID()}`)
-  const env = {
-    GIT_INDEX_FILE: tempIndex,
-    GIT_OBJECT_DIRECTORY: privateObjects,
-    GIT_ALTERNATE_OBJECT_DIRECTORIES: repo.objectsDir,
-  }
-  try {
-    const addResult = await execGit(repo.repoRoot, ['add', '-A', '--', '.'], env)
-    if (!addResult.ok) return null
-    const treeResult = await execGit(repo.repoRoot, ['write-tree'], env)
-    if (!treeResult.ok) return null
-    const sha = treeResult.stdout.trim()
-    return /^[0-9a-f]{40}$/i.test(sha) ? sha : null
-  } finally {
-    await rm(tempIndex, { force: true }).catch(() => {})
-  }
+  return refreshIndex(repo, snapshotDir, index)
 }
 
 export async function diffPrivateTrees(
@@ -107,18 +89,10 @@ export async function diffPrivateTrees(
   afterTree: string,
 ): Promise<ReviewFileDiff[]> {
   if (beforeTree === afterTree) return []
-  const privateObjects = join(snapshotDir, 'objects')
-  const env = {
-    GIT_OBJECT_DIRECTORY: privateObjects,
-    GIT_ALTERNATE_OBJECT_DIRECTORIES: repo.objectsDir,
-  }
-  const diffRes = await execGit(
-    repo.repoRoot,
-    ['diff', '-M', '-U3', '--no-color', beforeTree, afterTree],
-    env,
-  )
-  if (!diffRes.ok) return []
-  return splitUnifiedDiffByFile(diffRes.stdout, 'git-snapshot')
+  const raw = await gitOutput(repo.repoRoot, [
+    'diff', ...CHANGE_ARGS, '--text', beforeTree, afterTree,
+  ], privateEnv(repo, snapshotDir))
+  return parseChanges(raw)
 }
 
 function isBinaryBuffer(buf: Buffer): boolean {
@@ -138,16 +112,12 @@ interface PorcelainFlags {
 
 function parsePorcelainFlags(raw: string): Map<string, PorcelainFlags> {
   const map = new Map<string, PorcelainFlags>()
-  for (const line of raw.split('\n')) {
-    if (line.length < 4) continue
-    const x = line[0]
-    const y = line[1]
-    const rest = line.slice(3)
-    const arrow = rest.indexOf(' -> ')
-    const rawPath = arrow >= 0 ? rest.slice(arrow + 4) : rest
-    const cleanPath = normalizePosixPath(
-      rawPath.startsWith('"') && rawPath.endsWith('"') ? rawPath.slice(1, -1) : rawPath,
-    )
+  const rows = raw.split('\0')
+  for (let i = 0; i < rows.length; i++) {
+    const line = rows[i]
+    const [x, y] = line
+    const cleanPath = line.slice(3)
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') i++
     if (!cleanPath) continue
     const untracked = x === '?' && y === '?'
     map.set(cleanPath, {
@@ -259,6 +229,37 @@ async function discoverWorkspaceRepos(
   return repos
 }
 
+const summaries = new Map<string, { revision: string; isBinary: boolean; additions: number }>()
+
+async function untrackedSummary(path: string, revision: string) {
+  const cached = summaries.get(path)
+  if (cached?.revision === revision) return cached
+  const isBinary = await binaryFile(path)
+  let additions = 0
+  if (!isBinary) {
+    let last = 10
+    for await (const chunk of createReadStream(path)) {
+      for (let i = 0; i < chunk.length; i++) if (chunk[i] === 10) additions++
+      last = chunk[chunk.length - 1]
+    }
+    if (last !== 10) additions++
+  }
+  const summary = { revision, isBinary, additions }
+  summaries.set(path, summary)
+  if (summaries.size > 10000) summaries.delete(summaries.keys().next().value!)
+  return summary
+}
+
+async function workingFile(path: string) {
+  try {
+    const info = await lstat(path, { bigint: true })
+    return { info, revision: [info.dev, info.ino, info.ctimeNs, info.mtimeNs, info.size].join(':') }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    return null
+  }
+}
+
 export async function getWorkspaceFullDiff(
   folderPath: string,
   filter?: ReviewWorkspaceFilter,
@@ -283,95 +284,57 @@ export async function getWorkspaceFullDiff(
     getRecentCommits(repo.repoRoot),
   ])
 
-  const statusRes = await execGit(repo.repoRoot, ['status', '--porcelain=v1', '-uall'])
-  const flagsByPath = parsePorcelainFlags(statusRes.ok ? statusRes.stdout : '')
-  const hasHead = (await execGit(repo.repoRoot, ['rev-parse', '--verify', 'HEAD'])).ok
-
-  let diffRes: { stdout: string; stderr: string; ok: boolean }
-  let includeUntracked = false
-
-  if (mode === 'staged') {
-    diffRes = await execGit(repo.repoRoot, ['diff', '--cached', '-M', '-U3', '--no-color'])
-  } else if (mode === 'unstaged') {
-    diffRes = await execGit(repo.repoRoot, ['diff', '-M', '-U3', '--no-color'])
-    includeUntracked = true
-  } else if (mode === 'commit' && filter?.commitSha && /^[0-9a-f]{4,40}$/i.test(filter.commitSha)) {
-    diffRes = await execGit(repo.repoRoot, ['show', '--format=', '-M', '-U3', '--no-color', filter.commitSha])
-  } else if (mode === 'branch' && baseBranch) {
-    diffRes = await execGit(repo.repoRoot, ['diff', `${baseBranch}...HEAD`, '-M', '-U3', '--no-color'])
-  } else {
-    const diffArgs = hasHead
-      ? ['diff', 'HEAD', '-M', '-U3', '--no-color']
-      : ['diff', '--cached', '-M', '-U3', '--no-color']
-    diffRes = await execGit(repo.repoRoot, diffArgs)
-    includeUntracked = true
-  }
-
-  const trackedFiles = diffRes.ok ? splitUnifiedDiffByFile(diffRes.stdout, 'workspace-git') : []
-
-  const seen = new Set<string>()
-  const files: ReviewFileDiff[] = []
-
-  for (const file of trackedFiles) {
-    seen.add(file.path)
+  const includeUntracked = mode === 'unstaged' || mode === 'uncommitted'
+  const [status, args] = await Promise.all([
+    mode === 'commit' || mode === 'branch' ? '' :
+      gitOutput(repo.repoRoot, ['status', '--porcelain=v1', '-z', '-uall']),
+    workspaceArgs(repo.repoRoot, filter ?? {}, baseBranch),
+  ])
+  const flagsByPath = parsePorcelainFlags(status)
+  const raw = await gitOutput(repo.repoRoot, [...args, ...CHANGE_ARGS, '--'])
+  const files: ReviewFileDiff[] = parseChanges(raw).map(({ versions, ...file }) => {
     const flags = flagsByPath.get(file.path)
-    files.push({
-      ...file,
-      staged: mode === 'commit' || mode === 'branch' ? false : (flags?.staged ?? false),
-      unstaged: mode === 'commit' || mode === 'branch' ? false : (flags?.unstaged ?? false),
-      untracked: false,
-    })
-  }
-
+    return {
+      ...file, staged: !!flags?.staged, unstaged: !!flags?.unstaged, source: 'workspace-git',
+      detail: file.isBinary ? undefined : {
+        root: repo.repoRoot, path: file.path, oldPath: file.oldPath, filter: filter ?? {},
+        revision: [versions?.before, versions?.after, versions?.oldMode, versions?.newMode].join(':'),
+      },
+    }
+  })
   if (includeUntracked) {
-    for (const [filePath, flags] of flagsByPath) {
-      if (!flags.untracked || seen.has(filePath)) continue
-      const fullPath = resolve(repo.repoRoot, filePath)
-      try {
-        const info = await stat(fullPath)
-        if (!info.isFile()) continue
-        if (info.size > MAX_UNTRACKED_TEXT_BYTES) {
-          files.push({
-            path: filePath,
-            status: 'added',
-            additions: 0,
-            deletions: 0,
-            patch: '',
-            isBinary: true,
-            untracked: true,
-            source: 'workspace-git',
-          })
+    const seen = new Set(files.map((file) => file.path))
+    const untracked = [...flagsByPath.values()].filter((entry) => entry.untracked && !seen.has(entry.path))
+    const inspect = [...files.filter(file => file.status !== 'deleted'), ...untracked]
+    let next = 0
+    await Promise.all(Array.from({ length: Math.min(16, inspect.length) }, async () => {
+      while (next < inspect.length) {
+        const entry = inspect[next++]
+        const { path } = entry
+        const full = resolve(repo.repoRoot, path)
+        const stat = await workingFile(full)
+        if (!stat) continue
+        const { info, revision } = stat
+        if ('status' in entry) {
+          if (entry.detail) entry.detail.revision += ':' + revision
+          if (entry.isBinary) entry.size = Number(info.size)
           continue
         }
-        const buf = await readFile(fullPath)
-        if (isBinaryBuffer(buf)) {
-          files.push({
-            path: filePath,
-            status: 'added',
-            additions: 0,
-            deletions: 0,
-            patch: '',
-            isBinary: true,
-            untracked: true,
-            source: 'workspace-git',
-          })
-          continue
-        }
-        const text = buf.toString('utf-8')
-        const patch = synthesizeAddedFilePatch(filePath, text)
-        const { additions, deletions } = countPatchLines(patch)
+        if (!info.isFile() || await realpath(full) !== full) continue
+        const { additions, isBinary } = await untrackedSummary(full, revision)
         files.push({
-          path: filePath,
-          status: 'added',
-          additions,
-          deletions,
-          patch,
-          untracked: true,
-          source: 'workspace-git',
+          path, status: 'added', additions, deletions: 0, isBinary, size: Number(info.size),
+          patch: '', untracked: true, source: 'workspace-git',
+          detail: isBinary ? undefined : {
+            root: repo.repoRoot, path, untracked: true, filter: filter ?? {}, revision,
+          },
         })
-      } catch {
-        continue
       }
+    }))
+  }
+  if (!filter?.summaryOnly) {
+    for (const file of files) {
+      if (file.detail && 'root' in file.detail) file.patch = (await workspacePatch(file.detail, 0)).patch
     }
   }
 
@@ -390,11 +353,48 @@ export async function getWorkspaceFullDiff(
   }
 }
 
+async function workspaceArgs(root: string, filter: ReviewWorkspaceFilter, base?: string | null): Promise<string[]> {
+  if (filter.mode === 'staged') return ['diff', '--cached']
+  if (filter.mode === 'unstaged') return ['diff']
+  if (filter.mode === 'commit' && filter.commitSha && /^[0-9a-f]{4,64}$/i.test(filter.commitSha)) {
+    return ['show', '--format=', filter.commitSha]
+  }
+  if (filter.mode === 'branch') {
+    const branch = base === undefined ? await detectBaseBranch(root) : base
+    if (branch && !branch.startsWith('-')) return ['diff', branch + '...HEAD']
+  }
+  const head = await execGit(root, ['rev-parse', '--verify', 'HEAD'])
+  if (head.ok) return ['diff', 'HEAD']
+  // A repository without a commit can already have staged and unstaged edits.
+  const empty = await gitOutput(root, ['hash-object', '-t', 'tree', '--stdin'], {}, '')
+  return ['diff', empty.trim()]
+}
+
+export async function workspacePatch(detail: Extract<ReviewDetail, { root: string }>, offset: number) {
+  const { root, path, oldPath, filter } = detail
+  const full = resolveSafePath(root, path)
+  if (!full || oldPath && !resolveSafePath(root, oldPath)) throw new Error('Invalid review path')
+  if (detail.untracked || filter.mode === 'unstaged' || filter.mode === 'uncommitted' || !filter.mode) {
+    const stat = await workingFile(full)
+    if (stat && !detail.revision.endsWith(stat.revision)) throw new Error('Review has changed')
+  }
+  if (detail.untracked) {
+    if ((await realpath(full)) !== full || !(await lstat(full)).isFile() || await binaryFile(full)) {
+      throw new Error('Review path unavailable')
+    }
+    return patchPage(singleSidePatch(createReadStream(full), '+'), path, offset)
+  }
+  const args = await workspaceArgs(root, filter)
+  const names = oldPath ? [oldPath, path] : [path]
+  return patchPage(gitStream(root, ['--literal-pathspecs', ...args, '-M', '-U3', '--no-color',
+    '--no-ext-diff', '--no-textconv', '--', ...names]), path, offset, oldPath)
+}
+
 function resolveSafePath(rootDir: string, relPath: string): string | null {
   const absRoot = resolve(rootDir)
   const target = resolve(absRoot, relPath)
   const rel = relative(absRoot, target)
-  if (!rel || rel.startsWith('..') || isAbsolute(rel) || rel.includes(`..${sep}`)) {
+  if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
     return null
   }
   return target
@@ -403,16 +403,17 @@ function resolveSafePath(rootDir: string, relPath: string): string | null {
 export async function getLocalFileContentsPair(
   folderPath: string,
   filePath: string,
+  diskOnly = false,
 ): Promise<ReviewFileContentsPair> {
-  const repo = await resolveGitRepoInfo(folderPath)
+  const repo = diskOnly ? null : await resolveGitRepoInfo(folderPath)
   const baseRoot = repo?.repoRoot ?? folderPath
   const safePath = resolveSafePath(baseRoot, filePath)
   if (!safePath) return { oldContent: null, newContent: null, matchesDisk: false }
 
   let newContent: string | null = null
   try {
-    const info = await stat(safePath)
-    if (info.isFile() && info.size <= MAX_UNTRACKED_TEXT_BYTES * 4) {
+    const info = await lstat(safePath)
+    if (info.isFile() && info.size <= MAX_LSP_BYTES && await realpath(safePath) === safePath) {
       const buf = await readFile(safePath)
       if (!isBinaryBuffer(buf)) newContent = buf.toString('utf-8')
     }

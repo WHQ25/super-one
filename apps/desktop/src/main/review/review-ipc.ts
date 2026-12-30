@@ -2,6 +2,8 @@ import { ipcMain, type IpcMain } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type {
+  ReviewDetail,
+  ReviewSelection,
   ReviewFileContentsPair,
   ReviewFileDiff,
   ReviewSessionData,
@@ -9,6 +11,7 @@ import type {
   ReviewWorkspaceFilter,
 } from '@superone/shared/review-types'
 import {
+  workspacePatch,
   getLocalFileContentsPair,
   getWorkspaceFullDiff,
 } from './git-private-snapshot'
@@ -19,6 +22,7 @@ import {
   synthesizeAddedFilePatch,
 } from './patch-utils'
 import { buildTurnsFromTranscript, mergeFileDiffLists } from './tool-diff-extract'
+import { sessionPatch, attachDetail } from './review-patch'
 import type { TurnDiffTracker } from './turn-diff-tracker'
 
 async function getRemoteWorkspaceFullDiff(folderPath: string): Promise<ReviewWorkspaceData> {
@@ -106,11 +110,31 @@ async function getRemoteFileContentsPair(
 
 export type ReviewIpcHandlers = ReadonlyArray<readonly [channel: string, handler: Parameters<IpcMain['handle']>[1]]>
 
+// Transcripts from remote nodes and pre-index sessions still carry inline
+// patches. Keep only the requested payload when returning these over IPC.
+function selectReview(data: ReviewSessionData, selection?: ReviewSelection): ReviewSessionData {
+  const selected = selection?.turnIndex ?? data.turns.at(-1)?.turnIndex
+  for (const turn of data.turns) {
+    if (selection && (selection.scope !== 'turn' || turn.turnIndex !== selected)) turn.files = []
+    else turn.files = turn.files.map(file => attachDetail(data.sessionId, file, turn.turnIndex))
+  }
+  data.sessionFiles = selection && selection.scope !== 'session'
+    ? [] : data.sessionFiles.map(file => attachDetail(data.sessionId, file))
+  return data
+}
+
 export function createReviewIpcHandlers(tracker: TurnDiffTracker): ReviewIpcHandlers {
   return [
     [
+      AgentIpcChannels.REVIEW_GET_PATCH,
+      async (_event, detail: ReviewDetail, offset: number) => {
+        if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid review offset')
+        return 'sessionId' in detail ? sessionPatch(detail, offset) : workspacePatch(detail, offset)
+      },
+    ],
+    [
       AgentIpcChannels.REVIEW_GET_SESSION,
-      async (_event, sessionId: string, folderPath: string, fallbackMessages?: unknown[]): Promise<ReviewSessionData> => {
+      async (_event, sessionId: string, folderPath: string, fallbackMessages?: unknown[], selection?: ReviewSelection): Promise<ReviewSessionData> => {
         if (parseRemoteProjectKey(folderPath) && Array.isArray(fallbackMessages)) {
           const turns = buildTurnsFromTranscript(
             fallbackMessages as Parameters<typeof buildTurnsFromTranscript>[0],
@@ -118,7 +142,7 @@ export function createReviewIpcHandlers(tracker: TurnDiffTracker): ReviewIpcHand
           )
           const sessionFiles = mergeFileDiffLists(turns.map((t) => t.files))
           const totals = sumFileDiffTotals(sessionFiles)
-          return {
+          return selectReview({
             sessionId,
             cwd: folderPath,
             turns,
@@ -127,9 +151,9 @@ export function createReviewIpcHandlers(tracker: TurnDiffTracker): ReviewIpcHand
             sessionDeletions: totals.deletions,
             sessionSource: 'tool-fallback',
             hasConcurrentTurns: false,
-          }
+          }, selection)
         }
-        return tracker.getSessionReviewData(sessionId, folderPath)
+        return selectReview(tracker.getSessionReviewData(sessionId, folderPath, selection), selection)
       },
     ],
     [
@@ -146,14 +170,14 @@ export function createReviewIpcHandlers(tracker: TurnDiffTracker): ReviewIpcHand
     ],
     [
       AgentIpcChannels.REVIEW_GET_FILE_CONTENTS,
-      async (_event, folderPath: string, filePath: string): Promise<ReviewFileContentsPair> => {
+      async (_event, folderPath: string, filePath: string, diskOnly?: boolean): Promise<ReviewFileContentsPair> => {
         if (!folderPath || !filePath) {
           return { oldContent: null, newContent: null, matchesDisk: false }
         }
         if (parseRemoteProjectKey(folderPath)) {
           return getRemoteFileContentsPair(folderPath, filePath)
         }
-        return getLocalFileContentsPair(folderPath, filePath)
+        return getLocalFileContentsPair(folderPath, filePath, diskOnly)
       },
     ],
   ]

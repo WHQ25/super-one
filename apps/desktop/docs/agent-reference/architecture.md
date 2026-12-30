@@ -148,6 +148,43 @@ session on that host (`session/agent-mention-environments.ts`). App
 mention grants use the owning desktop host's leased `session.authorizeMentionApps`
 operation; file chips retain their source root through previews and drag paths.
 
+### Local Git review
+
+Workspace reads live Git status. Turn and Session read the history owned by
+`src/main/review/turn-diff-tracker.ts`. Remote sessions and non-Git folders use
+the available tool transcript for historical changes. A partial tracking badge
+indicates uncertain coverage.
+
+- A normal send starts the baseline alongside backend preparation and waits
+  before delivering input. During this wait the user can interrupt the send.
+  Internally queued work can start earlier. Tool edits supplement that case.
+  Concurrent sessions share a worktree, so tool paths help attribution but
+  cannot disambiguate every script or external edit.
+- Each canonical worktree shares a serialized private Git index and object
+  directory. Both turn boundaries reconcile Git paths and changed entries.
+  Watch events are hints. Tracked paths remain eligible under ignore rules,
+  and new paths follow Git's standard excludes. Known media and files with NUL
+  bytes in their initial sample use metadata, with a UTF-16 BOM exception.
+  Text has no size cutoff. Cold indexing still requires reading eligible text.
+  The real Git index and ignore rules stay intact.
+- Turn records and the session summary store file metadata and Git blob IDs.
+  SQLite `review_versions` maps each session and blob to ordered, compressed,
+  content-defined chunks in `review_chunks`. Ordinal zero marks a complete
+  version. Session deletion releases its references and the final reference
+  reclaims each chunk. SQLite can reuse freed pages. Database file size need
+  not shrink immediately. Each changed path compares its first and final
+  versions, including across restarts. A full revert drops the net entry.
+- Settling or releasing a session drops its lease after in-flight work ends.
+  Idle leases expire after one minute. The last owner closes the watcher and
+  removes the private directory. Hot indexes periodically drop unreachable
+  loose objects when all owners are idle. Startup sweeps abandoned directories.
+- The renderer reads the selected scope and turn headers first. Visible,
+  expanded text requests a revision-specific patch over IPC. Pages contain at
+  most 1,500 diff lines with a 196,608-character body target. Very long lines
+  continue on the next page at the same source line. Adds and deletes stream
+  from chunks. Comparing two stored versions restores just that pair to a
+  temporary directory for Git. The renderer keeps up to 24 recent pages.
+
 ### Remote host reads
 
 A session switch remounts every hook that reads host-level data, and over the

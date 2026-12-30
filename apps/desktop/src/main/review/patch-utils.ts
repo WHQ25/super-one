@@ -1,9 +1,6 @@
 import { applyPatch } from 'diff'
 import type { ReviewDiffSource, ReviewFileDiff, ReviewFileStatus } from '@superone/shared/review-types'
 
-const MAX_FILES_PER_DIFF = 500
-const MAX_PATCH_CHARS = 256 * 1024
-
 export function normalizePosixPath(value: string): string {
   return value.replace(/\\/g, '/').replace(/^\.\//, '')
 }
@@ -41,7 +38,7 @@ export function splitUnifiedDiffByFile(rawDiff: string, source: ReviewDiffSource
   if (current.length > 0) sections.push(current.join('\n'))
 
   const files: ReviewFileDiff[] = []
-  for (const section of sections.slice(0, MAX_FILES_PER_DIFF)) {
+  for (const section of sections) {
     const parsed = parseSingleGitDiffSection(section, source)
     if (parsed) files.push(parsed)
   }
@@ -90,7 +87,6 @@ function parseSingleGitDiffSection(section: string, source: ReviewDiffSource): R
   if (!path) return null
 
   const { additions, deletions } = isBinary ? { additions: 0, deletions: 0 } : countPatchLines(section)
-  const truncatedPatch = section.length > MAX_PATCH_CHARS ? '' : section
 
   return {
     path,
@@ -98,7 +94,7 @@ function parseSingleGitDiffSection(section: string, source: ReviewDiffSource): R
     status,
     additions,
     deletions,
-    patch: isBinary ? '' : truncatedPatch,
+    patch: isBinary ? '' : section,
     ...(isBinary ? { isBinary: true } : {}),
     source,
   }

@@ -42,6 +42,7 @@ export type DiffStylePreference = 'auto' | 'split' | 'unified'
 
 interface ReviewToolbarProps {
   scope: ReviewScope
+  onOpenScopeMenu?: () => void
   onScopeChange: (scope: ReviewScope) => void
   workspaceMode: ReviewWorkspaceMode
   selectedCommitSha: string | null
@@ -83,6 +84,7 @@ const DIFF_PREF_ORDER: readonly DiffStylePreference[] = ['auto', 'split', 'unifi
 export function ReviewToolbar({
   scope,
   onScopeChange,
+  onOpenScopeMenu,
   workspaceMode,
   selectedCommitSha,
   onSelectWorkspaceMode,
@@ -203,7 +205,7 @@ export function ReviewToolbar({
           )
         )}
 
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={(open) => { if (open) onOpenScopeMenu?.() }}>
           <DropdownMenuTrigger asChild>
             <button
               type="button"

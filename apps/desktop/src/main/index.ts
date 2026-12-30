@@ -728,6 +728,7 @@ const sessionManager = new SessionManagerImpl({
     clearAllGates()
     clearSessionPendingMiniAppCalls(sessionId)
   },
+  awaitReviewBaseline: (id) => mainPluginHost.services.get(ReviewServiceToken)?.tracker.awaitBaseline(id),
   onSessionRuntimeReleased: cleanupReviewSession,
   onSessionDisposed: cleanupReviewSession,
 })

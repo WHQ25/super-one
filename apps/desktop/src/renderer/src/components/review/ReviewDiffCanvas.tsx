@@ -18,6 +18,7 @@ import {
   officePreviewKind,
 } from '@superone/shared/file-preview'
 import type { ReviewFileDiff, ReviewScope } from '@superone/shared/review-types'
+import { formatBytes } from '@superone/shared/format-bytes'
 import { cn } from '@superone/ui/lib/utils'
 import { FileChip } from '@/components/chat/FileChip'
 import { FileSelectionContextMenuZone } from '@/components/coding/FileSelectionContextMenuZone'
@@ -31,6 +32,8 @@ import {
   formatReviewSelectionQuote,
   normalizeLineSelection,
 } from './review-diff-utils'
+import { Button } from '@superone/ui/components/ui/button'
+import { useReviewPatch } from './useReviewPatch'
 import { useReviewLsp } from './useReviewLsp'
 
 const LazyFilePreview = lazy(() =>
@@ -93,7 +96,7 @@ const DIFF_GUTTER_UNSAFE_CSS = `
 `
 
 export function ReviewDiffCanvas({
-  file,
+  file: summary,
   scope,
   workspaceRoot,
   diffStyle,
@@ -114,6 +117,12 @@ export function ReviewDiffCanvas({
   const [hasEnteredViewport, setHasEnteredViewport] = useState(
     () => !lazyViewport || typeof IntersectionObserver === 'undefined',
   )
+  const preview = summary.status !== 'deleted' && Boolean(workspaceRoot) &&
+    ((isMultimediaPreviewPath(summary.path) &&
+      (richPreview || (scope === 'workspace' && BINARY_IMAGE_EXTENSIONS.has(fileExtensionOf(summary.path))))) ||
+      (richPreview && isRichTextPreviewPath(summary.path)))
+  const page = useReviewPatch(summary.detail, !collapsed && hasEnteredViewport && !preview && !summary.isBinary)
+  const file = page.patch === undefined ? summary : { ...summary, patch: page.patch }
   const [diskState, setDiskState] = useState<{ content: string | null; matchesDisk: boolean }>({
     content: null,
     matchesDisk: false,
@@ -159,7 +168,7 @@ export function ReviewDiffCanvas({
   }, [file.path, file.patch, scope])
 
   // A new file, patch, or visibility drops the last disk read while rendering.
-  const diskInputs = { collapsed, hasEnteredViewport, workspaceRoot, path: file.path, patch: file.patch, isBinary: file.isBinary, status: file.status }
+  const diskInputs = { collapsed, hasEnteredViewport, workspaceRoot, path: file.path, revision: file.detail?.revision, isBinary: file.isBinary, status: file.status }
   const [diskReadFor, setDiskReadFor] = useState(diskInputs)
   if (!shallow(diskReadFor, diskInputs)) {
     setDiskReadFor(diskInputs)
@@ -168,16 +177,16 @@ export function ReviewDiffCanvas({
 
   useEffect(() => {
     let cancelled = false
-    if (collapsed || !hasEnteredViewport || !workspaceRoot || !file.path || file.isBinary || file.status === 'deleted') return
+    if (!lspAllowed || preview || collapsed || !hasEnteredViewport || !workspaceRoot || !file.path || file.isBinary || file.status === 'deleted') return
     if (typeof window.app?.getReviewFileContents !== 'function') return
 
-    void window.app.getReviewFileContents(workspaceRoot, file.path).then((pair) => {
+    void window.app.getReviewFileContents(workspaceRoot, file.path, true).then((pair) => {
       if (cancelled) return
       setDiskState({ content: pair.newContent, matchesDisk: pair.matchesDisk })
     }).catch(() => {})
 
     return () => { cancelled = true }
-  }, [collapsed, hasEnteredViewport, workspaceRoot, file.path, file.patch, file.isBinary, file.status])
+  }, [lspAllowed, preview, collapsed, hasEnteredViewport, workspaceRoot, file.path, file.isBinary, file.status, file.detail?.revision])
 
   const parsedFileDiff = useMemo<FileDiffMetadata | null>(() => {
     if (collapsed || !file.patch.trim() || file.isBinary) return null
@@ -307,10 +316,10 @@ export function ReviewDiffCanvas({
     [workspaceRoot, file.path],
   )
 
-  const shouldShowPreview =
-    file.status !== 'deleted' &&
-    Boolean(workspaceRoot) &&
-    (isMultimediaPreviewPath(file.path) || (richPreview && isRichTextPreviewPath(file.path)))
+  const navigate = (move: () => void) => {
+    move()
+    hostRef.current?.scrollIntoView?.({ block: 'start' })
+  }
 
   const headerContent = (
     <div
@@ -344,7 +353,7 @@ export function ReviewDiffCanvas({
   )
 
   const renderBody = () => {
-    if (shouldShowPreview) {
+    if (preview) {
       if (!hasEnteredViewport) {
         const estimatedHeight = Math.min(480, Math.max(80, (file.additions + file.deletions) * 20))
         return <div style={{ height: `${estimatedHeight}px` }} />
@@ -367,10 +376,22 @@ export function ReviewDiffCanvas({
         </div>
       )
     }
+    if (page.failed) {
+      return (
+        <div role="alert" className="flex items-center gap-2 px-4 py-3 text-xs text-muted-foreground">
+          {t('review.error.loadFailed')}
+          <Button size="xs" variant="outline" onClick={page.retry}>{t('review.error.retry')}</Button>
+        </div>
+      )
+    }
+    if (page.loading || (!hasEnteredViewport && file.detail)) {
+      return <div role="status" className="min-h-24 px-4 py-3 text-xs text-muted-foreground">{t('review.loadingPatch')}</div>
+    }
     if (file.isBinary || !parsedFileDiff) {
       return (
         <div className="px-4 py-3 text-xs text-muted-foreground">
-          {file.isBinary ? t('review.empty.binaryFile') : t('review.empty.emptyPatch')}
+          {file.isBinary ? t('review.binaryMetadata') : t('review.empty.emptyPatch')}
+          {file.size !== undefined && ' · ' + formatBytes(file.size)}
         </div>
       )
     }
@@ -394,6 +415,15 @@ export function ReviewDiffCanvas({
     <div ref={hostRef} className="border-b border-border/60">
       <div className={cn(!collapsed && 'sticky top-0 z-10 border-b border-border/50')}>
         {headerContent}
+        {!collapsed && (page.previous || page.next) && (
+          <div className="flex items-center justify-center gap-2 bg-card px-2 py-1 text-xs text-muted-foreground">
+            <Button size="xs" variant="ghost" disabled={!page.previous}
+              onClick={() => page.previous && navigate(page.previous)}>{t('review.prevSection')}</Button>
+            {t('review.section', { page: page.section })}
+            <Button size="xs" variant="ghost" disabled={!page.next}
+              onClick={() => page.next && navigate(page.next)}>{t('review.nextSection')}</Button>
+          </div>
+        )}
       </div>
       <SidebarCollapse open={!collapsed} unmountClosed>
         {renderBody()}

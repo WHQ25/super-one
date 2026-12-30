@@ -8,6 +8,7 @@ import {
   capturePrivateTreeSnapshot,
   diffPrivateTrees,
   getWorkspaceFullDiff,
+  workspacePatch,
   resolveGitRepoInfo,
 } from './git-private-snapshot'
 import { buildTurnsFromTranscript, extractTurnToolTouchedPaths } from './tool-diff-extract'
@@ -93,6 +94,43 @@ describe('git-private-snapshot', () => {
     const firstCommitSha = ws.recentCommits![0].sha
     const committed = await getWorkspaceFullDiff(repoDir, { mode: 'commit', commitSha: firstCommitSha })
     expect(committed.files.map((f) => f.path)).toEqual(['app.ts'])
+  })
+
+  it('shows unstaged edits to a staged file in a repository without HEAD', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'review-unborn-'))
+    tempDirs.push(cwd)
+    execFileSync('git', ['init', '-q'], { cwd })
+    writeFileSync(join(cwd, 'new.ts'), 'staged\n')
+    execFileSync('git', ['add', 'new.ts'], { cwd })
+    writeFileSync(join(cwd, 'new.ts'), 'working\n')
+    expect((await getWorkspaceFullDiff(cwd)).files[0].patch).toContain('+working')
+    expect((await getWorkspaceFullDiff(cwd, { mode: 'staged' })).files[0].patch).toContain('+staged')
+  })
+
+  it('lists over 500 files with metadata and loads a selected long line without truncation', async () => {
+    const cwd = createTempGitRepo()
+    for (let i = 0; i < 512; i++) writeFileSync(join(cwd, i + '.ts'), 'hello')
+    const text = '🍃'.repeat(180000)
+    writeFileSync(join(cwd, 'large.txt'), text)
+    writeFileSync(join(cwd, 'movie.mp4'), Buffer.alloc(4096))
+    const result = await getWorkspaceFullDiff(cwd, { summaryOnly: true })
+    expect(result.files).toHaveLength(514)
+    expect(result.files.every(file => !file.patch)).toBe(true)
+    expect(result.files.find(file => file.path === 'movie.mp4')).toMatchObject({ isBinary: true, size: 4096 })
+    const detail = result.files.find(file => file.path === 'large.txt')!.detail!
+    if (!('root' in detail)) throw new Error('Wrong detail')
+    let offset: number | undefined = 0
+    const parts: string[] = []
+    do {
+      const page = await workspacePatch(detail, offset)
+      expect(page.patch.length).toBeLessThan(200000)
+      expect(page.patch).toContain('@@ -0,0 +1,1 @@')
+      parts.push(page.patch.split('\n')[4].slice(1))
+      offset = page.next
+    } while (offset !== undefined)
+    expect(parts.join('')).toBe(text)
+    writeFileSync(join(cwd, 'large.txt'), 'new file')
+    await expect(workspacePatch(detail, 0)).rejects.toThrow('changed')
   })
 
   it('lists non-ASCII file names as UTF-8 paths', async () => {

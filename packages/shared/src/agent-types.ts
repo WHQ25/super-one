@@ -5057,6 +5057,7 @@ export const AgentIpcChannels = {
   CLIPBOARD_READ: 'app:clipboard-read',
   CLIPBOARD_WRITE: 'app:clipboard-write',
   GIT_DIFF_FILE: 'app:git-diff-file',
+  REVIEW_GET_PATCH: 'app:review-get-patch',
   REVIEW_GET_SESSION: 'app:review-get-session',
   REVIEW_GET_WORKSPACE: 'app:review-get-workspace',
   REVIEW_GET_FILE_CONTENTS: 'app:review-get-file-contents',

@@ -2660,12 +2660,14 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.GIT_REF_STATES, folderPath, repoIdentity, refs),
   getGitDiffFile: (folderPath: string, filePath: string, staged: boolean) =>
     ipcRenderer.invoke(AgentIpcChannels.GIT_DIFF_FILE, folderPath, filePath, staged),
-  getReviewSession: (sessionId: string, folderPath: string, fallbackMessages?: unknown[]) =>
-    ipcRenderer.invoke(AgentIpcChannels.REVIEW_GET_SESSION, sessionId, folderPath, fallbackMessages),
+  getReviewPatch: (detail: unknown, offset: number) =>
+    ipcRenderer.invoke(AgentIpcChannels.REVIEW_GET_PATCH, detail, offset),
+  getReviewSession: (sessionId: string, folderPath: string, fallbackMessages?: unknown[], selection?: unknown) =>
+    ipcRenderer.invoke(AgentIpcChannels.REVIEW_GET_SESSION, sessionId, folderPath, fallbackMessages, selection),
   getReviewWorkspace: (folderPath: string, filter?: unknown) =>
     ipcRenderer.invoke(AgentIpcChannels.REVIEW_GET_WORKSPACE, folderPath, filter),
-  getReviewFileContents: (folderPath: string, filePath: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.REVIEW_GET_FILE_CONTENTS, folderPath, filePath),
+  getReviewFileContents: (folderPath: string, filePath: string, diskOnly?: boolean) =>
+    ipcRenderer.invoke(AgentIpcChannels.REVIEW_GET_FILE_CONTENTS, folderPath, filePath, diskOnly),
   getSessionProject: (sessionId: string): Promise<string | null> =>
     ipcRenderer.invoke(AgentIpcChannels.SESSION_PROJECT, sessionId),
   readProjectFile: (folderPath: string, filePath: string) =>

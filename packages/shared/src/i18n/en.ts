@@ -6900,6 +6900,12 @@ export type Messages = {
       unified: string
       toggleFiles: string
     }
+    preparing: string
+    loadingPatch: string
+    prevSection: string
+    nextSection: string
+    section: string
+    binaryMetadata: string
     turnLabel: string
     filesCount: string
     filesCountOne: string
@@ -14105,6 +14111,12 @@ export const en: Messages = {
       unified: 'Diff layout: Unified (click to switch)',
       toggleFiles: 'Toggle file list',
     },
+    preparing: 'Preparing review…',
+    loadingPatch: 'Loading changes…',
+    prevSection: 'Previous section',
+    nextSection: 'Next section',
+    section: 'Section {{page}}',
+    binaryMetadata: 'Binary file · metadata only',
     turnLabel: 'Turn {{index}}',
     filesCount: '{{count}} files',
     filesCountOne: '1 file',
@@ -14121,8 +14133,8 @@ export const en: Messages = {
       emptyPatch: 'No textual diff available for this file',
     },
     badges: {
-      concurrent: 'Shared workspace (filtered)',
-      toolFallback: 'Tool-level tracking',
+      concurrent: 'Concurrent edits · attribution uncertain',
+      toolFallback: 'Partial tracking',
       staged: 'Staged',
       unstaged: 'Unstaged',
       untracked: 'Untracked',

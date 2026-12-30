@@ -5,6 +5,7 @@ export type ReviewWorkspaceMode = 'uncommitted' | 'unstaged' | 'staged' | 'commi
 export interface ReviewWorkspaceFilter {
   mode?: ReviewWorkspaceMode
   commitSha?: string
+  summaryOnly?: boolean
 }
 
 export interface ReviewRepoInfo {
@@ -33,10 +34,34 @@ export interface ReviewFileDiff {
   deletions: number
   patch: string
   isBinary?: boolean
+  size?: number
+  versions?: ReviewVersions
+  detail?: ReviewDetail
   staged?: boolean
   unstaged?: boolean
   untracked?: boolean
   source?: ReviewDiffSource
+}
+
+export interface ReviewVersions {
+  before: string | null
+  after: string | null
+  oldMode: string
+  newMode: string
+}
+
+export type ReviewDetail =
+  | { sessionId: string; turnIndex?: number; path: string; revision: string }
+  | { root: string; path: string; oldPath?: string; filter: ReviewWorkspaceFilter; untracked?: boolean; revision: string }
+
+export interface ReviewPatchPage {
+  patch: string
+  next?: number
+}
+
+export interface ReviewSelection {
+  scope: ReviewScope
+  turnIndex?: number
 }
 
 export interface ReviewTurnDiff {
@@ -60,6 +85,7 @@ export interface ReviewSessionData {
   sessionFiles: ReviewFileDiff[]
   sessionAdditions: number
   sessionDeletions: number
+  pending?: boolean
   sessionSource: ReviewDiffSource
   hasConcurrentTurns: boolean
 }

@@ -4,6 +4,7 @@ import type {
   ReviewFileDiff,
   ReviewTurnDiff,
 } from '@superone/shared/review-types'
+import { ensureReviewVersions } from './review-versions'
 import { getDb } from '../db/database'
 
 export interface StoredSessionNetDiff {
@@ -44,6 +45,7 @@ interface SessionNetRow {
 }
 
 export function ensureSessionTurnDiffsSchema(db: Database.Database): void {
+  ensureReviewVersions(db)
   db.exec(`
     CREATE TABLE IF NOT EXISTS session_turn_diffs (
       session_id TEXT NOT NULL,
@@ -119,11 +121,16 @@ export function saveTurnDiff(sessionId: string, turn: ReviewTurnDiff): void {
   )
 }
 
-export function listTurnDiffs(sessionId: string): ReviewTurnDiff[] {
+export function listTurnDiffs(sessionId: string, selected?: number | null): ReviewTurnDiff[] {
   const db = getDb()
-  const rows = db
-    .prepare('SELECT * FROM session_turn_diffs WHERE session_id = ? ORDER BY turn_index ASC')
-    .all(sessionId) as TurnDiffRow[]
+  const rows = (selected === undefined
+    ? db.prepare('SELECT * FROM session_turn_diffs WHERE session_id = ? ORDER BY turn_index').all(sessionId)
+    : db.prepare(`
+        SELECT session_id, turn_index, user_message_id, assistant_message_id, prompt_preview, cwd,
+          source, concurrent, total_additions, total_deletions, created_at,
+          CASE WHEN turn_index = ? THEN files_json ELSE '[]' END AS files_json
+        FROM session_turn_diffs WHERE session_id = ? ORDER BY turn_index
+      `).all(selected, sessionId)) as TurnDiffRow[]
   return rows.map((row) => ({
     turnIndex: row.turn_index,
     userMessageId: row.user_message_id,
@@ -184,6 +191,15 @@ export function loadSessionNetDiff(sessionId: string): StoredSessionNetDiff | nu
   }
 }
 
+export function loadReviewFile(sessionId: string, path: string, turnIndex?: number): ReviewFileDiff | undefined {
+  const db = getDb()
+  const row = (turnIndex === undefined
+    ? db.prepare('SELECT files_json FROM session_review_nets WHERE session_id = ?').get(sessionId)
+    : db.prepare('SELECT files_json FROM session_turn_diffs WHERE session_id = ? AND turn_index = ?')
+      .get(sessionId, turnIndex)) as Pick<TurnDiffRow, 'files_json'> | undefined
+  return row && safeParseFiles(row.files_json).find(file => file.path === path)
+}
+
 export function lastReviewTurnIndex(sessionId: string): number {
   const row = getDb().prepare(
     'SELECT MAX(turn_index) AS lastTurn FROM session_turn_diffs WHERE session_id = ?',
@@ -193,6 +209,14 @@ export function lastReviewTurnIndex(sessionId: string): number {
 
 export function deleteSessionReviewData(sessionId: string): void {
   const db = getDb()
+  db.prepare('DELETE FROM review_versions WHERE session_id = ?').run(sessionId)
   db.prepare('DELETE FROM session_turn_diffs WHERE session_id = ?').run(sessionId)
   db.prepare('DELETE FROM session_review_nets WHERE session_id = ?').run(sessionId)
+}
+
+export function saveReviewTurn(sessionId: string, turn: ReviewTurnDiff, net: StoredSessionNetDiff): void {
+  getDb().transaction(() => {
+    saveTurnDiff(sessionId, turn)
+    saveSessionNetDiff(net)
+  })()
 }

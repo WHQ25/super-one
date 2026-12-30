@@ -50,7 +50,7 @@ import log from '../logger'
  * every launch); it decides when a pre-migration snapshot is taken and lets a
  * build recognise a database written by a newer build.
  */
-export const SCHEMA_VERSION = 39
+export const SCHEMA_VERSION = 40
 
 /**
  * The oldest schema revision that can still read this database.

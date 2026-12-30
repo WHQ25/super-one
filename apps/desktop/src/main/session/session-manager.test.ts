@@ -163,6 +163,37 @@ describe('SessionManager', () => {
     mgr = new SessionManagerImpl()
   })
 
+  it('waits for the review baseline before the backend can edit files', async () => {
+    const gate = Promise.withResolvers<void>()
+    const ready = vi.fn(() => gate.promise)
+    const manager = new SessionManagerImpl({ awaitReviewBaseline: ready })
+    const session = manager.createSession({ projectPath: '/p', providerId: 'claude-base' })
+    const backend = hoisted.backendsCreated[0] as FakeBackend
+    const send = session.send({ content: 'change a file' })
+    try {
+      await vi.waitFor(() => expect(ready).toHaveBeenCalledWith(session.id))
+      expect(backend.sendCalls).toBe(0)
+    } finally {
+      gate.resolve()
+      await send
+    }
+    expect(backend.sendCalls).toBe(1)
+  })
+
+  it('allows Stop while a review baseline is pending', async () => {
+    const gate = Promise.withResolvers<void>()
+    const ready = vi.fn(() => gate.promise)
+    const manager = new SessionManagerImpl({ awaitReviewBaseline: ready })
+    const session = manager.createSession({ projectPath: '/p', providerId: 'claude-base' })
+    const backend = hoisted.backendsCreated[0] as FakeBackend
+    const send = session.send({ content: 'change a file', clientMessageId: 'stopped' })
+    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce())
+    expect(await session.interrupt()).toBe(true)
+    await expect(send).rejects.toThrow('interrupted')
+    gate.resolve()
+    expect(backend.sendCalls).toBe(0)
+  })
+
   describe('runtime idle release', () => {
     it.each([
       [0, 20],

@@ -40,7 +40,7 @@ import type { DeviceCapture, DeviceDescriptor, DeviceFrame, DeviceInput, DeviceI
 import type { DeviceSetupKind, DeviceSetupOption } from '@superone/shared/device-setup'
 import type { DeviceEnvironmentAction, DeviceEnvironmentResult, DeviceEnvironmentState } from '@superone/shared/device-environment'
 import type { PairRemoteInput, RepairPairingInput, SyncZoneReclaimResult, SyncZoneUsage } from '@superone/shared/environment'
-import type { ReviewFileContentsPair, ReviewSessionData, ReviewWorkspaceData, ReviewWorkspaceFilter } from '@superone/shared/review-types'
+import type { ReviewDetail, ReviewPatchPage, ReviewSelection, ReviewFileContentsPair, ReviewSessionData, ReviewWorkspaceData, ReviewWorkspaceFilter } from '@superone/shared/review-types'
 // Re-export so renderer consumers of the preload types see the correlated shape.
 export type { EnvironmentInstallProgress } from '@superone/shared/environment'
 
@@ -877,9 +877,10 @@ interface AppAPI extends WindowLayoutAPI {
     refs: ReadonlyArray<{ kind: GitHubRefKind; number: string }>,
   ): Promise<Record<string, GitHubItemState>>
   getGitDiffFile(folderPath: string, filePath: string, staged: boolean): Promise<GitFileDiff>
-  getReviewSession(sessionId: string, folderPath: string, fallbackMessages?: ChatMessage[]): Promise<ReviewSessionData>
+  getReviewPatch(detail: ReviewDetail, offset: number): Promise<ReviewPatchPage>
+  getReviewSession(sessionId: string, folderPath: string, fallbackMessages?: ChatMessage[], selection?: ReviewSelection): Promise<ReviewSessionData>
   getReviewWorkspace(folderPath: string, filter?: ReviewWorkspaceFilter): Promise<ReviewWorkspaceData>
-  getReviewFileContents(folderPath: string, filePath: string): Promise<ReviewFileContentsPair>
+  getReviewFileContents(folderPath: string, filePath: string, diskOnly?: boolean): Promise<ReviewFileContentsPair>
   /** The project of a local session, or null when there is no such session. */
   getSessionProject(sessionId: string): Promise<string | null>
   readProjectFile(folderPath: string, filePath: string): Promise<GitFileContent>

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import type { ReviewSessionData, ReviewWorkspaceData } from '@superone/shared/review-types'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, type ReplyComment } from '@/stores/chat'
+import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { ReviewPanel, type ReviewPanelProps } from './ReviewPanel'
 
 const PROJECT = '/workspace/demo-repo'
@@ -161,6 +162,9 @@ const meta: Meta<typeof StoryHost> = {
   title: 'Review/ReviewPanel',
   component: StoryHost,
   parameters: { layout: 'centered' },
+  beforeEach: () => {
+    mockIpc('app', 'getReviewFileContents', async () => ({ oldContent: null, newContent: null, matchesDisk: false }))
+  },
 }
 
 export default meta
@@ -281,5 +285,57 @@ export const ErrorWithRetry: Story = {
     initialScope: 'workspace',
     initialWorkspaceData: { root: PROJECT, isRepo: true, files: [], totalAdditions: 0, totalDeletions: 0 },
     initialError: 'Failed to read repository status',
+  },
+}
+
+export const PreparingReviewNarrow: Story = {
+  args: {
+    width: 460,
+    initialScope: 'session',
+    initialSessionData: { ...SAMPLE_SESSION, pending: true, sessionSource: 'tool-fallback' },
+  },
+}
+
+export const LargeChangeWithVideo: Story = {
+  args: {
+    width: 920,
+    initialScope: 'session',
+    initialSessionData: {
+      ...SAMPLE_SESSION,
+      sessionAdditions: 3600,
+      sessionDeletions: 0,
+      sessionFiles: [
+        { path: 'assets/demo.mp4', status: 'added', size: 2147483648, isBinary: true, patch: '', additions: 0, deletions: 0 },
+        ...Array.from({ length: 600 }, (_, i) => ({
+          path: 'src/auth/scope-' + i + '.ts', status: 'added' as const, additions: 6, deletions: 0, patch: SAMPLE_PATCH_ADDED,
+        })),
+      ],
+    },
+  },
+}
+
+export const PagedPatchNarrow: Story = {
+  args: {
+    width: 460,
+    initialScope: 'session',
+    initialSessionData: {
+      ...SAMPLE_SESSION,
+      hasConcurrentTurns: false,
+      sessionAdditions: 1506,
+      sessionDeletions: 0,
+      sessionFiles: [{
+        path: 'src/auth/scope.ts', status: 'added', additions: 1506, deletions: 0, patch: '',
+        detail: { sessionId: SESSION, path: 'src/auth/scope.ts', revision: 'sample' },
+      }],
+    },
+  },
+  beforeEach: () => {
+    mockIpc('app', 'getReviewPatch', async (_, offset) => offset
+      ? { patch: SAMPLE_PATCH_ADDED.replace('+1,6', '+1501,6') }
+      : {
+          patch: SAMPLE_PATCH_ADDED.split('@@')[0] + '@@ -0,0 +1,1500 @@\n' +
+            Array.from({ length: 1500 }, (_, i) => '+export const scope' + i + ' = ' + i).join('\n'),
+          next: 1500,
+        })
   },
 }

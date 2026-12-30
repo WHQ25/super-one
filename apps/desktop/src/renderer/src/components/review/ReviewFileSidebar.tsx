@@ -1,4 +1,5 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, MessageSquare, Search, X } from 'lucide-react'
 import type { ReviewFileDiff, ReviewFileStatus } from '@superone/shared/review-types'
@@ -62,7 +63,7 @@ function buildReviewTreeRows(
   const addChild = (parent: string, child: string) => {
     const list = children.get(parent)
     if (list) {
-      if (!list.includes(child)) list.push(child)
+      list.push(child)
     } else {
       children.set(parent, [child])
     }
@@ -124,6 +125,15 @@ export const ReviewFileSidebar = memo(function ReviewFileSidebar({
     [filteredFiles, collapsedDirs, trimmedFilter],
   )
 
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const rows = useVirtualizer({
+    count: treeRows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 26,
+    overscan: 8,
+    initialRect: { width: 320, height: 600 },
+  })
+  const visible = rows.getVirtualItems()
   const toggleDir = useCallback((dirPath: string) => {
     setCollapsedDirs((prev) => {
       const next = new Set(prev)
@@ -156,20 +166,22 @@ export const ReviewFileSidebar = memo(function ReviewFileSidebar({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto py-1">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto py-1">
         {treeRows.length === 0 ? (
           <div className="px-3 py-6 text-center text-xs text-muted-foreground">
             {t('review.noFilesMatch')}
           </div>
         ) : (
-          treeRows.map((row) => {
+          <div style={{ height: rows.getTotalSize(), paddingTop: visible[0]?.start ?? 0 }}>
+          {visible.map(({ index }) => {
+            const row = treeRows[index]
             if (row.kind === 'dir') {
               return (
                 <button
                   key={`dir:${row.path}`}
                   type="button"
                   onClick={() => toggleDir(row.path)}
-                  className="flex w-full items-center gap-1 py-[3px] pr-2 text-left text-[13px] text-foreground/80 transition-colors hover:bg-muted/60"
+                  className="flex h-[26px] w-full items-center gap-1 py-[3px] pr-2 text-left text-[13px] text-foreground/80 transition-colors hover:bg-muted/60"
                   style={{ paddingLeft: `${row.depth * 8 + 8}px` }}
                 >
                   <ChevronRight
@@ -195,7 +207,7 @@ export const ReviewFileSidebar = memo(function ReviewFileSidebar({
                 onClick={() => onSelect(file.path)}
                 data-selected={active ? 'true' : undefined}
                 className={cn(
-                  'group flex w-full items-center gap-1 py-[3px] pr-2 text-left text-[13px] transition-colors',
+                  'group flex h-[26px] w-full items-center gap-1 py-[3px] pr-2 text-left text-[13px] transition-colors',
                   active
                     ? 'bg-accent text-accent-foreground'
                     : 'text-foreground hover:bg-muted/60',
@@ -234,7 +246,8 @@ export const ReviewFileSidebar = memo(function ReviewFileSidebar({
                 </div>
               </button>
             )
-          })
+          })}
+          </div>
         )}
       </div>
     </div>

@@ -186,6 +186,7 @@ export interface SessionConstructorOptions {
   getActiveProvider?: (harnessId: HarnessId, apiProviderId: string | null) => RemoteActiveProvider | null
   resolveProviderConfigForApiProvider?: (apiProviderId: string | null) => unknown
   getActiveDefaultApiProviderId?: (harnessId: HarnessId) => string | null
+  awaitReviewBaseline?: (sessionId: string) => Promise<void> | undefined
   onBeforeInterrupt?: () => void
   /**
    * Side-chat marker. Persistence is already suppressed by SessionManager
@@ -353,6 +354,8 @@ export class Session implements SessionContract {
   private getActiveProvider?: (harnessId: HarnessId, apiProviderId: string | null) => RemoteActiveProvider | null
   private resolveProviderConfigForApiProvider?: (apiProviderId: string | null) => unknown
   private getActiveDefaultApiProviderId?: (harnessId: HarnessId) => string | null
+  private readonly awaitReviewBaseline?: SessionConstructorOptions['awaitReviewBaseline']
+  private cancelReviewWait?: () => void
   private onBeforeInterrupt?: () => void
 
   private readonly shutdown = new SessionShutdown()
@@ -698,6 +701,7 @@ export class Session implements SessionContract {
     this.getActiveProvider = opts.getActiveProvider
     this.resolveProviderConfigForApiProvider = opts.resolveProviderConfigForApiProvider
     this.getActiveDefaultApiProviderId = opts.getActiveDefaultApiProviderId
+    this.awaitReviewBaseline = opts.awaitReviewBaseline
     this.onBeforeInterrupt = opts.onBeforeInterrupt
 
     this.unsubs.push(this.backend.onEvent((e) => {
@@ -974,6 +978,19 @@ export class Session implements SessionContract {
         this.assertNotDisposed()
         this.assertCanSend(providerOrigin)
         const outbound = await this.outboundRequest(request)
+        // The before-image starts on user_message_appended, in parallel with startup.
+        // Do not let the backend write until that image has been sealed.
+        const baseline = !isModelOnlyHostWake(request) && this.awaitReviewBaseline?.(this.id)
+        if (baseline) {
+          const stopped = new Promise<never>((_, reject) => {
+            this.cancelReviewWait = () => reject(new Error('Send interrupted during review preparation'))
+          })
+          try {
+            await Promise.race([baseline, stopped])
+          } finally {
+            this.cancelReviewWait = undefined
+          }
+        }
         this.assertNotDisposed()
         this.assertCanSend(providerOrigin)
         opts?.beforeInput?.()
@@ -1087,6 +1104,10 @@ export class Session implements SessionContract {
   async interrupt(): Promise<boolean> {
     this.lease.assertMutation()
     if (this._status === 'disposed') return false
+    if (this.cancelReviewWait) {
+      this.cancelReviewWait()
+      return true
+    }
     if (this._interruptPromise) return this._interruptPromise
     // Not `_status`-only: a continuation turn runs with `_status === 'ended'`,
     // and refusing here is what let the agent keep streaming past Stop.
@@ -2053,7 +2074,7 @@ export class Session implements SessionContract {
   }
 
   isStreaming(): boolean {
-    return this._status === 'streaming'
+    return !!this.cancelReviewWait || this._status === 'streaming'
       || this._status === 'starting'
       || this._status === 'interrupting'
       || this.liveness.backendStreaming
@@ -2113,6 +2134,7 @@ export class Session implements SessionContract {
     // Before the status flips: clients still hear each form's resolution.
     cancelInputRequestsForSession(this.id)
     this._status = 'disposed'
+    this.cancelReviewWait?.()
     this.liveness.reset()
     this._pendingQueuedRequests.clear()
     forgetWebMcpSessionTrust(this.id)

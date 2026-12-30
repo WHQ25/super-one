@@ -34,6 +34,27 @@ describe('readMeshDevicesView', () => {
     ])
   })
 
+  it('shows only what a mesh-only desktop grants this device and removes revoked access', () => {
+    const nodeHome = home()
+    createMesh(nodeHome, { name: 'Studio', kind: 'desktop' })
+    const pc = generateEd25519KeyPair()
+    addMeshMember(nodeHome, {
+      key: pc.fingerprint,
+      publicKey: pc.publicKeyRaw.toString('hex'),
+      environmentId: 'env-pc',
+      name: 'PC',
+      kind: 'desktop',
+    })
+    const capabilities = () => readMeshDevicesView(nodeHome, 'Studio').roster
+      .find((device) => device.key === pc.fingerprint)?.offeredCapabilities
+    const offered = ['agent', 'browser', 'computer']
+    recordMeshPeerReport(nodeHome, pc.fingerprint, { offered, granted: ['agent', 'browser', 'device'] })
+    expect(capabilities()).toEqual(['agent', 'browser'])
+
+    recordMeshPeerReport(nodeHome, pc.fingerprint, { offered, granted: [] })
+    expect(capabilities()).toEqual([])
+  })
+
   it('marks a member unavailable until that member grants speech.transcribe', () => {
     const nodeHome = home()
     createMesh(nodeHome, { name: 'Studio', kind: 'desktop' })

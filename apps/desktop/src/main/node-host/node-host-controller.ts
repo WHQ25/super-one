@@ -6,6 +6,7 @@ import type { AppSettings, NodeHostController, NodeHostStatus } from '@superone/
 import { encodeNodePairingCode } from '@superone/shared/environment/node-pairing-code'
 import type { HostActionTerminalResult } from '@superone/shared/environment'
 import { assertSessionHarnessRuntimeReady } from '@superone/runtime/harness'
+import { watchMeshOffers } from '@superone/runtime/mesh/grant-watch'
 import { nodeHostStaysUp } from '@superone/runtime/mesh/listener'
 import { getMachineInfo } from '@superone/runtime/machine'
 import { openNodeDatabase } from '@superone/runtime/db'
@@ -242,6 +243,8 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
       void import('../mcp/superone-mcp-server').then((m) => m.cancelToolIntercept(callId, reason))
     },
   })
+  // A peer can grant or revoke access while its inspector is open, without a connection change.
+  domain.onClose(watchMeshOffers(domain.nodeHome, notifyChanged))
   getEnvironmentHost().registry.getLocal().bindProtocol(new InProcessRpcClient(domain))
   const activeDomain = domain
   void import('../miniapp/desktop-miniapp-runtime').then((m) => m.setDesktopMiniAppRuntime(activeDomain.miniApps))

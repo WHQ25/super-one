@@ -6,7 +6,7 @@ import { dictationProviderChoices } from '@superone/runtime/mesh/speech'
 import { listMeshProfiles, meshStatus } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import type { MeshActivityEntry, MeshDevice, MeshDevicesSnapshot, MeshGrantRow, MeshHeldCapability, MeshProfileView } from '@superone/shared/mesh/devices-view'
-import { meshHeldPaths, meshSetAsidePaths, pathPassesOn } from '@superone/runtime/mesh/peer-links'
+import { meshHeldPaths, meshSetAsidePaths, meshTargetCapabilities, pathPassesOn } from '@superone/runtime/mesh/peer-links'
 import { readMeshLocalLimits } from '@superone/runtime/mesh/local-limits'
 
 function deviceKind(kind: string): MeshDevice['kind'] {
@@ -91,7 +91,10 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
       ...(member.owner ? { owner: true } : {}),
       ...(member.admin ? { admin: true } : {}),
       ...(member.rosterKey ? { rosterKey: member.rosterKey } : {}),
-      ...(isSelf ? { entry: true } : { throughEntry: true }),
+      ...(isSelf ? { entry: true } : {
+        throughEntry: true,
+        offeredCapabilities: isSuspended ? [] : meshTargetCapabilities(nodeHome, member.key).grantsCaller,
+      }),
     }
   })
   // Open links first, then the shortest: the way a call takes.

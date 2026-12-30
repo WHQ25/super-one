@@ -900,6 +900,7 @@ export const zh: Messages = {
       title: '删除会话？',
       descriptionPrefix: '将从 SuperOne 中移除。你仍然可以通过',
       descriptionSuffix: '访问它：',
+      appDescription: '将从 SuperOne 中移除。{{appName}} 会话暂不提供 CLI 恢复命令。',
       dontAsk: '不再询问',
       delete: '删除',
       deleting: '正在删除…',

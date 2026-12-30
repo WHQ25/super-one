@@ -54,9 +54,7 @@ function SelfDesktopView(props: {
       .filter((m) => m.key && m.key !== mesh.selfKey && !m.entry && m.kind !== 'phone')
       .map((m) => {
         const key = m.key!.toLowerCase()
-        const offered = m.offeredCapabilities?.length
-          ? m.offeredCapabilities
-          : (passedOnByOrigin.get(key) ?? (m.kind === 'node' ? ['agent'] : []))
+        const offered = m.offeredCapabilities ?? passedOnByOrigin.get(key) ?? (m.kind === 'node' ? ['agent'] : [])
         return {
           key: m.key!,
           name: m.name,

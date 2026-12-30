@@ -290,6 +290,26 @@ export const MemberControlTab: Story = {
   },
 }
 
+/** A desktop connected only through Mesh has no paired environment or harness list. */
+export const MeshOnlyDesktopControl: Story = {
+  parameters: {
+    withEnvironments: false,
+    mesh: {
+      ...RICH_MESH,
+      roster: RICH_MESH.roster.map((m) => m.key === STUDIO_KEY
+        ? { ...m, name: 'Windows PC', offeredCapabilities: ['agent', 'browser'] }
+        : m),
+      grants: [],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await openStudio(canvasElement, 'Windows PC')
+    await expect(await canvas.findByText('Agent & Workspace')).toBeInTheDocument()
+    await expect(canvas.getByText('Browser Control')).toBeInTheDocument()
+    await expect(canvas.queryByText('Computer Use')).not.toBeInTheDocument()
+  },
+}
+
 /** It Controls Me with Full Control off: six switches, Agent narrowed to two harnesses. */
 export const MemberGrantsDrawerOpen: Story = {
   parameters: { devices: LEGACY_PHONES },

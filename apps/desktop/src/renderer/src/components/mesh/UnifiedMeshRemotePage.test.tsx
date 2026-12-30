@@ -238,6 +238,44 @@ describe('UnifiedMeshRemotePage', () => {
     vi.mocked(loadEnvironmentItems).mockResolvedValue([])
   })
 
+  it('updates the open control tab for a mesh-only desktop when grants change', async () => {
+    const snapshot = (offeredCapabilities: string[]) => ({
+      ...BASE_MESH,
+      roster: BASE_MESH.roster.map((m) => m.key === STUDIO_KEY ? { ...m, offeredCapabilities } : m),
+    })
+    const getView = vi.mocked(window.app.getMeshDevicesView)
+    getView.mockResolvedValue(snapshot([]))
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('Mac Studio'))
+    const empty = 'This device has not offered anything to you yet.'
+    expect(await screen.findByText(empty)).toBeInTheDocument()
+
+    const changed = vi.mocked(window.app.onNodeHostChanged).mock.calls[0]![0]
+    getView.mockResolvedValue(snapshot(['agent']))
+    changed()
+    expect(await screen.findByText('Agent & Workspace')).toBeInTheDocument()
+    expect(screen.queryByText(empty)).not.toBeInTheDocument()
+    // This device grants the Studio browser control in the other direction.
+    expect(screen.queryByText('Browser Control')).not.toBeInTheDocument()
+
+    getView.mockResolvedValue(snapshot([]))
+    changed()
+    expect(await screen.findByText(empty)).toBeInTheDocument()
+    expect(screen.queryByText('Agent & Workspace')).not.toBeInTheDocument()
+  })
+
+  it('respects an empty set of grants in the incoming summary even for a node', async () => {
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      roster: BASE_MESH.roster.map((m) => m.key === NODE_KEY ? { ...m, offeredCapabilities: [] } : m),
+      held: [],
+    })
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('My Mac'))
+    expect(await screen.findByText('Capabilities Shared With This Device')).toBeInTheDocument()
+    expect(document.querySelector('[data-mesh-incoming-summary]')).not.toHaveTextContent('Agent & Workspace')
+  })
+
   it('centers self desktop view on mesh hub and incoming capability summary', async () => {
     render(<UnifiedMeshRemotePage />)
     fireEvent.click(await screen.findByText('My Mac'))

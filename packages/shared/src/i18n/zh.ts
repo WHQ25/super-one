@@ -3302,6 +3302,9 @@ export const zh: Messages = {
       },
     },
     dropToAttach: '拖入图片或 PDF 以添加附件',
+    promptSuggestion: {
+      clickToAccept: '点击',
+    },
     nativeInbox: {
       disconnected: 'Agent 连接未能恢复，请重试或停止当前轮。',
       controlsUnavailable: '当前无法控制待执行输入。',

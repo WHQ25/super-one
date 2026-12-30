@@ -3227,6 +3227,9 @@ export type Messages = {
       }
     }
     dropToAttach: string
+    promptSuggestion: {
+      clickToAccept: string
+    }
     nativeInbox: {
       disconnected: string
       controlsUnavailable: string
@@ -10453,6 +10456,9 @@ export const en: Messages = {
       },
     },
     dropToAttach: 'Drop images or PDFs to attach',
+    promptSuggestion: {
+      clickToAccept: 'Click',
+    },
     nativeInbox: {
       disconnected: 'Agent connection could not be restored. Retry or stop the turn.',
       controlsUnavailable: 'Pending input controls are currently unavailable.',

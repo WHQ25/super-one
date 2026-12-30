@@ -2426,14 +2426,28 @@ function SessionChatInput({
       }
     }, [editor])
 
+    const applySuggestion = useCallback((text: string) => {
+      const ed = editorRef.current
+      if (ed && !ed.isDestroyed) {
+        ed.commands.setContent(text)
+        ed.commands.focus('end')
+      }
+      setText(text)
+    }, [setText])
+
     useEffect(() => {
       if (editor && !editor.isDestroyed) {
         const active = status !== 'streaming' ? ghostSuggestion : null
-        patchExtensionStorage(editor, 'promptSuggestion', { suggestion: active, hint: active ? modHint : null })
+        patchExtensionStorage(editor, 'promptSuggestion', {
+          suggestion: active,
+          hint: active ? modHint : null,
+          onAccept: active && !isRemoteLocked ? applySuggestion : null,
+          clickLabel: t('chat.promptSuggestion.clickToAccept'),
+        })
         editor.view.dom.classList.toggle('has-prompt-suggestion', !!active)
         editor.view.dispatch(editor.state.tr)
       }
-    }, [ghostSuggestion, modHint, status, editor])
+    }, [ghostSuggestion, modHint, status, editor, isRemoteLocked, applySuggestion, t])
 
     useEffect(() => {
       if (editor && !editor.isDestroyed) {
@@ -2461,15 +2475,6 @@ function SessionChatInput({
       window.addEventListener('keydown', onKeyDown)
       return () => window.removeEventListener('keydown', onKeyDown)
     }, [promptSuggestion, isStreaming, hasPendingInteraction, isRemoteLocked])
-
-    const applySuggestion = useCallback((text: string) => {
-      const ed = editorRef.current
-      if (ed && !ed.isDestroyed) {
-        ed.commands.setContent(text)
-        ed.commands.focus('end')
-      }
-      setText(text)
-    }, [setText])
 
     // The document, not the DOM: a prompt suggestion's ghost text is a decoration.
     const isComposerEmpty = useCallback(() => editorRef.current?.isEmpty ?? true, [])

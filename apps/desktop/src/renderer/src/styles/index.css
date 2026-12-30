@@ -766,17 +766,33 @@ html:not(.dark) [data-sidebar-inner] .is-scrolling::-webkit-scrollbar-thumb:hove
 .prompt-suggestion-ghost {
   display: inline;
   color: var(--muted-foreground);
-  opacity: 0.7;
   pointer-events: none;
+}
+
+.prompt-suggestion-accept {
+  display: inline;
+  opacity: 0.7;
+  transition: opacity 120ms ease;
+}
+
+.prompt-suggestion-accept.is-interactive {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.prompt-suggestion-accept.is-interactive:hover {
+  opacity: 1;
 }
 
 .prompt-suggestion-hint {
   display: block;
   font-size: 12px;
+  opacity: 0.7;
 }
 
 .prompt-suggestion-badge {
-  display: inline-block;
+  display: inline-grid;
+  place-items: center;
   vertical-align: middle;
   margin-left: 6px;
   font-size: 10px;
@@ -787,6 +803,29 @@ html:not(.dark) [data-sidebar-inner] .is-scrolling::-webkit-scrollbar-thumb:hove
   background: var(--muted);
   color: var(--muted-foreground);
   font-family: inherit;
+  white-space: nowrap;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.prompt-suggestion-badge-label {
+  grid-area: 1 / 1;
+}
+
+.prompt-suggestion-badge-click {
+  visibility: hidden;
+}
+
+.prompt-suggestion-accept.is-interactive:hover .prompt-suggestion-badge {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
+}
+
+.prompt-suggestion-accept.is-interactive:hover .prompt-suggestion-badge-tab {
+  visibility: hidden;
+}
+
+.prompt-suggestion-accept.is-interactive:hover .prompt-suggestion-badge-click {
+  visibility: visible;
 }
 
 .tiptap {

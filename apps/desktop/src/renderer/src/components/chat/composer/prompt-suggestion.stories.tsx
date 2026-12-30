@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { PromptSuggestion, type PromptSuggestionStorage } from './prompt-suggestion'
@@ -16,13 +17,17 @@ function GhostComposer({
   hint = null,
   content = '',
   width = 560,
+  interactive = true,
 }: {
   suggestion: string | null
   /** A Claude Code mod's `PromptHint`, the ghost's second line. */
   hint?: string | null
   content?: string
   width?: number
+  interactive?: boolean
 }) {
+  const { t } = useTranslation()
+  const clickLabel = t('chat.promptSuggestion.clickToAccept')
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -54,10 +59,21 @@ function GhostComposer({
     if (!editor || editor.isDestroyed) return
     // Mirrors ChatInput: write the suggestion into extension storage, flag the
     // editor DOM so the placeholder steps aside, then force a decoration redraw.
-    patchExtensionStorage<PromptSuggestionStorage>(editor, 'promptSuggestion', { suggestion, hint: suggestion ? hint : null })
+    const onAccept = interactive
+      ? (text: string) => {
+          editor.commands.setContent(text)
+          editor.commands.focus('end')
+        }
+      : null
+    patchExtensionStorage<PromptSuggestionStorage>(editor, 'promptSuggestion', {
+      suggestion,
+      hint: suggestion ? hint : null,
+      onAccept: suggestion ? onAccept : null,
+      clickLabel,
+    })
     editor.view.dom.classList.toggle('has-prompt-suggestion', !!suggestion)
     editor.view.dispatch(editor.state.tr)
-  }, [editor, suggestion, hint])
+  }, [editor, suggestion, hint, interactive, clickLabel])
 
   return (
     <div className="rounded-xl border border-border px-3 py-2" style={{ width }}>
@@ -123,6 +139,10 @@ export const Gallery: Story = {
 
       <Section title="Wrapped, with a mod hint">
         <GhostComposer suggestion={WRAPPED} hint="Ctrl+R replays the last turn" width={360} />
+      </Section>
+
+      <Section title="Read-only" note="Without an accept handler, hovering does not darken the text or switch the badge.">
+        <GhostComposer suggestion={SHORT} interactive={false} />
       </Section>
 
       <Section title="Typing" note="A non-empty document suppresses the ghost entirely.">

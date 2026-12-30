@@ -203,7 +203,12 @@ vi.mock('@tiptap/react', () => {
       off: vi.fn(),
       storage: {
         slashDecoration: { slashCommands: [] as unknown[] },
-        promptSuggestion: { suggestion: null as string | null },
+        promptSuggestion: {
+          suggestion: null as string | null,
+          hint: null as string | null,
+          onAccept: null as ((text: string) => void) | null,
+          clickLabel: 'Click',
+        },
         sessionMentionDecoration: { context: [] as unknown[] },
         gitMentionDecoration: { context: null },
       },
@@ -560,6 +565,20 @@ function ghostSuggestion(): string | null {
     | { storage: { promptSuggestion: { suggestion: string | null } } }
     | null
   return editor?.storage.promptSuggestion.suggestion ?? null
+}
+
+function ghostOnAccept(): ((text: string) => void) | null {
+  const editor = editorState.editor as
+    | { storage: { promptSuggestion: { onAccept: ((text: string) => void) | null } } }
+    | null
+  return editor?.storage.promptSuggestion.onAccept ?? null
+}
+
+function ghostClickLabel(): string | null {
+  const editor = editorState.editor as
+    | { storage: { promptSuggestion: { clickLabel: string } } }
+    | null
+  return editor?.storage.promptSuggestion.clickLabel ?? null
 }
 
 function typeInEditor(value: string) {
@@ -1124,6 +1143,20 @@ describe('ChatInput prompt suggestions', () => {
     await waitFor(() => expect(editorState.text).toBe('Explain the diff first'))
   })
 
+  it('wires onAccept to apply the ghost suggestion to the composer', async () => {
+    activeSessionState.promptSuggestion = 'Ship it'
+    activeSessionState.promptSuggestions = ['Ship it']
+
+    render(<ChatInput />)
+
+    const onAccept = ghostOnAccept()
+    expect(onAccept).toBeTypeOf('function')
+    expect(ghostClickLabel()).toBe('Click')
+    act(() => onAccept?.('Ship it'))
+
+    await waitFor(() => expect(editorState.text).toBe('Ship it'))
+  })
+
   it('hides both suggestion surfaces while a turn is streaming', () => {
     activeSessionState.status = 'streaming'
     activeSessionState.promptSuggestion = 'Ship it'
@@ -1132,6 +1165,7 @@ describe('ChatInput prompt suggestions', () => {
     render(<ChatInput />)
 
     expect(ghostSuggestion()).toBeNull()
+    expect(ghostOnAccept()).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ship it' })).toBeNull()
   })
 })

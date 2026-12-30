@@ -17,7 +17,7 @@ describe('getDeleteSessionRecovery', () => {
   })
 
   it.each([
-    ['dsh', 'DeepSeek Harness'],
+    ['dsh', 'DeepSeek'],
     ['acp-antigravity', 'Antigravity'],
     ['acp-grok', 'Grok'],
     ['cursor', 'Cursor'],
@@ -44,8 +44,8 @@ describe('session deletion description', () => {
         expect(html).not.toContain('session-1')
         expect(html).not.toContain('cd /project')
         expect(html).not.toContain('Claude Code CLI')
-        expect(html).toContain(lng === 'zh' ? '原会话仍可在' : 'the original session remains available')
-        expect(html).toContain(lng === 'zh' ? '关联或同步' : 'linked or synced')
+        expect(html).toContain(lng === 'zh' ? '暂不提供 CLI 恢复命令' : 'do not have a CLI resume command')
+        expect(html).not.toContain(lng === 'zh' ? '桌面端' : 'linked or synced')
       }
     }
   })

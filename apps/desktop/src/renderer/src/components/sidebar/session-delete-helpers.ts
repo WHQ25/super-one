@@ -28,7 +28,7 @@ export function getDeleteSessionRecovery(provider: SessionProvider, sessionId: s
     default:
       return {
         kind: 'app',
-        displayName: provider === 'dsh' ? 'DeepSeek Harness' : HARNESS_CAPABILITIES[provider].displayName,
+        displayName: HARNESS_CAPABILITIES[provider].displayName,
       }
   }
 }

@@ -32,6 +32,7 @@ export interface MountedMainPlugin extends Disposable {
 export class MainPluginHost {
   private readonly kernel: RuntimePluginKernel
   private readonly mounted = new Map<string, MountedMainPlugin>()
+  private shutdownPromise?: Promise<void>
   private readonly shutdownHooks: Array<() => void | Promise<void>> = []
   private readonly ipcOwners = new Map<string, symbol>()
 
@@ -174,7 +175,12 @@ export class MainPluginHost {
     return [...this.mounted.keys()]
   }
 
-  async shutdown(): Promise<void> {
+  shutdown(): Promise<void> {
+    // A process signal can arrive while normal quit is already awaiting a hook.
+    return this.shutdownPromise ??= this.runShutdown()
+  }
+
+  private async runShutdown(): Promise<void> {
     const hooks = [...this.shutdownHooks].reverse()
     for (const hook of hooks) {
       try {

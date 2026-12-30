@@ -72,6 +72,7 @@ export interface LoadedSessionData {
 
 export interface SessionManagerPersistence {
   onSessionCreated?: (session: { id: string; projectPath: string; providerId: string }) => void
+  onSessionRuntimeReleased?: (sessionId: string) => void
   onSessionDisposed?: (sessionId: string) => void
   onSessionStateChange?: (snapshot: SessionStateChange) => void
   onProviderSessionIdChange?: (sid: string, providerSessionId: string) => void
@@ -680,7 +681,7 @@ export class SessionManagerImpl implements SessionManagerContract {
       log.debug('[SessionManager] settle background stop failed sid=%s:', sessionId, err)
     }
     try {
-      await session.releaseRuntime('idle', () => closeSuperoneMcpHttpSessions(sessionId))
+      await this.releaseIdleRuntime(session)
     } catch (err) {
       log.debug('[SessionManager] settle runtime release failed sid=%s:', sessionId, err)
     }
@@ -852,11 +853,23 @@ export class SessionManagerImpl implements SessionManagerContract {
     await Promise.all(releases)
   }
 
+  private releaseIdleRuntime(session: Session): Promise<boolean> {
+    return session.releaseRuntime('idle', () => {
+      // Only runs if the backend actually stopped, before another send can resume it.
+      try {
+        this.persistence.onSessionRuntimeReleased?.(session.id)
+      } catch (err) {
+        log.warn('[SessionManager] onSessionRuntimeReleased hook failed:', err)
+      }
+      return closeSuperoneMcpHttpSessions(session.id)
+    })
+  }
+
   private async releaseSessionRuntime(session: Session, reason: string): Promise<void> {
     if (this.runtimeReleases.has(session.id)) return
     this.runtimeReleases.add(session.id)
     try {
-      const released = await session.releaseRuntime('idle', () => closeSuperoneMcpHttpSessions(session.id))
+      const released = await this.releaseIdleRuntime(session)
       const message = '[SessionManager] %s runtime sid=%s harness=%s reason=%s'
       const args = [released ? 'released' : 'kept busy', session.id, session.snapshot.harnessId, reason]
       if (released) log.info(message, ...args)

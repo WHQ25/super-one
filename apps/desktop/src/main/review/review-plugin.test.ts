@@ -3,6 +3,8 @@ import { AgentIpcChannels } from '@superone/shared/agent-types'
 
 const registeredHandlers = new Map<string, (...args: unknown[]) => unknown>()
 
+vi.mock('./snapshot-storage', () => ({ sweepSnapshotDirectories: async () => {} }))
+
 vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {

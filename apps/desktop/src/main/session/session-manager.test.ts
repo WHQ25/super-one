@@ -201,6 +201,22 @@ describe('SessionManager', () => {
       expect(hoisted.closeMcpHttpSessions).toHaveBeenCalledTimes(runtimeCount)
     })
 
+    it('notifies runtime owners only after a successful idle or settle release', async () => {
+      const released = vi.fn()
+      const manager = new SessionManagerImpl({ onSessionRuntimeReleased: released })
+      const session = manager.createSession({ id: 'review', projectPath: '/repo', providerId: 'claude-base' })
+      session.prewarm()
+      const backend = hoisted.backendsCreated[0] as FakeBackend
+      vi.spyOn(backend, 'releaseRuntime').mockResolvedValueOnce(undefined)
+      await manager.reapIdleRuntimes(Date.now() + 60 * 60_000)
+      expect(released).not.toHaveBeenCalled()
+      await manager.reapIdleRuntimes(Date.now() + 60 * 60_000)
+      expect(released).toHaveBeenCalledExactlyOnceWith(session.id)
+      session.prewarm()
+      await manager.releaseSettledSession(session.id)
+      expect(released).toHaveBeenCalledTimes(2)
+    })
+
     it('releaseSettledSession drops the harness process and keeps the session', async () => {
       const session = mgr.createSession({
         id: 'settle-me',

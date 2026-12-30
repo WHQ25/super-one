@@ -1,6 +1,3 @@
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { rm } from 'node:fs/promises'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import type {
   ReviewDiffSource,
@@ -9,7 +6,7 @@ import type {
   ReviewTurnDiff,
 } from '@superone/shared/review-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { loadSessionState, projectPathOfSession } from '../db/db-sessions'
+import { loadSessionState, projectPathOfSession, sessionExists } from '../db/db-sessions'
 import log from '../logger'
 import type { SessionManagerImpl } from '../session/session-manager'
 import {
@@ -21,12 +18,19 @@ import {
 } from './git-private-snapshot'
 import { sumFileDiffTotals } from './patch-utils'
 import {
+  newSnapshotDirectory,
+  removeLegacySnapshot,
+  removeSnapshotDirectory,
+  sweepSnapshotDirectories,
+} from './snapshot-storage'
+import {
   buildTurnsFromTranscript,
   extractTurnToolDiffs,
   extractTurnToolTouchedPaths,
   mergeFileDiffLists,
 } from './tool-diff-extract'
 import {
+  lastReviewTurnIndex,
   listTurnDiffs,
   loadSessionNetDiff,
   saveSessionNetDiff,
@@ -48,11 +52,15 @@ interface ActiveTurnState {
 }
 
 interface SessionSnapshotBook {
+  sessionId: string
   snapshotDir: string
-  repo: GitRepoInfo | null
+  discarded: boolean
+  pending: number
+  releaseWhenIdle: boolean
   firstBeforeTree: string | null
   hasConcurrentTurns: boolean
   nextTurnIndex: number
+  netRevision: number
 }
 
 function promptPreviewFromMessage(msg: ChatMessage): string {
@@ -69,41 +77,92 @@ export class TurnDiffTracker {
   private activeTurns = new Map<string, ActiveTurnState>()
   private activeByCwd = new Map<string, Set<string>>()
   private sessionBooks = new Map<string, SessionSnapshotBook>()
+  private pending = new Set<Promise<unknown>>()
+  private closing?: Promise<void>
+  private closed = false
   private unsub: (() => void) | null = null
 
   constructor(private readonly sessionManager: SessionManagerImpl) {}
 
   attach(): void {
-    if (this.unsub) return
+    if (this.unsub || this.closing) return
+    // The old layout can survive deletion of the session row.
+    this.track(sweepSnapshotDirectories((id) =>
+      !this.closed && (sessionExists(id) || lastReviewTurnIndex(id) > 0),
+    ))
     this.unsub = this.sessionManager.onAny((sessionId, event, replay) => {
-      if (replay) return
-      void this.handleEvent(sessionId, event)
+      if (!replay) this.handleEvent(sessionId, event)
     })
   }
 
-  dispose(): void {
+  private track(work: Promise<unknown>, book?: SessionSnapshotBook): void {
+    if (book) book.pending++
+    const done = work.catch((err) => {
+      log.warn('[TurnDiffTracker] snapshot task failed sid=%s:', book?.sessionId, err)
+    }).finally(() => {
+      this.pending.delete(done)
+      if (!book) return
+      book.pending--
+      if (book.releaseWhenIdle) this.releaseSession(book.sessionId)
+    })
+    this.pending.add(done)
+  }
+
+  dispose(): Promise<void> {
+    return this.closing ??= this.shutdown()
+  }
+
+  private async shutdown(): Promise<void> {
     this.unsub?.()
     this.unsub = null
-    const dirs = Array.from(this.sessionBooks.values()).map((b) => b.snapshotDir)
-    this.sessionBooks.clear()
-    this.activeTurns.clear()
-    this.activeByCwd.clear()
-    for (const dir of dirs) {
-      void rm(dir, { recursive: true, force: true }).catch(() => {})
+    for (const id of this.sessionBooks.keys()) this.cleanupSession(id)
+    // Leave headroom under the signal handler's 3s exit deadline. The next
+    // startup reclaims leftovers. No late result may reopen the database.
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, 2500)
+    })
+    try {
+      await Promise.race([this.drain(), timeout])
+    } finally {
+      clearTimeout(timer)
+      this.closed = true
     }
   }
 
-  cleanupSession(sessionId: string): void {
+  private async drain(): Promise<void> {
+    // Finishing a turn may enqueue the final directory removal.
+    while (this.pending.size) await Promise.allSettled(this.pending)
+  }
+
+  releaseSession(sessionId: string): void {
+    const book = this.sessionBooks.get(sessionId)
+    if (!book) return
+    book.releaseWhenIdle = true
+    if (book.pending || this.activeTurns.has(sessionId)) return
+    this.sessionBooks.delete(sessionId)
+    this.track(removeSnapshotDirectory(book.snapshotDir))
+  }
+
+  private takeActiveTurn(sessionId: string): ActiveTurnState | undefined {
     const active = this.activeTurns.get(sessionId)
     if (active) {
       this.removeActiveCwd(active.canonicalCwd, sessionId)
       this.activeTurns.delete(sessionId)
     }
+    return active
+  }
+
+  cleanupSession(sessionId: string): void {
+    this.takeActiveTurn(sessionId)
+    this.releaseSession(sessionId)
+  }
+
+  deleteSession(sessionId: string): void {
     const book = this.sessionBooks.get(sessionId)
-    if (book) {
-      this.sessionBooks.delete(sessionId)
-      void rm(book.snapshotDir, { recursive: true, force: true }).catch(() => {})
-    }
+    if (book) book.discarded = true
+    this.cleanupSession(sessionId)
+    this.track(removeLegacySnapshot(sessionId))
   }
 
   private addActiveCwd(canonicalCwd: string, sessionId: string): Set<string> {
@@ -135,23 +194,27 @@ export class TurnDiffTracker {
     if (set.size === 0) this.activeByCwd.delete(canonicalCwd)
   }
 
-  private getOrCreateBook(sessionId: string, existingTurnCount: number): SessionSnapshotBook {
+  private getOrCreateBook(sessionId: string): SessionSnapshotBook {
     const existing = this.sessionBooks.get(sessionId)
     if (existing) return existing
     const book: SessionSnapshotBook = {
-      snapshotDir: join(tmpdir(), `superone-review-snap-${sessionId}`),
-      repo: null,
+      sessionId,
+      snapshotDir: newSnapshotDirectory(),
+      discarded: false,
+      pending: 0,
+      releaseWhenIdle: false,
       firstBeforeTree: null,
       hasConcurrentTurns: false,
-      nextTurnIndex: existingTurnCount + 1,
+      nextTurnIndex: lastReviewTurnIndex(sessionId) + 1,
+      netRevision: 0,
     }
     this.sessionBooks.set(sessionId, book)
     return book
   }
 
-  private async handleEvent(sessionId: string, event: AgentEvent): Promise<void> {
+  private handleEvent(sessionId: string, event: AgentEvent): void {
     if (event.type === 'user_message_appended') {
-      await this.onTurnStart(sessionId, event.message)
+      this.onTurnStart(sessionId, event.message)
       return
     }
     if (
@@ -162,58 +225,58 @@ export class TurnDiffTracker {
       const assistantMessageId = 'messageId' in event && typeof event.messageId === 'string'
         ? event.messageId
         : null
-      await this.onTurnEnd(sessionId, assistantMessageId)
+      const book = this.sessionBooks.get(sessionId)
+      if (book) this.track(this.onTurnEnd(assistantMessageId, book), book)
     }
   }
 
-  private async onTurnStart(sessionId: string, userMessage: ChatMessage): Promise<void> {
+  private onTurnStart(sessionId: string, userMessage: ChatMessage): void {
     const session = this.sessionManager.getSession(sessionId)
     if (!session) return
     const snapshot = session.snapshot
     const cwd = snapshot.cwd || snapshot.projectPath
     if (!cwd || parseRemoteProjectKey(cwd)) return
 
-    const existingActive = this.activeTurns.get(sessionId)
-    if (existingActive) {
-      this.removeActiveCwd(existingActive.canonicalCwd, sessionId)
-      this.activeTurns.delete(sessionId)
-    }
+    this.takeActiveTurn(sessionId)
 
-    const storedTurns = listTurnDiffs(sessionId)
-    const book = this.getOrCreateBook(sessionId, storedTurns.length)
-    const turnIndex = book.nextTurnIndex
-    book.nextTurnIndex += 1
-
-    const canonicalCwd = await canonicalDirectory(cwd)
-    const peers = this.addActiveCwd(canonicalCwd, sessionId)
-    const concurrent = peers.size > 0
-    if (concurrent) book.hasConcurrentTurns = true
-
-    const repo = await resolveGitRepoInfo(canonicalCwd)
-    if (repo && !book.repo) book.repo = repo
-
-    const beforeTreePromise = repo
-      ? capturePrivateTreeSnapshot(repo, book.snapshotDir).then((tree) => {
-          if (tree && !book.firstBeforeTree) book.firstBeforeTree = tree
-          return tree
-        })
-      : Promise.resolve(null)
-
-    const startMessageCount = snapshot.messages.length
-
-    this.activeTurns.set(sessionId, {
+    const book = this.getOrCreateBook(sessionId)
+    book.releaseWhenIdle = false
+    // Register before the first await so a fast terminal event or disposal cannot
+    // leave a late capture running without an owner.
+    const active: ActiveTurnState = {
       sessionId,
-      turnIndex,
+      turnIndex: book.nextTurnIndex++,
       userMessageId: userMessage.id,
       promptPreview: promptPreviewFromMessage(userMessage),
       cwd,
-      canonicalCwd,
-      repo,
-      beforeTreePromise,
-      concurrent,
-      peerSessionIds: peers,
-      startMessageCount,
-    })
+      canonicalCwd: cwd,
+      repo: null,
+      beforeTreePromise: Promise.resolve(null),
+      concurrent: false,
+      peerSessionIds: new Set(),
+      startMessageCount: snapshot.messages.length,
+    }
+    this.activeTurns.set(sessionId, active)
+    active.beforeTreePromise = this.captureBefore(active, book)
+    this.track(active.beforeTreePromise, book)
+  }
+
+  private async captureBefore(active: ActiveTurnState, book: SessionSnapshotBook): Promise<string | null> {
+    const { sessionId } = active
+    const canonicalCwd = await canonicalDirectory(active.cwd)
+    if (this.activeTurns.get(sessionId) !== active) return null
+    active.canonicalCwd = canonicalCwd
+    active.peerSessionIds = this.addActiveCwd(canonicalCwd, sessionId)
+    active.concurrent = active.peerSessionIds.size > 0
+    if (active.concurrent) book.hasConcurrentTurns = true
+
+    const repo = await resolveGitRepoInfo(canonicalCwd)
+    if (!repo || this.activeTurns.get(sessionId) !== active) return null
+    active.repo = repo
+    const tree = await capturePrivateTreeSnapshot(repo, book.snapshotDir)
+    // A later before-tree would omit every edit before a restart or failed capture.
+    if (active.turnIndex === 1) book.firstBeforeTree = tree
+    return tree
   }
 
   private collectPeerTouchedPaths(peerIds: ReadonlySet<string>, rootDir: string): Set<string> {
@@ -232,27 +295,26 @@ export class TurnDiffTracker {
     return touched
   }
 
-  private async onTurnEnd(sessionId: string, assistantMessageId: string | null): Promise<void> {
-    const active = this.activeTurns.get(sessionId)
+  private async onTurnEnd(assistantMessageId: string | null, book: SessionSnapshotBook): Promise<void> {
+    const { sessionId } = book
+    const active = this.takeActiveTurn(sessionId)
     if (!active) return
-    this.activeTurns.delete(sessionId)
-    this.removeActiveCwd(active.canonicalCwd, sessionId)
 
     const session = this.sessionManager.getSession(sessionId)
     const allMessages = session?.snapshot.messages ?? []
     const turnMessages = allMessages.slice(Math.max(0, active.startMessageCount - 1))
-    const book = this.sessionBooks.get(sessionId)
     const rootDir = active.repo?.repoRoot ?? active.canonicalCwd
 
     const beforeTree = await active.beforeTreePromise.catch(() => null)
-    const afterTree = active.repo && book
+    if (book.discarded || this.closed) return
+    const afterTree = active.repo
       ? await capturePrivateTreeSnapshot(active.repo, book.snapshotDir).catch(() => null)
       : null
 
     let files: ReviewFileDiff[] = []
     let source: ReviewDiffSource = 'tool-fallback'
 
-    if (active.repo && book && beforeTree && afterTree) {
+    if (active.repo && beforeTree && afterTree) {
       const snapshotFiles = await diffPrivateTrees(active.repo, book.snapshotDir, beforeTree, afterTree)
       if (!active.concurrent) {
         files = snapshotFiles
@@ -291,6 +353,7 @@ export class TurnDiffTracker {
       source = 'tool-fallback'
     }
 
+    if (book.discarded || this.closed) return
     const totals = sumFileDiffTotals(files)
     const turnRecord: ReviewTurnDiff = {
       turnIndex: active.turnIndex,
@@ -312,35 +375,40 @@ export class TurnDiffTracker {
       log.warn('[TurnDiffTracker] failed to persist turn diff sid=%s:', sessionId, err)
     }
 
-    await this.updateSessionNetDiff(sessionId, rootDir, active.repo, book ?? null, afterTree)
+    await this.updateSessionNetDiff(turnRecord, active.repo, book, afterTree)
   }
 
   private async updateSessionNetDiff(
-    sessionId: string,
-    cwd: string,
+    turn: ReviewTurnDiff,
     repo: GitRepoInfo | null,
-    book: SessionSnapshotBook | null,
+    book: SessionSnapshotBook,
     latestAfterTree: string | null,
   ): Promise<void> {
+    const { sessionId } = book
+    // Another turn can finish while Git is still comparing this turn's trees.
+    const revision = ++book.netRevision
     const turns = listTurnDiffs(sessionId)
-    const hasConcurrentTurns = book?.hasConcurrentTurns === true || turns.some((t) => t.concurrent)
+    const hasConcurrentTurns = book.hasConcurrentTurns || turns.some((t) => t.concurrent)
 
     let netFiles: ReviewFileDiff[] = []
     let netSource: ReviewDiffSource = 'tool-fallback'
 
-    if (repo && book && book.firstBeforeTree && latestAfterTree && !hasConcurrentTurns) {
+    const latest = turns.at(-1)
+    const isLatest = turn.turnIndex === latest?.turnIndex
+    if (isLatest && repo && book.firstBeforeTree && latestAfterTree && !hasConcurrentTurns) {
       netFiles = await diffPrivateTrees(repo, book.snapshotDir, book.firstBeforeTree, latestAfterTree)
       netSource = 'git-snapshot'
     } else {
       netFiles = mergeFileDiffLists(turns.map((t) => t.files))
-      netSource = hasConcurrentTurns ? 'git-filtered' : turns[turns.length - 1]?.source ?? 'tool-fallback'
+      netSource = hasConcurrentTurns ? 'git-filtered' : latest?.source ?? 'tool-fallback'
     }
 
+    if (book.discarded || this.closed || revision !== book.netRevision) return
     const totals = sumFileDiffTotals(netFiles)
     try {
       saveSessionNetDiff({
         sessionId,
-        cwd,
+        cwd: latest?.cwd ?? turn.cwd,
         source: netSource,
         hasConcurrentTurns,
         files: netFiles,

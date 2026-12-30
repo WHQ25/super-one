@@ -728,9 +728,8 @@ const sessionManager = new SessionManagerImpl({
     clearAllGates()
     clearSessionPendingMiniAppCalls(sessionId)
   },
-  onSessionDisposed: (sessionId) => {
-    mainPluginHost.services.get(ReviewServiceToken)?.cleanupSession(sessionId)
-  },
+  onSessionRuntimeReleased: cleanupReviewSession,
+  onSessionDisposed: cleanupReviewSession,
 })
 let botToolsReloader: BotToolsReloader | null = null
 setHostConfirmWaitsForever((emitter) => {
@@ -877,6 +876,10 @@ setBotToolScopeResolver((sessionId) => {
     ? { botId: owner.bot.id, home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId }
     : null
 })
+function cleanupReviewSession(sessionId: string): void {
+  mainPluginHost.services.get(ReviewServiceToken)?.cleanupSession(sessionId)
+}
+
 const mainPluginHost = getMainPluginHost()
 mainPluginHost.mount(createReviewMainPlugin({ sessionManager }))
 let nodeOwnsSchedules: (connectionId: string) => boolean = () => false
@@ -6982,7 +6985,6 @@ function performQuit(): void {
   // launch continues them instead.
   if (isInstallingUpdate()) recordRestartResumes(sessionManager, getRestartResumePath())
   trayController.destroy()
-  void mainPluginHost.shutdown()
   stopCollaborationWakes()
   quitting = true
   rendererAgentEventTransport.dispose()
@@ -7006,6 +7008,7 @@ function performQuit(): void {
     new Promise<void>((r) => setTimeout(r, 1500)),
   ]).catch(() => {})
   Promise.allSettled([
+    mainPluginHost.shutdown(),
     remoteStop,
     nodeHostLoaded ? import('./node-host/node-host-controller').then((m) => m.stopNodeHost()) : undefined,
     lspManagerLoaded ? import('./lsp-manager').then((m) => m.disposeAllLspServers()) : undefined,
@@ -7050,6 +7053,7 @@ const handleSignalQuit = (sig: NodeJS.Signals): void => {
   remoteTerminalController.dispose()
   getDesktopMiniAppRuntime()?.stateStore.closeAll()
   Promise.allSettled([
+    mainPluginHost.shutdown(),
     remoteControlService.stop(),
     powerManagementService.dispose(),
     disposeIosSimulatorManager(),

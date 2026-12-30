@@ -184,6 +184,13 @@ export function loadSessionNetDiff(sessionId: string): StoredSessionNetDiff | nu
   }
 }
 
+export function lastReviewTurnIndex(sessionId: string): number {
+  const row = getDb().prepare(
+    'SELECT MAX(turn_index) AS lastTurn FROM session_turn_diffs WHERE session_id = ?',
+  ).get(sessionId) as { lastTurn: number | null }
+  return row.lastTurn ?? 0
+}
+
 export function deleteSessionReviewData(sessionId: string): void {
   const db = getDb()
   db.prepare('DELETE FROM session_turn_diffs WHERE session_id = ?').run(sessionId)

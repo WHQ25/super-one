@@ -50,6 +50,18 @@ describe('apps/desktop/src/main/kernel/main-plugin-host', () => {
     expect(shutdownFn).not.toHaveBeenCalled()
   })
 
+  it('shares pending shutdown hooks when a signal interrupts a normal quit', async () => {
+    const host = new MainPluginHost()
+    const gate = Promise.withResolvers<void>()
+    const cleanup = vi.fn(() => gate.promise)
+    host.mount({ id: 'slow', setup(scope) { scope.onAppShutdown(cleanup) } })
+    const quitting = host.shutdown()
+    const signaled = host.shutdown()
+    gate.resolve()
+    await Promise.all([quitting, signaled])
+    expect(cleanup).toHaveBeenCalledOnce()
+  })
+
   it('invokes onAppShutdown hooks in reverse order during shutdown', async () => {
     const host = new MainPluginHost()
     const order: string[] = []

@@ -19,15 +19,16 @@ import { parseNativeViewSpec, type NativeViewSpec } from './native-view'
 
 export const NATIVE_TEMPLATE_PREFIX = '@native/'
 
-export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'media-gallery', 'image-gallery', 'video-gallery', 'view'] as const
+export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'media-gallery', 'before-after', 'image-gallery', 'video-gallery', 'view'] as const
 export type NativeWidgetType = (typeof NATIVE_WIDGET_TYPES)[number]
 
-export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer', '@native/ui/media-gallery', '@native/ui/view'] as const
+export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer', '@native/ui/media-gallery', '@native/ui/before-after', '@native/ui/view'] as const
 
 const TEMPLATE_ID_TO_NATIVE_TYPE: Record<string, NativeWidgetType> = {
   '@native/action/add-to-gallery': 'add-to-gallery',
   '@native/ui/files-previewer': 'files-previewer',
   '@native/ui/media-gallery': 'media-gallery',
+  '@native/ui/before-after': 'before-after',
   '@native/ui/view': 'view',
   '@native/image-gallery': 'image-gallery',
   '@native/video-gallery': 'video-gallery',
@@ -64,6 +65,20 @@ export interface PreviewerFile {
 /** Host-enforced input limits; the result must survive every harness's tool-result cap. */
 export const FILES_PREVIEWER_MAX_FILES = 50
 export const FILES_PREVIEWER_MAX_NOTE_CHARS = 500
+export const BEFORE_AFTER_MAX_LABEL_CHARS = 80
+
+export interface BeforeAfterImage {
+  savedPath: string
+  previewPath?: string
+  label?: string
+}
+
+export interface BeforeAfterSpec {
+  before: BeforeAfterImage
+  after: BeforeAfterImage
+  note?: string
+  initialPosition?: number
+}
 
 export interface NativeWidgetPayload {
   kind: 'native'
@@ -78,6 +93,7 @@ export interface NativeWidgetPayload {
   /** Present for `files-previewer`. */
   files?: PreviewerFile[]
   media?: Array<ImageGenerationItem | VideoGenerationItem | AudioGenerationItem>
+  beforeAfter?: BeforeAfterSpec
   view?: NativeViewSpec
 }
 
@@ -180,6 +196,11 @@ export function parseNativeWidgetResult(resultText: string | undefined): NativeW
     const media = renderableMediaItems(record.media)
     return media.length > 0 ? { kind: 'native', nativeType, title, media } : null
   }
+  if (nativeType === 'before-after') {
+    if (record.images !== undefined || record.videos !== undefined) return null
+    const beforeAfter = parseBeforeAfterSpec(record.beforeAfter)
+    return beforeAfter ? { kind: 'native', nativeType, title, beforeAfter } : null
+  }
   if (nativeType === 'view') {
     if (record.images !== undefined || record.videos !== undefined) return null
     const view = parseNativeViewSpec(record.view)
@@ -212,4 +233,36 @@ function previewerFiles(value: unknown): PreviewerFile[] {
     })
   }
   return files
+}
+
+function parseBeforeAfterImage(value: unknown): BeforeAfterImage | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const r = value as Record<string, unknown>
+  if (typeof r.savedPath !== 'string' || !r.savedPath.trim()) return null
+  const savedPath = r.savedPath.trim()
+  const previewPath = typeof r.previewPath === 'string' && r.previewPath.trim() ? r.previewPath.trim() : undefined
+  const label = typeof r.label === 'string' && r.label.trim() ? r.label.trim().slice(0, BEFORE_AFTER_MAX_LABEL_CHARS) : undefined
+  return {
+    savedPath,
+    ...(previewPath && previewPath !== savedPath ? { previewPath } : {}),
+    ...(label ? { label } : {}),
+  }
+}
+
+function parseBeforeAfterSpec(value: unknown): BeforeAfterSpec | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const r = value as Record<string, unknown>
+  const before = parseBeforeAfterImage(r.before)
+  const after = parseBeforeAfterImage(r.after)
+  if (!before || !after) return null
+  const note = typeof r.note === 'string' && r.note.trim() ? r.note.trim().slice(0, FILES_PREVIEWER_MAX_NOTE_CHARS) : undefined
+  const initialPosition = typeof r.initialPosition === 'number' && Number.isFinite(r.initialPosition)
+    ? Math.min(100, Math.max(0, r.initialPosition))
+    : undefined
+  return {
+    before,
+    after,
+    ...(note ? { note } : {}),
+    ...(initialPosition !== undefined ? { initialPosition } : {}),
+  }
 }

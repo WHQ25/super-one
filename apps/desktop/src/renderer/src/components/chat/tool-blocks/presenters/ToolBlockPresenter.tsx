@@ -64,6 +64,7 @@ import { WidgetBlock } from '../WidgetBlock'
 import type { ComposerViewPorts } from '@superone/shared/composer-view-bridge'
 import { FilesPreviewer } from '../../files-previewer/FilesPreviewer'
 import { GeneratedMediaGalleryBlock } from '../../transcript/GeneratedMediaGalleryBlock'
+import { BeforeAfterBlock } from '../BeforeAfterBlock'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
 import type { BashEditDiff, McpResourceLink } from '@superone/shared/agent-types'
 import { EnterPlanModeBlock } from '@superone/chat-view/presenters/PlanModeBlocks'
@@ -762,6 +763,9 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
     }
     if (nativeWidget?.nativeType === 'media-gallery' && nativeWidget.media) {
       return <GeneratedMediaGalleryBlock items={nativeWidget.media} title={nativeWidget.title || undefined} hideHeader />
+    }
+    if (nativeWidget?.nativeType === 'before-after' && nativeWidget.beforeAfter) {
+      return <BeforeAfterBlock spec={nativeWidget.beforeAfter} title={nativeWidget.title || undefined} toolUseId={toolUseId} />
     }
     if (nativeWidget?.nativeType === 'view' && nativeWidget.view) {
       return (

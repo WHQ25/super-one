@@ -6627,6 +6627,17 @@ export type Messages = {
     unavailable: string
     openImage: string
   }
+  beforeAfter: {
+    title: string
+    before: string
+    after: string
+    sliderLabel: string
+    expand: string
+    close: string
+    loading: string
+    unavailable: string
+    loadImages: string
+  }
   mediaPlayer: {
     play: string
     pause: string
@@ -13822,6 +13833,17 @@ export const en: Messages = {
     pending: 'Generating…',
     unavailable: 'Preview Unavailable',
     openImage: 'Open Image',
+  },
+  beforeAfter: {
+    title: 'Before / After',
+    before: 'Before',
+    after: 'After',
+    sliderLabel: 'Compare before and after images',
+    expand: 'Full Screen Comparison',
+    close: 'Close Comparison',
+    loading: 'Loading images…',
+    unavailable: 'Comparison Unavailable',
+    loadImages: 'Load Images',
   },
   mediaPlayer: {
     play: 'Play',

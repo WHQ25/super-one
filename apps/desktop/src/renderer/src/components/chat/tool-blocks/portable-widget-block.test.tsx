@@ -334,6 +334,31 @@ describe('code widget on the phone', () => {
     expect(container.textContent).toContain('4')
   })
 
+  it('renders @native/ui/before-after natively on the phone without an iframe', () => {
+    const beforeAfterPayload = JSON.stringify({
+      kind: 'native',
+      nativeType: 'before-after',
+      title: 'mobile_diff',
+      beforeAfter: {
+        before: { savedPath: '/tmp/old.png', label: 'Before' },
+        after: { savedPath: '/tmp/new.png', label: 'After' },
+        note: 'Adjusted card padding',
+      },
+    })
+    const { container } = render(
+      <PortableToolRow
+        toolName="mcp__superone__widget_show"
+        toolUseId="mobile-ba-1"
+        input="{}"
+        status="complete"
+        result={beforeAfterPayload}
+      />,
+    )
+    expect(container.querySelector('iframe')).toBeNull()
+    expect(container.querySelector('[data-native-widget="before-after"]')).not.toBeNull()
+    expect(container.querySelector('[data-before-after-note]')?.textContent).toBe('Adjusted card padding')
+  })
+
   it('lets phone users allow a blocked CSP origin from the shield popover and remembers it', () => {
     const store = new Map<string, unknown>()
     const { container } = render(

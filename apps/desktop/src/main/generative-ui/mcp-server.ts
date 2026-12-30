@@ -141,6 +141,7 @@ async function executeNativeWidget(
   const built = buildNativeWidgetPayload(nativeType, title, data, {
     outputDir: mediaGenOutputDir(opts?.sessionId),
     generationId: randomUUID(),
+    resolveRoot: opts?.resolveSessionRoot?.() ?? opts?.projectPath,
     grantFile: (path) => mediaFileGrants().add(path),
     ...(opts?.fileAllowed ? { fileExists: (path: string) => opts.fileAllowed!(path) && existsSync(path) } : {}),
   })

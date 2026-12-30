@@ -210,4 +210,57 @@ describe('native widget payload', () => {
       expect(buildNativeWidgetPayload('media-gallery', 't', { items: [{ base64: Buffer.from('x').toString('base64'), mediaType: 'audio/mpeg', note: 'a'.repeat(501) }] }, deps()).error).toMatch(/note/)
     })
   })
+
+  describe('before-after', () => {
+    it('builds a comparison payload from relative path and base64 with labels, note, and initialPosition', () => {
+      const beforePath = join(dir, 'before.png')
+      writeFileSync(beforePath, 'old-img')
+      const granted: string[] = []
+      const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+      const built = buildNativeWidgetPayload('before-after', 'Header Diff', {
+        before: { path: 'before.png', label: '  Old Header  ' },
+        after: { base64: png, mediaType: 'image/png', label: 'New Header' },
+        note: '  Tighter vertical rhythm  ',
+        initialPosition: 40,
+      }, { ...deps(), resolveRoot: dir, grantFile: (p) => granted.push(p) })
+
+      expect(built.error).toBeUndefined()
+      expect(built.payload?.nativeType).toBe('before-after')
+      expect(built.payload?.title).toBe('Header Diff')
+      const ba = built.payload!.beforeAfter!
+      expect(ba.before.savedPath).toBe(beforePath)
+      expect(ba.before.label).toBe('Old Header')
+      expect(existsSync(ba.after.savedPath)).toBe(true)
+      expect(ba.after.label).toBe('New Header')
+      expect(ba.note).toBe('Tighter vertical rhythm')
+      expect(ba.initialPosition).toBe(40)
+      expect(granted).toContain(beforePath)
+      expect(granted).toContain(ba.after.savedPath)
+    })
+
+    it('validates both entries before writing any bytes to disk', () => {
+      const outDir = join(dir, 'out')
+      const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+      const built = buildNativeWidgetPayload('before-after', 'bad', {
+        before: { base64: png, mediaType: 'image/png' },
+        after: { path: join(dir, 'missing.png') },
+      }, deps())
+
+      expect(built.error).toMatch(/missing\.png/)
+      expect(existsSync(outDir)).toBe(false)
+    })
+
+    it('rejects missing sides, non-image inputs, out-of-range initialPosition, and overlong labels or notes', () => {
+      const txtPath = join(dir, 'readme.txt')
+      const imgPath = join(dir, 'ok.png')
+      writeFileSync(txtPath, 'hello')
+      writeFileSync(imgPath, 'img')
+      expect(buildNativeWidgetPayload('before-after', 't', { before: { path: imgPath } }, deps()).error).toMatch(/data\.after/)
+      expect(buildNativeWidgetPayload('before-after', 't', { before: { path: txtPath }, after: { path: imgPath } }, deps()).error).toMatch(/not a supported image/)
+      expect(buildNativeWidgetPayload('before-after', 't', { before: { base64: Buffer.from('x').toString('base64'), mediaType: 'video/mp4' }, after: { path: imgPath } }, deps()).error).toMatch(/image\/\*/)
+      expect(buildNativeWidgetPayload('before-after', 't', { before: { path: imgPath }, after: { path: imgPath }, initialPosition: 120 }, deps()).error).toMatch(/initialPosition/)
+      expect(buildNativeWidgetPayload('before-after', 't', { before: { path: imgPath, label: 'a'.repeat(81) }, after: { path: imgPath } }, deps()).error).toMatch(/label/)
+      expect(buildNativeWidgetPayload('before-after', 't', { before: { path: imgPath }, after: { path: imgPath }, note: 'a'.repeat(501) }, deps()).error).toMatch(/note/)
+    })
+  })
 })

@@ -754,6 +754,27 @@ describe('ToolBlock widget_show native previewer', () => {
     expect(note?.textContent).toBe('Hero shot')
     expect(note?.className).toContain('text-center')
   })
+
+  it('mounts BeforeAfterBlock inline for before-after with labels and note', () => {
+    const beforeAfter = JSON.stringify({
+      kind: 'native',
+      nativeType: 'before-after',
+      title: 'Header Diff',
+      beforeAfter: {
+        before: { savedPath: '/tmp/old.png', label: 'Old UI' },
+        after: { savedPath: '/tmp/new.png', label: 'New UI' },
+        note: 'Aligned header buttons',
+        initialPosition: 45,
+      },
+    })
+    const { container } = render(
+      <ToolBlock toolName="mcp__superone__widget_show" input="{}" status="complete" result={beforeAfter} />,
+    )
+    expect(screen.getByRole('region', { name: 'Header Diff' })).toBeVisible()
+    expect(container.querySelector('[data-native-widget="before-after"]')).not.toBeNull()
+    const note = container.querySelector('[data-before-after-note]')
+    expect(note?.textContent).toBe('Aligned header buttons')
+  })
 })
 
 describe('ToolBlock MCP App calls', () => {

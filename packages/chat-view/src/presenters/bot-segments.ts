@@ -141,6 +141,12 @@ export function summarizeBotToolSegment(
         })
         return [title, ...fileLines].filter(Boolean).join('\n') || '[Files]'
       }
+      if (nativeWidget.nativeType === 'before-after' && nativeWidget.beforeAfter) {
+        const { before, after, note } = nativeWidget.beforeAfter
+        const beforeLine = `![${before.label || fileBasename(before.savedPath)}](${formatMarkdownDest(before.savedPath)})`
+        const afterLine = `![${after.label || fileBasename(after.savedPath)}](${formatMarkdownDest(after.savedPath)})`
+        return [title, beforeLine, afterLine, note?.trim()].filter(Boolean).join('\n') || '[Before/After]'
+      }
       if (
         nativeWidget.nativeType === 'media-gallery' ||
         nativeWidget.nativeType === 'image-gallery' ||

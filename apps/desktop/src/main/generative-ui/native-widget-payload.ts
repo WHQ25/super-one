@@ -12,9 +12,10 @@
  * renderable in it would erase the call from the transcript entirely.
  */
 import { existsSync } from 'fs'
+import { isAbsolute, resolve } from 'node:path'
 import type { AudioGenerationItem, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
 import { fileKindFromName } from '@superone/shared/file-preview'
-import { FILES_PREVIEWER_MAX_NOTE_CHARS, type NativeWidgetPayload, type NativeWidgetType } from '@superone/shared/generative-ui/native-widgets'
+import { BEFORE_AFTER_MAX_LABEL_CHARS, FILES_PREVIEWER_MAX_NOTE_CHARS, type NativeWidgetPayload, type NativeWidgetType } from '@superone/shared/generative-ui/native-widgets'
 import { attachImagePreviews, type ImagePreviewDeps } from '../media-gen/image-preview'
 import { persistAudios, persistImages, persistVideos, type PersistableFile } from '../media-gen/storage'
 import type { SavedImage } from '../media-gen/types'
@@ -48,6 +49,14 @@ export const NATIVE_TEMPLATE_CATALOG: NativeTemplateCatalogEntry[] = [
     description:
       'Prefer for images, videos, and audio — renders an inline media showcase / carousel at the call site with lightbox/players and an optional per-item `note` caption. '
       + 'data: { items: [{ path, note? } | { base64, mediaType, note? }], prompt?, params?: { [label]: string | number }, warnings?: string[] }.',
+  },
+  {
+    id: '@native/ui/before-after',
+    category: 'ui',
+    type: 'before-after',
+    description:
+      'Interactive before/after image comparison slider — drag the divider handle to compare an older image against a newer one (ideal for UI diffs, image generation iterations, and visual edits). '
+      + 'data: { before: { path, label? } | { base64, mediaType, label? }, after: { path, label? } | { base64, mediaType, label? }, note?, initialPosition? } — paths may be absolute or relative to your working directory; initialPosition is 0–100 (default 50).',
   },
   {
     id: '@native/ui/files-previewer',
@@ -97,6 +106,7 @@ export interface NativeWidgetBuildDeps {
   /** Where agent-supplied bytes land — normally `mediaGenOutputDir(sessionId)`. */
   outputDir: string
   generationId: string
+  resolveRoot?: string
   previewDeps?: ImagePreviewDeps
   fileExists?: (path: string) => boolean
   grantFile?: (path: string) => void
@@ -113,6 +123,12 @@ interface MediaEntryInput {
   base64?: unknown
   mediaType?: unknown
   note?: unknown
+  label?: unknown
+}
+
+interface ResolvedBeforeAfterEntry {
+  entry: ResolvedEntry
+  label?: string
 }
 
 type MediaKind = 'image' | 'video' | 'audio'
@@ -373,6 +389,60 @@ function buildMediaGalleryItems(
   })
 }
 
+function resolveBeforeAfterEntry(
+  raw: unknown,
+  field: 'before' | 'after',
+  fileExists: (path: string) => boolean,
+  resolveRoot?: string,
+): { resolved?: ResolvedBeforeAfterEntry; error?: string } {
+  const entry = asRecord(raw) as MediaEntryInput | undefined
+  if (!entry) {
+    return {
+      error: `[Error] widget_show with @native/ui/before-after requires \`data.${field}\` to be { path, label? } or { base64, mediaType, label? }.`,
+    }
+  }
+
+  const label = typeof entry.label === 'string' ? entry.label.trim() : ''
+  if (label.length > BEFORE_AFTER_MAX_LABEL_CHARS) {
+    return { error: `[Error] ${field}.label is ${label.length} characters; keep labels under ${BEFORE_AFTER_MAX_LABEL_CHARS}.` }
+  }
+
+  if (typeof entry.path === 'string' && entry.path.trim()) {
+    const rawPath = entry.path.trim()
+    const resolvedPath = !isAbsolute(rawPath) && resolveRoot ? resolve(resolveRoot, rawPath) : rawPath
+    if (!fileExists(resolvedPath)) {
+      return { error: `[Error] ${field} points at a file that does not exist: ${rawPath}` }
+    }
+    const isImage = fileKindFromName(resolvedPath) === 'image' || classifyMediaType(entry.mediaType) === 'image'
+    if (!isImage) {
+      return { error: `[Error] ${field} is not a supported image file: ${rawPath}` }
+    }
+    return { resolved: { entry: { kind: 'path', path: resolvedPath }, ...(label ? { label } : {}) } }
+  }
+
+  if (typeof entry.base64 === 'string' && entry.base64.trim()) {
+    if (classifyMediaType(entry.mediaType) !== 'image') {
+      return { error: `[Error] ${field}.mediaType must be an image/* MIME type.` }
+    }
+    const bytes = Buffer.from(entry.base64, 'base64')
+    if (bytes.length === 0) return { error: `[Error] ${field}.base64 did not decode to any bytes.` }
+    return {
+      resolved: {
+        entry: {
+          kind: 'bytes',
+          file: {
+            uint8Array: new Uint8Array(bytes),
+            mediaType: (entry.mediaType as string).trim(),
+          },
+        },
+        ...(label ? { label } : {}),
+      },
+    }
+  }
+
+  return { error: `[Error] ${field} needs either \`path\` (an image file on disk) or \`base64\` (raw image bytes); neither was set.` }
+}
+
 export function buildNativeWidgetPayload(
   nativeType: Exclude<NativeWidgetType, 'files-previewer' | 'view'>,
   title: string,
@@ -434,6 +504,52 @@ export function buildNativeWidgetPayload(
         nativeType,
         title,
         media: buildMediaGalleryItems(resolved, deps, shared, prompt),
+      },
+    }
+  }
+
+  if (nativeType === 'before-after') {
+    const note = typeof data?.note === 'string' ? data.note.trim() : ''
+    if (note.length > FILES_PREVIEWER_MAX_NOTE_CHARS) {
+      return { error: `[Error] data.note is ${note.length} characters; keep notes under ${FILES_PREVIEWER_MAX_NOTE_CHARS}.` }
+    }
+    let initialPosition: number | undefined
+    if (data?.initialPosition !== undefined) {
+      if (typeof data.initialPosition !== 'number' || !Number.isFinite(data.initialPosition) || data.initialPosition < 0 || data.initialPosition > 100) {
+        return { error: '[Error] data.initialPosition must be a number between 0 and 100.' }
+      }
+      initialPosition = data.initialPosition
+    }
+    const before = resolveBeforeAfterEntry(data?.before, 'before', fileExists, deps.resolveRoot)
+    if (!before.resolved) return { error: before.error }
+    const after = resolveBeforeAfterEntry(data?.after, 'after', fileExists, deps.resolveRoot)
+    if (!after.resolved) return { error: after.error }
+
+    const [beforeItem, afterItem] = buildImageItems(
+      [before.resolved.entry, after.resolved.entry],
+      deps,
+      { status: 'completed' },
+      undefined,
+    )
+    return {
+      payload: {
+        kind: 'native',
+        nativeType,
+        title,
+        beforeAfter: {
+          before: {
+            savedPath: beforeItem.savedPath!,
+            ...(beforeItem.previewPath ? { previewPath: beforeItem.previewPath } : {}),
+            ...(before.resolved.label ? { label: before.resolved.label } : {}),
+          },
+          after: {
+            savedPath: afterItem.savedPath!,
+            ...(afterItem.previewPath ? { previewPath: afterItem.previewPath } : {}),
+            ...(after.resolved.label ? { label: after.resolved.label } : {}),
+          },
+          ...(note ? { note } : {}),
+          ...(initialPosition !== undefined ? { initialPosition } : {}),
+        },
       },
     }
   }

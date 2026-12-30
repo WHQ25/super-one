@@ -34,7 +34,7 @@ one you reconstructed.
 
 ## Several files: use the previewer
 
-One capture goes inline as above. When the evidence is **two or more media captures** (screenshots, recordings, audio), prefer `@native/ui/media-gallery` with `{ items: [{ path, note? }] }`. When the evidence includes **two or more files** mixing code, PDFs, Markdown, or screenshots (the changed sources next to the page they changed), do not stack `![]()` embeds — put them in one `@native/ui/files-previewer` card and give each file its one-line note:
+One capture goes inline as above. When comparing **two versions of the same view** (UI diff, style fix, or image edit), prefer `@native/ui/before-after` with `{ before: { path, label? }, after: { path, label? }, note? }`. When the evidence is **two or more media captures** (screenshots, recordings, audio), prefer `@native/ui/media-gallery` with `{ items: [{ path, note? }] }`. When the evidence includes **two or more files** mixing code, PDFs, Markdown, or screenshots (the changed sources next to the page they changed), do not stack `![]()` embeds — put them in one `@native/ui/files-previewer` card and give each file its one-line note:
 
 ```js
 widget_show({

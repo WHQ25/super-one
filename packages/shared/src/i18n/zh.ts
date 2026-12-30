@@ -6679,6 +6679,17 @@ export const zh: Messages = {
     unavailable: '无法预览',
     openImage: '打开图片',
   },
+  beforeAfter: {
+    title: '前后对比',
+    before: '修改前',
+    after: '修改后',
+    sliderLabel: '对比前后图片',
+    expand: '全屏对比',
+    close: '关闭对比',
+    loading: '正在加载图片…',
+    unavailable: '无法加载对比图片',
+    loadImages: '加载图片',
+  },
   mediaPlayer: {
     play: '播放',
     pause: '暂停',

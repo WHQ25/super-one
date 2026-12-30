@@ -160,6 +160,28 @@ describe('widget_show rendering a native SuperOne surface', () => {
     created.push(dirname(payload!.media![0].savedPath!))
   })
 
+  it('routes @native/ui/before-after with base64 images and optional labels and note', async () => {
+    const result = await executeWidgetShowTool({
+      title: 'ui_diff',
+      template: '@native/ui/before-after',
+      data: {
+        before: { base64: png, mediaType: 'image/png', label: 'Before' },
+        after: { base64: png, mediaType: 'image/png', label: 'After' },
+        note: 'Button alignment fixed',
+        initialPosition: 60,
+      },
+    }, { skipWidgetGate: true, sessionId: 'sess-native' })
+
+    expect(result.isError).toBeUndefined()
+    const payload = parseNativeWidgetResult(result.content[0].text)
+    expect(payload?.nativeType).toBe('before-after')
+    expect(payload?.beforeAfter?.before.label).toBe('Before')
+    expect(payload?.beforeAfter?.after.label).toBe('After')
+    expect(payload?.beforeAfter?.note).toBe('Button alignment fixed')
+    expect(payload?.beforeAfter?.initialPosition).toBe(60)
+    created.push(dirname(payload!.beforeAfter!.before.savedPath))
+  })
+
   it('reports an unknown native template rather than falling back to the saved-template lookup', async () => {
     const result = await executeWidgetShowTool(
       { title: 't', template: '@native/table', data: {} },
@@ -201,6 +223,7 @@ describe('widget_show rendering a native SuperOne surface', () => {
     expect(text).toContain('@native/action/add-to-gallery')
     expect(text).toContain('## Native UI')
     expect(text).toContain('@native/ui/media-gallery')
+    expect(text).toContain('@native/ui/before-after')
     expect(text).toContain('@native/ui/files-previewer')
     expect(text).toContain('@native/ui/view')
   })

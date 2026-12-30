@@ -35,6 +35,7 @@ Native templates fall into two categories:
 | Template | Use for |
 |---|---|
 | `@native/ui/media-gallery` | **Prefer for images, videos, and audio** — render an inline media showcase / carousel at the call site with lightbox/players and an optional per-item `note` caption |
+| `@native/ui/before-after` | **Before/after image comparison** — render an interactive draggable slider comparing an older image against a newer one (ideal for UI diffs, image generation iterations, and visual edits) |
 | `@native/ui/files-previewer` | **General file previewer** — render an inline carousel for code, PDFs, Markdown, notebooks, Office files, 3D models, or mixed code+docs+screenshots, each with a note |
 | `@native/ui/view` | **Declarative native interactive UI** — render KPIs, comparison cards, interactive sliders/toggles/selects/tabs with live `{{ expr }}` formulas, sortable/searchable tables, and bar/line/pie charts natively on desktop and phone with zero iframe overhead |
 
@@ -83,6 +84,23 @@ widget_show({
 ```
 
 Prefer `@native/ui/media-gallery` whenever you are showing multiple **images, videos, and/or audio** files. Each entry in `data.items` is `{ path, note? }` or `{ base64, mediaType, note? }`, rendered in exact input order with optional per-item `note` captions underneath.
+
+### Shape of a Native UI (`@native/ui/before-after`)
+
+```js
+widget_show({
+  title: 'header_redesign',
+  template: '@native/ui/before-after',
+  data: {
+    before: { path: 'captures/header-old.png', label: 'Before' },
+    after: { path: 'captures/header-new.png', label: 'After' },
+    note: 'Reduced header height by 12px and aligned action buttons.',
+    initialPosition: 50,
+  },
+})
+```
+
+Use `@native/ui/before-after` when comparing two versions of the same image — such as UI layout changes, theme/style updates, or image generation edits. Both `before` and `after` accept `{ path, label? }` (absolute or relative to your working directory) or `{ base64, mediaType, label? }`. `note` and `initialPosition` (`0`–`100`, default `50`) are optional.
 
 ### Shape of a Native UI (`@native/ui/files-previewer`)
 

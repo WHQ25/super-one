@@ -70,6 +70,20 @@ describe('native widget_show results — hide/collect contract', () => {
     expect(collectGeneratedMedia([call('mg')], new Map([['mg', mediaGallery]]))).toEqual([])
   })
 
+  it('keeps before-after visible in place and excludes it from turn-end collection', () => {
+    const beforeAfter = JSON.stringify({
+      kind: 'native',
+      nativeType: 'before-after',
+      title: 'ui diff',
+      beforeAfter: {
+        before: { savedPath: '/tmp/old.png', label: 'Before' },
+        after: { savedPath: '/tmp/new.png', label: 'After' },
+      },
+    })
+    expect(isHiddenToolBlock(tool, beforeAfter)).toBe(false)
+    expect(collectGeneratedMedia([call('ba')], new Map([['ba', beforeAfter]]))).toEqual([])
+  })
+
   it('collects generated images from an Agent subagent block without hiding the SubagentBlock', () => {
     const subagentBlock: ContentBlock = {
       type: 'tool_use',

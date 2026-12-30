@@ -6,6 +6,7 @@ describe('remote tool input exemptions', () => {
     '@native/action/add-to-gallery',
     '@native/ui/files-previewer',
     '@native/ui/media-gallery',
+    '@native/ui/before-after',
     '@native/image-gallery',
     '@native/video-gallery',
     '@native/files-previewer',

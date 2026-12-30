@@ -5,6 +5,7 @@ import { stripLegacyCommandEcho } from './codex-command-detail'
 import { NativeWebLink, PortableMarkdown } from './PortableMarkdown'
 import { PortableFilesPreviewer } from './PortableFilesPreviewer'
 import { PortableGeneratedMediaGallery } from './PortableMediaGalleries'
+import { PortableBeforeAfter } from './PortableBeforeAfter'
 import { PortableNativeGallery } from './PortableNativeGallery'
 import { PortableWidgetBlock } from './PortableWidgetBlock'
 import { NativeViewBlock } from './native-view/NativeViewBlock'
@@ -348,6 +349,15 @@ export function PortableToolRow({ allowExpand = true, inSubagent = false, ...pro
         <div className="my-2" data-native-widget="media-gallery" data-tool-use-id={props.toolUseId}>
           <PortableGeneratedMediaGallery items={nativeWidget.media} title={nativeWidget.title || undefined} hideHeader />
         </div>
+      )
+    }
+    if (nativeWidget.nativeType === 'before-after' && nativeWidget.beforeAfter) {
+      return (
+        <PortableBeforeAfter
+          spec={nativeWidget.beforeAfter}
+          title={nativeWidget.title || undefined}
+          toolUseId={props.toolUseId}
+        />
       )
     }
     if (nativeWidget.nativeType === 'view' && nativeWidget.view) {

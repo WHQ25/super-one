@@ -54,11 +54,25 @@ describe('bot-segments', () => {
         ],
       }),
     )
+    grouped.toolResultMap.set(
+      't-ba',
+      JSON.stringify({
+        kind: 'native',
+        nativeType: 'before-after',
+        title: 'Header Diff',
+        beforeAfter: {
+          before: { savedPath: '/tmp/old.png', label: 'Old' },
+          after: { savedPath: '/tmp/new.png', label: 'New' },
+          note: 'Aligned buttons',
+        },
+      }),
+    )
 
     const content: ContentBlock[] = [
       { type: 'text', text: 'Intro text\n\n| A | B |\n| --- | --- |\n| 1 | 2 |' },
       { type: 'tool_use', toolUseId: 't-fp', toolName: 'mcp__superone__widget_show', input: '{}' },
       { type: 'tool_use', toolUseId: 't-mg', toolName: 'mcp__superone__widget_show', input: '{}' },
+      { type: 'tool_use', toolUseId: 't-ba', toolName: 'mcp__superone__widget_show', input: '{}' },
       { type: 'tool_use', toolName: 'mcp__superone__widget_show', input: JSON.stringify({ title: 'Status Chart' }) } as unknown as ContentBlock,
       { type: 'text', text: 'Closing summary' },
     ]
@@ -74,11 +88,13 @@ describe('bot-segments', () => {
       'm-multi::seg:0:1',
       'm-multi::tool:t-fp',
       'm-multi::tool:t-mg',
-      'm-multi::tool:idx-2',
+      'm-multi::tool:t-ba',
+      'm-multi::tool:idx-3',
       'm-multi::seg:1:0',
     ])
 
     expect(segments.map((s) => s.legacyMessageId)).toEqual([
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -92,8 +108,9 @@ describe('bot-segments', () => {
     expect(segments[2]?.speakText).toBeUndefined()
     expect(segments[2]?.forwardContent).toBe('Deliverables\n[shot.png](/tmp/shot.png) - Main shot')
     expect(segments[3]?.forwardContent).toBe('Renders\n![render.png](/tmp/render.png) - Hero\n[clip.mp4](/tmp/clip.mp4)')
-    expect(segments[4]?.forwardContent).toBe('[Widget: Status Chart]')
-    expect(segments[5]?.speakText).toBe('Closing summary')
+    expect(segments[4]?.forwardContent).toBe('Header Diff\n![Old](/tmp/old.png)\n![New](/tmp/new.png)\nAligned buttons')
+    expect(segments[5]?.forwardContent).toBe('[Widget: Status Chart]')
+    expect(segments[6]?.speakText).toBe('Closing summary')
   })
 
   it('falls back legacyMessageId to the last segment when there is no prose segment', () => {

@@ -10,6 +10,7 @@ describe('native widget template ids', () => {
     expect(isNativeTemplateId('@native/action/add-to-gallery')).toBe(true)
     expect(isNativeTemplateId('@native/ui/files-previewer')).toBe(true)
     expect(isNativeTemplateId('@native/ui/media-gallery')).toBe(true)
+    expect(isNativeTemplateId('@native/ui/before-after')).toBe(true)
     expect(isNativeTemplateId('@native/image-gallery')).toBe(true)
     expect(isNativeTemplateId('@native/video-gallery')).toBe(true)
   })
@@ -24,6 +25,7 @@ describe('native widget template ids', () => {
     expect(nativeTypeFromTemplateId('@native/action/add-to-gallery')).toBe('add-to-gallery')
     expect(nativeTypeFromTemplateId('@native/ui/files-previewer')).toBe('files-previewer')
     expect(nativeTypeFromTemplateId('@native/ui/media-gallery')).toBe('media-gallery')
+    expect(nativeTypeFromTemplateId('@native/ui/before-after')).toBe('before-after')
     expect(nativeTypeFromTemplateId('@native/ui/view')).toBe('view')
     expect(nativeTypeFromTemplateId('@native/image-gallery')).toBe('image-gallery')
     expect(nativeTypeFromTemplateId('@native/video-gallery')).toBe('video-gallery')
@@ -137,6 +139,39 @@ describe('parseNativeWidgetResult — media-gallery renders in place', () => {
   })
 
   it('rejects a payload that also carries turn-end gallery fields', () => {
+    expect(parseNativeWidgetResult(JSON.stringify({ ...payload, images: [] }))).toBeNull()
+    expect(parseNativeWidgetResult(JSON.stringify({ ...payload, videos: [] }))).toBeNull()
+  })
+})
+
+describe('parseNativeWidgetResult — before-after renders in place', () => {
+  const payload = {
+    kind: 'native',
+    nativeType: 'before-after',
+    title: 'header diff',
+    beforeAfter: {
+      before: { savedPath: '/tmp/old.png', previewPath: '/tmp/old-preview.png', label: 'Old UI' },
+      after: { savedPath: '/tmp/new.png', label: 'New UI' },
+      note: 'Updated header spacing',
+      initialPosition: 35,
+    },
+  }
+
+  it('parses a valid before-after payload with labels, note, and initialPosition', () => {
+    expect(parseNativeWidgetResult(JSON.stringify(payload))).toEqual(payload)
+  })
+
+  it('clamps out-of-range initialPosition and drops invalid before/after payloads', () => {
+    const clamped = parseNativeWidgetResult(JSON.stringify({
+      ...payload,
+      beforeAfter: { ...payload.beforeAfter, initialPosition: 140 },
+    }))
+    expect(clamped?.beforeAfter?.initialPosition).toBe(100)
+    expect(parseNativeWidgetResult(JSON.stringify({ ...payload, beforeAfter: { before: { savedPath: '' }, after: { savedPath: '/tmp/new.png' } } }))).toBeNull()
+    expect(parseNativeWidgetResult(JSON.stringify({ ...payload, beforeAfter: { before: { savedPath: '/tmp/old.png' } } }))).toBeNull()
+  })
+
+  it('rejects a before-after payload that also carries turn-end gallery fields', () => {
     expect(parseNativeWidgetResult(JSON.stringify({ ...payload, images: [] }))).toBeNull()
     expect(parseNativeWidgetResult(JSON.stringify({ ...payload, videos: [] }))).toBeNull()
   })

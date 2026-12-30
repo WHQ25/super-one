@@ -2124,6 +2124,10 @@ function SessionChatInput({
               resolvePastedGitHubChipTitles(ghPaste.items, fileRootRef.current, () => editorRef.current)
               return true
             }
+            // Edge also supplies an HTML anchor whose label would replace the URL.
+            event.preventDefault()
+            editorRef.current?.chain().focus().insertContent(plainTextToTiptapParagraphContent(plainText)).run()
+            return true
           }
           return false
         },

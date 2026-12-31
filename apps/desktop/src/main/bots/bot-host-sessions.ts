@@ -78,6 +78,15 @@ export function isBotSessionRowSettled(sessionId: string): boolean {
   }
 }
 
+function readBotSessionContextTokens(sessionId: string, botId: string): number | null {
+  try {
+    const row = getDb().prepare('SELECT context_tokens FROM sessions WHERE id = ? AND bot_id = ?').get(sessionId, botId) as { context_tokens?: number | null } | undefined
+    return typeof row?.context_tokens === 'number' ? row.context_tokens : null
+  } catch {
+    return null
+  }
+}
+
 export function createBotHostSessionAccess(deps: {
   bots: BotService
   sessions: SessionManager
@@ -90,7 +99,7 @@ export function createBotHostSessionAccess(deps: {
     reactions?: Array<{ emoji: string; count: number; latestAt?: string }>
   } | null
 }) {
-  const inspectBotSession = async (botId: string, sessionId?: string) => {
+  const inspectBotSession = (botId: string, sessionId?: string) => {
     const meta = deps.resolveBotMeta(botId)
     if (!meta) return null
     const targetId = sessionId ?? deps.bots.get(botId)?.homeSessionId
@@ -125,16 +134,20 @@ export function createBotHostSessionAccess(deps: {
       .map(([id]) => id)
 
     const live = deps.sessions.getSession(targetId)
+    const activeTurn = Boolean(getActiveHomeSessionTurn(targetId, meta.environmentId))
+    const contextTokens = live?.snapshot?.contextTokens ?? (meta.environmentId === 'local'
+      ? readBotSessionContextTokens(targetId, botId)
+      : null) ?? 0
     if (!live) {
       const lastActivityAt = binding?.lastUserActivityAt ?? binding?.lastBackgroundActivityAt ?? null
       const cache = estimateCacheState(lastActivityAt)
       return {
         sessionRef: { environmentId: meta.environmentId, sessionId: targetId, projectPath: meta.homePath },
         role,
-        busy: false,
+        busy: activeTurn,
         hasPendingInteractions: false,
         pendingInteractionIds: [],
-        contextTokens: 0,
+        contextTokens,
         contextWindow: null,
         contextRatio: null,
         cacheState: cache.state,
@@ -149,7 +162,6 @@ export function createBotHostSessionAccess(deps: {
       }
     }
     const activity = live.activityStatus?.() ?? 'idle'
-    const contextTokens = live.snapshot?.contextTokens ?? 0
     const lastMsg = live.snapshot?.messages?.at(-1)
     const lastActivityAt = lastMsg?.createdAt ? new Date(lastMsg.createdAt).toISOString() : (binding?.lastUserActivityAt ?? null)
     const cache = estimateCacheState(lastActivityAt)
@@ -160,7 +172,7 @@ export function createBotHostSessionAccess(deps: {
     return {
       sessionRef: { environmentId: meta.environmentId, sessionId: live.id, projectPath: live.projectPath },
       role,
-      busy: activity !== 'idle' && activity !== 'error',
+      busy: activeTurn || (activity !== 'idle' && activity !== 'error'),
       hasPendingInteractions: pendingInteractions.length > 0,
       pendingInteractionIds,
       contextTokens,

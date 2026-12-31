@@ -3,7 +3,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { getEnvironmentHost } from '../environment/environment-host'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { botHomeIdFor, resolveBotHomeHostCapabilities, type BotHomePrincipal } from '@superone/shared/bot-home'
-import type { BotSessionRole } from '@superone/shared/bot-program'
+import { BOT_GENERAL_CONTEXT_LIMIT, BOT_GENERAL_SESSION_KEY, type BotSessionRole } from '@superone/shared/bot-program'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { setBehaviorGitPathResolver } from '@superone/runtime/bot'
 import { botMachineFile, botUserFile } from '@superone/runtime/fs/bot-home'
@@ -397,10 +397,10 @@ export function initBotRuntimeHost(deps: {
       void eventDispatcherRef?.emit(event)
     },
     prepareHomePost: publication.preparePostForBot,
-    onDestinationAccepted: ({ botId, sessionId, targetKind, acceptedAt, isCorrection, requestId, entryPosition, ownerGeneration }) => {
+    onDestinationAccepted: ({ botId, sessionId, targetKind, general, acceptedAt, isCorrection, requestId, entryPosition, ownerGeneration }) => {
       try {
         const db = getDb()
-        db.transaction(() => {
+        const replaced = db.transaction(() => {
           const req = home.getRequest(requestId)
           if (req && ((req.ownerGeneration ?? 1) !== ownerGeneration || req.state === 'cancelled')) return
           const prev = getBotKv(db, botId, 'router.lastAcceptedMeta') as {
@@ -415,10 +415,25 @@ export function initBotRuntimeHost(deps: {
           setBotKv(db, botId, 'router.lastAcceptedSessionId', sessionId)
           setBotKv(db, botId, 'router.lastAcceptedAt', acceptedAt)
           setBotKv(db, botId, 'router.lastAcceptedMeta', { entryPosition, ownerGeneration, requestId, isCorrection })
-          if (targetKind !== 'fork' || isCorrection) {
+          const previous = getBotKv(db, botId, BOT_GENERAL_SESSION_KEY)
+          if (general && !isCorrection) {
+            setBotKv(db, botId, BOT_GENERAL_SESSION_KEY, sessionId)
+            if (typeof previous !== 'string' || previous === sessionId) return
+            const old = sessionAccess.inspectBotSession(botId, previous)
+            if (!old?.eligibleForDispatch || old.busy || old.hasPendingInteractions ||
+                old.workerSessionIds.length || old.contextTokens < BOT_GENERAL_CONTEXT_LIMIT) return
+            markBotSessionRoleSettled(db, previous, { reason: 'replaced', successorSessionId: sessionId })
+            return previous
+          }
+          if (previous !== sessionId && (targetKind !== 'fork' || isCorrection)) {
             setBotKv(db, botId, 'router.primaryTaskSessionId', sessionId)
           }
         })()
+        if (replaced) {
+          void notifySessionSettled({
+            botId, sessionId: replaced, role: 'home', status: 'rotated', successorSessionId: sessionId,
+          }).catch((err) => log.warn('[bots] General rotation notification failed: %s', String(err)))
+        }
       } catch (err) {
         log.warn('[bots] recording accepted destination for %s failed: %s', botId, String(err))
       }
@@ -469,7 +484,7 @@ export function initBotRuntimeHost(deps: {
         limit,
       })
     },
-    inspectSession: sessionAccess.inspectBotSession,
+    inspectSession: async (botId, sessionId) => sessionAccess.inspectBotSession(botId, sessionId),
     isRuntimeAvailable: (bot, runtime) => {
       if (bot.environmentId === 'local') {
         const enabled = getHarnessManager().get(runtime.harnessId).enabled
@@ -605,7 +620,7 @@ export function initBotRuntimeHost(deps: {
     homePost: async ({ bot, payload }) => publication.commitBehaviorHomePost(bot.botId, payload),
     sessionsList: ({ bot, role, parentSessionId, limit }) =>
       sessionAccess.listBotSessions({ botId: bot.botId, role, parentSessionId, limit }),
-    sessionInspect: ({ bot, sessionId }) => sessionAccess.inspectBotSession(bot.botId, sessionId),
+    sessionInspect: async ({ bot, sessionId }) => sessionAccess.inspectBotSession(bot.botId, sessionId),
     sessionRead: ({ bot, sessionId, roles, limit, includeFirst }) =>
       sessionAccess.readBotSession({ botId: bot.botId, sessionId, roles, limit, includeFirst, checkActivation: true }),
     sessionSpawn: learning.spawn,

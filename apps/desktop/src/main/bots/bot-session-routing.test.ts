@@ -2,15 +2,187 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { runDatabaseMigrations } from '../db/database-migrations'
-import { markBotSessionRoleSettled, saveBotSessionRole, setBotKv } from '../db/db-bot-home'
+import { getBotKv, getBotSessionRole, markBotSessionRoleSettled, saveBotSessionRole, setBotKv } from '../db/db-bot-home'
 import { BotBehaviorsService } from './bot-behaviors-service'
 import { desktopPrincipal, hostTest } from './bot-runtime-host.test-fixtures'
 
 import { setupHost } from './bot-routing.test-fixtures'
 
 describe('Default Bot session routing', () => {
+  it('reuses General below 128K and settles it only on the next accepted independent request', async () => {
+    const decisions = await import('./bot-host-sessions')
+    let choice = 'general'
+    const choose = vi.spyOn(decisions, 'runBotDecisionChoose').mockImplementation(async () => ({ choice, unresolved: false }))
+    try {
+      const { botId, host, liveSessions } = setupHost()
+      const db = hostTest.db
+      const send = async (text: string) => {
+        const { request, invocation } = host.home.sendHome({ botId, clientMessageId: text, text }, desktopPrincipal)
+        await host.router.dispatchHomeSend({ botId, requestId: request.requestId, invocationId: invocation.invocationId, principal: desktopPrincipal })
+        return host.home.getRequest(request.requestId)!.assignedSessionRef!.sessionId
+      }
+      const first = await send('Hello')
+      expect(choose.mock.calls[0]?.[1].choices).toContain('general')
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(first)
+      choice = 'new'
+      const task = await send('Develop the app')
+      choice = 'general'
+      const session = liveSessions.get(first)!
+      session.snapshot = { contextTokens: 127999, messages: [] }
+      expect(await send('Translate hello')).toBe(first)
+      session.snapshot = { contextTokens: 128000, messages: [] }
+      choice = 'use:' + first
+      expect(await send('Explain that translation')).toBe(first)
+      expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+      choice = 'general'
+      const next = await send('Local time in Tokyo')
+      expect(next).not.toBe(first)
+      expect(getBotSessionRole(db, first)).toMatchObject({ settlementReason: 'replaced', successorSessionId: next })
+      expect(getBotSessionRole(db, first)?.settledAt).toBeTruthy()
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(next)
+      expect(getBotKv(db, botId, 'router.primaryTaskSessionId')).toBe(task)
+      expect(await send('What is 12 times 3?')).toBe(next)
+    } finally {
+      choose.mockRestore()
+    }
+  })
+
+  it('uses persisted context_tokens when General is unloaded from memory', async () => {
+    const decisions = await import('./bot-host-sessions')
+    const choose = vi.spyOn(decisions, 'runBotDecisionChoose').mockResolvedValue({ choice: 'general', unresolved: false })
+    try {
+      const { botId, homePath, host, liveSessions, resumeCalls } = setupHost()
+      const db = hostTest.db
+      const send = async (text: string) => {
+        const { request, invocation } = host.home.sendHome({ botId, clientMessageId: text, text }, desktopPrincipal)
+        await host.router.dispatchHomeSend({ botId, requestId: request.requestId, invocationId: invocation.invocationId, principal: desktopPrincipal })
+        return host.home.getRequest(request.requestId)!.assignedSessionRef!.sessionId
+      }
+      const first = await send('Hello')
+      db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('proj-gen', ?, 'BotGen', '2026-01-01')").run(homePath)
+      db.prepare("INSERT INTO sessions (id, project_id, title, bot_id, bot_role, context_tokens, is_settled, created_at) VALUES (?, 'proj-gen', 'General', ?, 'home', 127999, 0, '2026-01-01')").run(first, botId)
+
+      liveSessions.delete(first)
+      expect(await send('Translate hello')).toBe(first)
+      expect(resumeCalls).toContain(first)
+      expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+
+      liveSessions.delete(first)
+      db.prepare('UPDATE sessions SET context_tokens = 128000 WHERE id = ?').run(first)
+      const next = await send('Local time in Tokyo')
+      expect(next).not.toBe(first)
+      expect(getBotSessionRole(db, first)).toMatchObject({ settlementReason: 'replaced', successorSessionId: next })
+      expect(getBotSessionRole(db, first)?.settledAt).toBeTruthy()
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(next)
+    } finally {
+      choose.mockRestore()
+    }
+  })
+
+  it('does not reuse or settle General while busy, pending, working, or when replacement fails before acceptance', async () => {
+    const decisions = await import('./bot-host-sessions')
+    const choose = vi.spyOn(decisions, 'runBotDecisionChoose').mockResolvedValue({ choice: 'general', unresolved: false })
+    try {
+      const { botId, homePath, host, fakeBots, liveSessions } = setupHost()
+      const db = hostTest.db
+      const send = async (text: string) => {
+        const { request, invocation } = host.home.sendHome({ botId, clientMessageId: text, text }, desktopPrincipal)
+        await host.router.dispatchHomeSend({ botId, requestId: request.requestId, invocationId: invocation.invocationId, principal: desktopPrincipal })
+        return host.home.getRequest(request.requestId)!
+      }
+
+      const first = (await send('Hello')).assignedSessionRef!.sessionId
+      const firstSession = liveSessions.get(first)!
+      firstSession.snapshot = { contextTokens: 128000, messages: [] }
+
+      firstSession.activityStatus = () => 'running'
+      const busyReply = await send('While busy')
+      expect(busyReply.assignedSessionRef?.sessionId).not.toBe(first)
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(first)
+      expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+
+      firstSession.activityStatus = () => 'idle'
+      firstSession.getPendingInteractions = () => [{ request: { requestId: 'pending-1' } }]
+      const pendingReply = await send('While pending')
+      expect(pendingReply.assignedSessionRef?.sessionId).not.toBe(first)
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(first)
+      expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+
+      firstSession.getPendingInteractions = () => []
+      db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('proj-work', ?, 'BotWork', '2026-01-01')").run(homePath)
+      db.prepare("INSERT INTO sessions (id, project_id, title, bot_id, bot_role, is_settled, created_at) VALUES (?, 'proj-work', 'General', ?, 'home', 0, '2026-01-01')").run(first, botId)
+      db.prepare("INSERT INTO sessions (id, project_id, title, bot_id, bot_role, is_settled, created_at) VALUES ('work-1', 'proj-work', 'Worker', ?, 'work', 0, '2026-01-01')").run(botId)
+      db.prepare(
+        "INSERT INTO session_collaboration_grants (credential_hash, credential_hint, parent_session_id, child_session_id, agent_id, task, config_json, created_at, kind) VALUES ('hash-work-1', 'hint', ?, 'work-1', 'claude', 'work', '{}', '2026-01-01', 'spawn')",
+      ).run(first)
+      const workerReply = await send('While worker active')
+      expect(workerReply.assignedSessionRef?.sessionId).not.toBe(first)
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(first)
+      expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+      db.prepare("UPDATE sessions SET is_settled = 1 WHERE id = 'work-1'").run()
+
+      const createSpy = vi.spyOn(fakeBots, 'createHomeSession').mockImplementation(() => {
+        throw new Error('create home session failed')
+      })
+      try {
+        const { request, invocation } = host.home.sendHome({ botId, clientMessageId: 'fail-rotate', text: 'Fail before accept' }, desktopPrincipal)
+        const failedRun = await host.router.dispatchHomeSend({ botId, requestId: request.requestId, invocationId: invocation.invocationId, principal: desktopPrincipal })
+        expect(failedRun).toMatchObject({ status: 'failed', error: expect.stringContaining('create home session failed') })
+      } finally {
+        createSpy.mockRestore()
+      }
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(first)
+      expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+
+      const beforeRaceIds = new Set(liveSessions.keys())
+      const origSet = liveSessions.set.bind(liveSessions)
+      const setSpy = vi.spyOn(liveSessions, 'set').mockImplementation((id, session) => {
+        if (!beforeRaceIds.has(id)) {
+          firstSession.activityStatus = () => 'running'
+        }
+        return origSet(id, session)
+      })
+      try {
+        const raced = await send('Race while old starts work')
+        const nextId = raced.assignedSessionRef!.sessionId
+        expect(nextId).not.toBe(first)
+        expect(getBotKv(db, botId, 'router.generalSessionId')).toBe(nextId)
+        expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+      } finally {
+        setSpy.mockRestore()
+      }
+    } finally {
+      choose.mockRestore()
+    }
+  })
+
+  it('falls back safely when the Decision model is unavailable', async () => {
+    const decisions = await import('./bot-host-sessions')
+    const choose = vi.spyOn(decisions, 'runBotDecisionChoose').mockResolvedValue({ choice: null, unresolved: true })
+    try {
+      const { botId, host, liveSessions } = setupHost()
+      const db = hostTest.db
+      const send = async (text: string) => {
+        const { request, invocation } = host.home.sendHome({ botId, clientMessageId: text, text }, desktopPrincipal)
+        await host.router.dispatchHomeSend({ botId, requestId: request.requestId, invocationId: invocation.invocationId, principal: desktopPrincipal })
+        return host.home.getRequest(request.requestId)!.assignedSessionRef!.sessionId
+      }
+
+      const first = await send('First message without decision model')
+      expect(getBotKv(db, botId, 'router.generalSessionId')).toBeUndefined()
+      expect(await send('Follow-up without decision model')).toBe(first)
+
+      setBotKv(db, botId, 'router.generalSessionId', first)
+      liveSessions.get(first)!.snapshot = { contextTokens: 128000, messages: [] }
+      expect(await send('Another message while decision model unavailable')).toBe(first)
+      expect(getBotSessionRole(db, first)?.settledAt).toBeFalsy()
+    } finally {
+      choose.mockRestore()
+    }
+  })
+
   it('replays routing cases with deterministic Decision fakes and verifies clean, deduplicated, budgeted Decision context', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'superone-m4-routing-'))
     hostTest.temps.push(dir)

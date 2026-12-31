@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BOT_PIPELINE_EVENT_TYPES } from '@superone/shared/bot-program'
+import { BOT_GENERAL_CONTEXT_LIMIT, BOT_GENERAL_SESSION_KEY, BOT_PIPELINE_EVENT_TYPES } from '@superone/shared/bot-program'
 
 export const BOT_BEHAVIORS_DIR = 'behaviors'
 export const BOT_ACTIONS_DIR = 'actions'
@@ -51,6 +51,8 @@ const LAST_ACCEPTED_KEY = 'router.lastAcceptedSessionId'
 const LAST_ACCEPTED_AT_KEY = 'router.lastAcceptedAt'
 const LEGACY_LAST_ASSIGNMENT_KEY = 'router.lastUserSessionId'
 const PRIMARY_TASK_KEY = 'router.primaryTaskSessionId'
+const GENERAL_KEY = '${BOT_GENERAL_SESSION_KEY}'
+const GENERAL_CONTEXT_LIMIT = ${BOT_GENERAL_CONTEXT_LIMIT}
 const MAX_CANDIDATE_SESSIONS = 5
 const CONTEXT_CHAR_BUDGET = 14000
 const ATTACHMENT_CONTINUITY_WINDOW_MS = 10 * 60 * 1000
@@ -266,10 +268,6 @@ export async function run(event, ctx) {
     }
   }
 
-  if (eligible.length === 0) {
-    return { state: { target: { kind: 'new' }, ...quoteContext } }
-  }
-
   const lastAcceptedRaw = await ctx.kv.get(LAST_ACCEPTED_KEY)
   const lastLegacyRaw = lastAcceptedRaw ? null : await ctx.kv.get(LEGACY_LAST_ASSIGNMENT_KEY)
   const lastSessionId = typeof lastAcceptedRaw === 'string'
@@ -328,31 +326,14 @@ export async function run(event, ctx) {
     }
   }
 
-  if (eligible.length === 1 && !hasAttachments && !isForkRequest(text) && text.length < 120 && !/\\b(new topic|unrelated|different question)\\b/i.test(text)) {
-    const only = eligible[0]
-    const decision = await ctx.decisions.choose({
-      prompt: 'Choose whether to continue the existing Home session or start a new one. Continue related follow-ups, confirmations, or uploads; start new for unrelated topics.',
-      choices: ['use:' + only.sessionId, ...(only.supportsFork ? ['fork:' + only.sessionId] : []), 'new'],
-      context: buildDecisionContext(event, [only], await loadHomeEntries(12)),
-    })
-    if (!decision.unresolved && typeof decision.choice === 'string') {
-      if (decision.choice === 'new') return { state: { target: { kind: 'new' }, ...quoteContext } }
-      if (decision.choice.startsWith('fork:')) {
-        const sid = decision.choice.slice(5)
-        if (eligibleById.has(sid)) return { state: { target: { kind: 'fork', sourceSessionId: sid }, ...quoteContext } }
-      }
-      if (decision.choice.startsWith('use:')) {
-        const sid = decision.choice.slice(4)
-        if (eligibleById.has(sid)) {
-          return { state: { target: { kind: 'existing', sessionId: sid }, ...quoteContext } }
-        }
-      }
-    }
-    return { state: { target: { kind: 'existing', sessionId: only.sessionId }, ...quoteContext } }
-  }
-
+  const generalId = await ctx.kv.get(GENERAL_KEY)
+  const general = typeof generalId === 'string' ? await resolveAuthorizedHomeSession(generalId) : null
   const candidateMap = new Map()
-  for (const s of eligible.slice(0, MAX_CANDIDATE_SESSIONS)) candidateMap.set(s.sessionId, s)
+  if (general?.status === 'eligible') candidateMap.set(generalId, general.session)
+  for (const s of eligible) {
+    if (candidateMap.size >= MAX_CANDIDATE_SESSIONS) break
+    candidateMap.set(s.sessionId, s)
+  }
   if (lastEligible) candidateMap.set(lastEligible.sessionId, lastEligible)
   if (primaryEligible) candidateMap.set(primaryEligible.sessionId, primaryEligible)
   for (const s of eligible) {
@@ -366,15 +347,29 @@ export async function run(event, ctx) {
     choices.push('use:' + s.sessionId)
     if (s.supportsFork) choices.push('fork:' + s.sessionId)
   }
-  choices.push('new')
+  choices.push('general', 'new')
 
   const decision = await ctx.decisions.choose({
-    prompt: 'Select the destination for this incoming Home message. Choose use:<id> to continue a related task or follow-up, fork:<id> for an independent discussion that needs parent context while leaving parent work untouched, or new for an unrelated request or delayed unrelated upload.',
+    prompt: 'Choose use:<id> for a related follow-up, confirmation or upload, or fork:<id> for a separate discussion needing parent context. Choose general for simple independent requests such as greetings, quick lookups, calculations or short translations, even when unrelated to previous topics. Choose new for substantial, ongoing or sensitive tasks needing their own context. A topic change alone does not require new.',
     choices,
-    context: buildDecisionContext(event, candidates, await loadHomeEntries(20)),
+    context: buildDecisionContext(event, candidates, await loadHomeEntries(candidates.length <= 1 ? 12 : 20)),
   })
 
   if (!decision.unresolved && typeof decision.choice === 'string') {
+    if (decision.choice === 'general') {
+      const current = general?.status === 'eligible' && typeof ctx.sessions?.inspect === 'function'
+        ? await ctx.sessions.inspect(generalId)
+        : null
+      if (current?.eligibleForDispatch && !current.settled) {
+        if (current.busy || current.hasPendingInteractions || current.workerSessionIds?.length) {
+          return { state: { target: { kind: 'new' }, ...quoteContext } }
+        }
+        if (current.contextTokens < GENERAL_CONTEXT_LIMIT) {
+          return { state: { target: { kind: 'existing', sessionId: generalId }, ...quoteContext } }
+        }
+      }
+      return { state: { target: { kind: 'new', general: true }, ...quoteContext } }
+    }
     if (decision.choice === 'new') {
       return {
         state: {
@@ -415,8 +410,9 @@ export async function run(event, ctx) {
       },
     }
   }
-  if (lastEligible) {
-    return { state: { target: { kind: 'existing', sessionId: lastEligible.sessionId }, ...quoteContext } }
+  const fallback = lastEligible || (eligible.length === 1 ? eligible[0] : null)
+  if (fallback) {
+    return { state: { target: { kind: 'existing', sessionId: fallback.sessionId }, ...quoteContext } }
   }
   return {
     state: {
@@ -463,6 +459,48 @@ export const INITIAL_SESSION_ROUTER_TEST_SOURCE = `export async function test(t)
     },
   )
   t.equal(quotedSettled?.state?.target?.kind, 'new')
+
+  const generalReuse = await t.runBehavior(
+    './index.ts',
+    { type: 'message_received', text: 'Translate hello' },
+    {
+      kv: { '${BOT_GENERAL_SESSION_KEY}': 'sess-gen' },
+      decisions: { choose: async () => ({ choice: 'general', unresolved: false }) },
+      sessions: {
+        list: async () => [{ sessionId: 'sess-gen', settled: false, supportsFork: true }],
+        inspect: async () => ({ eligibleForDispatch: true, settled: false, busy: false, hasPendingInteractions: false, workerSessionIds: [], contextTokens: ${BOT_GENERAL_CONTEXT_LIMIT} - 1 }),
+      },
+    },
+  )
+  t.deepEqual(generalReuse?.state?.target, { kind: 'existing', sessionId: 'sess-gen' })
+
+  const generalRotate = await t.runBehavior(
+    './index.ts',
+    { type: 'message_received', text: 'Local time in Tokyo' },
+    {
+      kv: { '${BOT_GENERAL_SESSION_KEY}': 'sess-gen' },
+      decisions: { choose: async () => ({ choice: 'general', unresolved: false }) },
+      sessions: {
+        list: async () => [{ sessionId: 'sess-gen', settled: false, supportsFork: true }],
+        inspect: async () => ({ eligibleForDispatch: true, settled: false, busy: false, hasPendingInteractions: false, workerSessionIds: [], contextTokens: ${BOT_GENERAL_CONTEXT_LIMIT} }),
+      },
+    },
+  )
+  t.deepEqual(generalRotate?.state?.target, { kind: 'new', general: true })
+
+  const generalBusy = await t.runBehavior(
+    './index.ts',
+    { type: 'message_received', text: 'Quick math' },
+    {
+      kv: { '${BOT_GENERAL_SESSION_KEY}': 'sess-gen' },
+      decisions: { choose: async () => ({ choice: 'general', unresolved: false }) },
+      sessions: {
+        list: async () => [{ sessionId: 'sess-gen', settled: false, supportsFork: true }],
+        inspect: async () => ({ eligibleForDispatch: true, settled: false, busy: true, hasPendingInteractions: false, workerSessionIds: [], contextTokens: ${BOT_GENERAL_CONTEXT_LIMIT} }),
+      },
+    },
+  )
+  t.deepEqual(generalBusy?.state?.target, { kind: 'new' })
 }
 `
 

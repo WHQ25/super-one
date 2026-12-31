@@ -1185,10 +1185,19 @@ raw session transcripts to Home:
   quoted reply targets by entry identity (including targets outside the recent
   20-session window via `ctx.sessions.inspect`), preserves quoted `contextIds`
   across fallback paths, tracks actual accepted destinations (including forks
-  and post-correction handoffs) separately from `router.primaryTaskSessionId`,
-  limits unquoted attachment-only continuity to recently active sessions while
-  routing delayed unrelated uploads through Decision, and otherwise chooses
-  among active Home sessions. The Decision context is capped at 14,000
+  and post-correction handoffs) separately from `router.primaryTaskSessionId`
+  and `router.generalSessionId`, routes simple independent requests to a
+  reusable General Home session (`general` choice) while its total context
+  stays below 128,000 tokens (reading live snapshots or persisted
+  `sessions.context_tokens` when unloaded), and rotates to a fresh General
+  session once total context reaches 128,000 tokens—settling the previous
+  General session as `replaced` only after the new General session accepts the
+  request and re-checking that the old session is idle with no pending
+  interactions or active workers (busy General sessions fall back to a
+  standalone `new` session without displacing or settling General), limits
+  unquoted attachment-only continuity to recently active sessions while routing
+  delayed unrelated uploads through Decision, and otherwise chooses among
+  active Home sessions. The Decision context is capped at 14,000
   characters. It prioritizes incoming text and the quote, includes up to
   eight attachment descriptions and keeps space for the most recent
   public posts. Candidates carry the first and recent user inputs, any

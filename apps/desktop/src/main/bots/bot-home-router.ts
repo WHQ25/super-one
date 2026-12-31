@@ -245,7 +245,7 @@ export class BotHomeRouter {
       taskId?: string
       runtimeId?: string
       target?: BotSessionSendTarget
-      requestedTargetKind?: BotSessionSendTarget['kind']
+      requestedTarget?: BotSessionSendTarget
       newContext?: boolean
       contextMode?: 'auto' | 'all' | 'none'
       contextIds?: string[]
@@ -317,7 +317,8 @@ export class BotHomeRouter {
       this.deps.onDestinationAccepted?.({
         botId: bot.botId,
         sessionId: sessionRef.sessionId,
-        targetKind: options?.requestedTargetKind ?? resolvedTarget.kind,
+        targetKind: options?.requestedTarget?.kind ?? resolvedTarget.kind,
+        ...(options?.requestedTarget?.kind === 'new' && options.requestedTarget.general === true ? { general: true } : {}),
         acceptedAt: new Date().toISOString(),
         isCorrection: options?.routedReason === 'handoff',
         requestId: event.requestId,
@@ -525,7 +526,7 @@ export class BotHomeRouter {
     try {
       const result = await this.executeAgentHandoff(bot, handoffEvent, {
         target: { kind: 'existing', sessionId: toSessionRef.sessionId },
-        requestedTargetKind: input.target.kind,
+        requestedTarget: input.target,
         ...(input.contextIds?.length ? { contextIds: input.contextIds } : {}),
         routedReason: 'handoff',
         previousSessionId: input.fromSessionId,
@@ -645,7 +646,7 @@ export class BotHomeRouter {
           runtimeId?: string
           taskId?: string
           target?: BotSessionSendTarget
-          requestedTargetKind?: BotSessionSendTarget['kind']
+          requestedTarget?: BotSessionSendTarget
           newContext?: boolean
           contextMode?: 'auto' | 'all' | 'none'
           contextIds?: string[]
@@ -658,7 +659,7 @@ export class BotHomeRouter {
             runtimeId: opts?.runtimeId,
             taskId: opts?.taskId,
             target: opts?.target,
-            ...(opts?.requestedTargetKind ? { requestedTargetKind: opts.requestedTargetKind } : {}),
+            requestedTarget: opts?.requestedTarget,
             newContext: opts?.newContext === true || persistedRequest.newContext === true || input.newContext === true,
             contextMode: opts?.contextMode,
             contextIds: opts?.contextIds,
@@ -738,7 +739,7 @@ export class BotHomeRouter {
               pendingDispatch = runHandoff({
                 ...(typeof payload?.runtime === 'string' ? { runtimeId: payload.runtime } : {}),
                 target: effectiveTarget,
-                requestedTargetKind: target.kind,
+                requestedTarget: target,
                 ...(target.kind === 'new' ? { newContext: true } : {}),
                 ...(Array.isArray(payload?.contextIds) ? { contextIds: payload.contextIds } : {}),
               })
@@ -791,7 +792,6 @@ export class BotHomeRouter {
           }
           await runHandoff({
             target: { kind: 'new' },
-            requestedTargetKind: 'new',
             ...(persistedRequest.replyToEntryId ? { contextIds: [persistedRequest.replyToEntryId] } : {}),
           })
         }

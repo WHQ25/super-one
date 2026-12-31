@@ -63,9 +63,12 @@ export interface BotRuntimeCapabilityView {
   revision: string
 }
 
+export const BOT_GENERAL_CONTEXT_LIMIT = 128_000
+export const BOT_GENERAL_SESSION_KEY = 'router.generalSessionId'
+
 export type BotSessionSendTarget =
   | { kind: 'existing'; sessionId: string }
-  | { kind: 'new' }
+  | { kind: 'new'; general?: true }
   | { kind: 'fork'; sourceSessionId: string }
 
 export interface BotSessionListItem {

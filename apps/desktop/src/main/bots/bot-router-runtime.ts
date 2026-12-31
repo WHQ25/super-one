@@ -137,6 +137,7 @@ export interface BotHomeRouterDeps {
     botId: string
     sessionId: string
     targetKind: BotSessionSendTarget['kind']
+    general?: boolean
     acceptedAt: string
     isCorrection: boolean
     requestId: string

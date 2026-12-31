@@ -624,6 +624,41 @@ export type Messages = {
     chat: {
       thinking: string
       workingWith: string
+      activity: {
+        thinking: string
+        working: string
+        draftingReply: string
+        compacting: string
+        retrying: string
+        readingFile: string
+        readingFiles: string
+        readingCode: string
+        editingFile: string
+        editingCode: string
+        searchingFor: string
+        searchingCode: string
+        runningTests: string
+        checkingBuild: string
+        checkingChanges: string
+        installingDeps: string
+        runningCommand: string
+        browsingSite: string
+        browsingWeb: string
+        searchingWebFor: string
+        searchingWeb: string
+        usingApp: string
+        usingComputer: string
+        usingDevice: string
+        usingDeviceGeneric: string
+        delegatingWork: string
+        checkingProgress: string
+        usingTool: string
+        parallelSummary: string
+        singleSummary: string
+        expandLabel: string
+        collapseLabel: string
+        openSession: string
+      }
       addReaction: string
       reactionHint: string
       moreEmojis: string
@@ -7783,6 +7818,41 @@ export const en: Messages = {
     chat: {
       thinking: 'Thinking…',
       workingWith: '{{activity}}…',
+      activity: {
+        thinking: 'Thinking',
+        working: 'Working on it',
+        draftingReply: 'Drafting a reply',
+        compacting: 'Organizing context',
+        retrying: 'Rate limited, retrying shortly',
+        readingFile: 'Reading {{file}}',
+        readingFiles: 'Reading {{file}} and {{count}} files',
+        readingCode: 'Reading code',
+        editingFile: 'Editing {{file}}',
+        editingCode: 'Editing files',
+        searchingFor: 'Searching for "{{query}}"',
+        searchingCode: 'Searching the codebase',
+        runningTests: 'Running tests',
+        checkingBuild: 'Checking the build',
+        checkingChanges: 'Checking recent changes',
+        installingDeps: 'Installing dependencies',
+        runningCommand: 'Running a command',
+        browsingSite: 'Checking {{site}}',
+        browsingWeb: 'Browsing the web',
+        searchingWebFor: 'Searching "{{query}}"',
+        searchingWeb: 'Searching the web',
+        usingApp: 'Working in {{app}}',
+        usingComputer: 'Using the desktop',
+        usingDevice: 'Working on {{target}}',
+        usingDeviceGeneric: 'Using the device',
+        delegatingWork: 'Assigning background work',
+        checkingProgress: 'Checking task progress',
+        usingTool: 'Using {{name}}',
+        parallelSummary: 'Working on {{count}} sessions',
+        singleSummary: 'Active session',
+        expandLabel: 'Show active sessions',
+        collapseLabel: 'Hide active sessions',
+        openSession: 'Open session {{title}}',
+      },
       addReaction: 'Add reaction',
       reactionHint: 'Pick feedback',
       moreEmojis: 'More emojis',

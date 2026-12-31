@@ -1,4 +1,5 @@
-import type { BotRuntime } from './bot'
+import type { HarnessId } from './agent-types'
+import type { BotRole, BotRuntime } from './bot'
 
 export type BotHomeId = string & { readonly __brand: 'BotHomeId' }
 
@@ -409,6 +410,55 @@ export interface BotHomeChangeEvent {
   timestamp: string
 }
 
+export type BotActivitySource = 'todo' | 'task' | 'tool' | 'thinking' | 'drafting' | 'goal'
+
+export type BotActivityKind =
+  | 'custom'
+  | 'compacting'
+  | 'retrying'
+  | 'read_file'
+  | 'edit_file'
+  | 'search_code'
+  | 'run_tests'
+  | 'check_build'
+  | 'check_git'
+  | 'install_deps'
+  | 'run_command'
+  | 'browse_web'
+  | 'web_search'
+  | 'computer_use'
+  | 'device_use'
+  | 'delegate_work'
+  | 'check_session'
+  | 'mcp_tool'
+  | 'thinking'
+  | 'drafting'
+  | 'working'
+
+export interface BotActivitySignal {
+  source: BotActivitySource
+  kind: BotActivityKind
+  text?: string
+  target?: string
+  count?: number
+  todoStep?: { current: number; total: number }
+}
+
+export interface BotActiveSessionActivity {
+  sessionId: string
+  environmentId: string
+  projectPath?: string
+  harnessId?: HarnessId
+  acpAgentId?: string | null
+  title?: string
+  role?: BotRole
+  taskId?: string
+  goal?: string
+  startedAt: string
+  updatedAt: string
+  signal: BotActivitySignal
+}
+
 export interface BotHomeOpenResult {
   home: BotHomeRef
   runtime?: BotRuntime
@@ -421,6 +471,7 @@ export interface BotHomeOpenResult {
   previewText: string | null
   pendingInteractions: BotHomeInteraction[]
   activeTasks: BotTaskRecord[]
+  activeActivities?: BotActiveSessionActivity[]
   legacySessionId?: string | null
 }
 
@@ -442,6 +493,7 @@ export interface BotHomeReadPage {
   tasks: BotTaskRecord[]
   pendingInteractions: BotHomeInteraction[]
   suggestions?: BotHomeSuggestionRecord[]
+  activeActivities?: BotActiveSessionActivity[]
 }
 
 export interface BotHomeSubscribeInput {
@@ -457,6 +509,7 @@ export interface BotHomeSubscribeResult {
   latestChangeSeq: number
   hasMore?: boolean
   resyncRequired: boolean
+  activeActivities?: BotActiveSessionActivity[]
 }
 
 export interface BotHomeSendInput {
@@ -529,6 +582,7 @@ export interface BotHomeCancelInput {
   taskId?: string
   invocationId?: string
   runId?: string
+  sessionId?: string
 }
 
 export interface BotHomeCancelResult {

@@ -126,6 +126,7 @@ export function projectBotHomePageToSession(
 
   const hasStreaming = page.entries.some((e) => e.authorKind !== 'user' && e.status === 'streaming')
   const hasActiveTask = page.tasks.some((t) => t.status === 'running' || t.status === 'waiting')
+  const hasActiveActivity = (page.activeActivities?.length ?? 0) > 0
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
 
   return {
@@ -144,8 +145,8 @@ export function projectBotHomePageToSession(
     pendingPermissions,
     pendingPlanApproval,
     pendingQuestion,
-    status: hasStreaming || hasActiveTask ? 'streaming' : 'idle',
-    awaitingAssistantReply: hasActiveTask && !hasStreaming,
+    status: hasStreaming || hasActiveTask || hasActiveActivity ? 'streaming' : 'idle',
+    awaitingAssistantReply: (hasActiveTask || hasActiveActivity) && !hasStreaming,
     // Home accepts the next message itself. A harness queue left here is the
     // dimmed steer/edit/delete row under a message Home already delivered.
     queuedMessages: [],
@@ -330,6 +331,9 @@ export function subscribeBotHomeSession(
     if (botsApi.homeSubscribe) {
       const afterChangeSeq = useBotHomeStore.getState().byBotId[botId]?.latestChangeSeq ?? 0
       void botsApi.homeSubscribe({ botId, afterChangeSeq }).then((res) => {
+        if (res.activeActivities !== undefined) {
+          useBotHomeStore.getState().setActiveActivities(botId, res.activeActivities)
+        }
         if (res.resyncRequired || res.events.length > 0) {
           void refreshBotHomeSession(set, get, projectPath, sessionId)
         }

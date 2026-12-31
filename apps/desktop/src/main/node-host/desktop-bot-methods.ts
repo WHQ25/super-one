@@ -293,6 +293,7 @@ export function createDesktopBotMethods(
           ...(typeof p.taskId === 'string' ? { taskId: p.taskId } : {}),
           ...(typeof p.invocationId === 'string' ? { invocationId: p.invocationId } : {}),
           ...(typeof p.runId === 'string' ? { runId: p.runId } : {}),
+          ...(typeof p.sessionId === 'string' ? { sessionId: p.sessionId } : {}),
         }
         return requireHome().cancelWork(input, principal)
       },

@@ -1,6 +1,8 @@
 import { botFoldedMessageIds } from '@superone/shared/bot'
-import { BotWorkingStatusBubble } from '@superone/chat-view/presenters/BotChatTranscript'
+import type { BotActiveSessionActivity } from '@superone/shared/bot-home'
+import { BotWorkingStatusLine } from '@superone/chat-view/presenters/BotWorkingStatusLine'
 import { botDmExecutionStatus } from './BotDmMessageRow'
+import { useBotHomeStore } from '@/stores/bot-home-store'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { SlotChain } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
@@ -228,6 +230,34 @@ export function ChatTranscriptBody({
     () => (isBotDm ? botDmExecutionStatus(displayMessages, sessionStatus, awaitingAssistantReply, t, hasPendingDecision) : null),
     [isBotDm, displayMessages, sessionStatus, awaitingAssistantReply, t, hasPendingDecision],
   )
+  const storeBotActivities = useBotHomeStore((s) => (
+    isBotDm && activeBot ? s.byBotId[activeBot.id]?.activeActivities : undefined
+  ))
+  const [fallbackStartedAt] = useState(() => new Date().toISOString())
+  const botWorkingActivities = useMemo<readonly BotActiveSessionActivity[]>(() => {
+    if (!isBotDm || !activeBot) return []
+    if (storeBotActivities && storeBotActivities.length > 0) return storeBotActivities
+    if (!botStatusText) return []
+    return [{
+      sessionId: activeBot.homeSessionId ?? displayedSessionId ?? `bot-home:${activeBot.id}`,
+      environmentId: 'local',
+      projectPath: activeBot.homePath,
+      harnessId: activeBot.harnessId,
+      acpAgentId: activeBot.acpAgentId ?? null,
+      title: activeBot.name,
+      startedAt: fallbackStartedAt,
+      updatedAt: fallbackStartedAt,
+      signal: { source: 'thinking', kind: 'thinking' },
+    }]
+  }, [activeBot, botStatusText, displayedSessionId, fallbackStartedAt, isBotDm, storeBotActivities])
+  const handleOpenActivitySession = useCallback((activity: BotActiveSessionActivity) => {
+    if (!activeBot || activity.sessionId.startsWith('task:')) return
+    openBotSessionTab(
+      activity.projectPath || activeBot.homePath,
+      activity.sessionId,
+      activity.title || activeBot.name,
+    )
+  }, [activeBot])
   const activeVoiceSessionId = useRealtimeCallStore((s) => (s.state !== 'idle' ? s.sessionId : null))
   const openBotRun = useCallback((sessionId: string) => {
     if (!projectPath) return
@@ -492,8 +522,12 @@ export function ChatTranscriptBody({
                   highlightPhase={highlightPhase}
                 />
                 {!isBotDm && !isReadOnly && <SessionProviderState />}
-                {isBotDm && activeBot && botStatusText && (
-                  <BotWorkingStatusBubble hideAvatar statusText={botStatusText} />
+                {isBotDm && activeBot && botWorkingActivities.length > 0 && (
+                  <BotWorkingStatusLine
+                    bot={activeBot}
+                    activities={botWorkingActivities}
+                    onOpenSession={handleOpenActivitySession}
+                  />
                 )}
                 {!isReadOnly && queuedMessages.map((msg, index) => (
                   <div key={msg.id} className="group/queued chat-message-wrapper relative hover:z-30 focus-within:z-30">

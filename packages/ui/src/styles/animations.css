@@ -117,6 +117,58 @@
   animation: bot-working-dot-bounce 1.2s ease-in-out infinite;
 }
 
+@keyframes bot-status-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes bot-status-roll-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bot-status-shimmer {
+  color: var(--muted-foreground);
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--muted-foreground) 72%, transparent) 0%,
+    color-mix(in oklch, var(--muted-foreground) 72%, transparent) 36%,
+    var(--foreground) 50%,
+    color-mix(in oklch, var(--muted-foreground) 72%, transparent) 64%,
+    color-mix(in oklch, var(--muted-foreground) 72%, transparent) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: bot-status-shimmer 2.6s linear infinite;
+}
+
+.bot-status-roll-in {
+  animation: bot-status-roll-in 0.26s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-status-shimmer {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+  .bot-status-roll-in {
+    animation: none;
+  }
+}
+
 @keyframes message-jump-highlight-a {
   0% {
     background-color: color-mix(in oklch, var(--highlighted) 18%, transparent);

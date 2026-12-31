@@ -3,6 +3,7 @@ import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import type { PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import type { BotRuntime, BotSummary } from '@superone/shared/bot'
 import type {
+  BotActiveSessionActivity,
   BotHomeEntry,
   BotHomeInteraction,
   BotHomeOpenResult,
@@ -18,6 +19,7 @@ export interface BotHomeSnapshot {
   runtime: BotRuntime | null
   entries: BotHomeEntry[]
   tasks: BotTaskRecord[]
+  activeActivities: BotActiveSessionActivity[]
   pendingInteractions: BotHomeInteraction[]
   suggestions: BotHomeSuggestionRecord[]
   activeRevision: string | null
@@ -38,6 +40,7 @@ interface BotHomeStoreState {
     fallbackRuntime?: BotRuntime,
   ) => BotHomeSnapshot
   setRuntime: (botId: string, runtime: BotRuntime) => void
+  setActiveActivities: (botId: string, activeActivities: BotActiveSessionActivity[]) => void
   markReadLocally: (botId: string, position: number, changeSeq: number) => void
   clearBot: (botId: string) => void
 }
@@ -56,6 +59,7 @@ export const useBotHomeStore = create<BotHomeStoreState>((set) => ({
         runtime: page.runtime ?? opened.runtime ?? fallbackRuntime ?? prev?.runtime ?? null,
         entries: page.entries,
         tasks: page.tasks,
+        activeActivities: page.activeActivities ?? opened.activeActivities ?? prev?.activeActivities ?? [],
         pendingInteractions: page.pendingInteractions,
         suggestions: page.suggestions ?? [],
         activeRevision: opened.activeRevision,
@@ -74,6 +78,11 @@ export const useBotHomeStore = create<BotHomeStoreState>((set) => ({
     const prev = state.byBotId[botId]
     if (!prev) return state
     return { byBotId: { ...state.byBotId, [botId]: { ...prev, runtime } } }
+  }),
+  setActiveActivities: (botId, activeActivities) => set((state) => {
+    const prev = state.byBotId[botId]
+    if (!prev) return state
+    return { byBotId: { ...state.byBotId, [botId]: { ...prev, activeActivities } } }
   }),
   markReadLocally: (botId, position, changeSeq) => set((state) => {
     const prev = state.byBotId[botId]

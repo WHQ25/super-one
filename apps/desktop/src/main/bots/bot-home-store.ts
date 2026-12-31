@@ -8,6 +8,7 @@ import type Database from 'better-sqlite3'
 import {
   botHomeIdFor,
   resolveBotHomeHostCapabilities,
+  type BotActiveSessionActivity,
   type BotHomeArtifactRef,
   type BotHomeChangeEvent,
   type BotHomeEntry,
@@ -83,6 +84,7 @@ export interface BotHomeServiceDeps {
   onInteractionAnswered?: (interaction: BotHomeInteraction) => Promise<void> | void
   onLegacyMigrate?: (botId: string, service: BotHomeStore) => boolean | void
   onRemoteCatchUp?: (botId: string) => void
+  getActiveActivities?: (botId: string, activeTasks: readonly BotTaskRecord[]) => BotActiveSessionActivity[]
   bootId?: string
   onCancelWork?: (input: {
     botId: string
@@ -324,6 +326,7 @@ export class BotHomeStore {
     const activeTasks = (db.prepare(`
       SELECT * FROM bot_home_tasks WHERE home_id = ? AND status IN ('open', 'running', 'waiting') ORDER BY updated_at DESC
     `).all(row.homeId) as Array<Record<string, unknown>>).map(mapTaskRow)
+    const activeActivities = this.deps.getActiveActivities?.(bot.botId, activeTasks)
     return {
       home: this.homeRefOf(bot, row.homeId),
       ...(bot.runtime ? { runtime: bot.runtime } : {}),
@@ -336,6 +339,7 @@ export class BotHomeStore {
       previewText: previewRow?.text ? previewRow.text.slice(0, 140) : null,
       pendingInteractions,
       activeTasks,
+      ...(activeActivities ? { activeActivities } : {}),
       legacySessionId: bot.legacySessionId ?? null,
     }
   }
@@ -395,6 +399,8 @@ export class BotHomeStore {
       SELECT * FROM bot_home_suggestions WHERE home_id = ? AND entry_id IN (${cardEntries.map(() => '?').join(',')})
       ORDER BY created_at DESC
     `).all(row.homeId, ...cardEntries.map((entry) => entry.entryId)) as Array<Record<string, unknown>>).map(mapSuggestionRow) : []
+    const activeTasks = tasks.filter((task) => task.status === 'open' || task.status === 'running' || task.status === 'waiting')
+    const activeActivities = this.deps.getActiveActivities?.(bot.botId, activeTasks)
     return {
       home: this.homeRefOf(bot, row.homeId),
       ...(bot.runtime ? { runtime: bot.runtime } : {}),
@@ -406,6 +412,7 @@ export class BotHomeStore {
       tasks,
       pendingInteractions,
       ...(suggestions.length ? { suggestions } : {}),
+      ...(activeActivities ? { activeActivities } : {}),
     }
   }
 
@@ -448,12 +455,19 @@ export class BotHomeStore {
       return event
     })
     const lastReturnedSeq = events.at(-1)?.changeSeq ?? afterSeq
+    const activeTasks = this.deps.getActiveActivities
+      ? (db.prepare(`
+          SELECT * FROM bot_home_tasks WHERE home_id = ? AND status IN ('open', 'running', 'waiting') ORDER BY updated_at DESC
+        `).all(row.homeId) as Array<Record<string, unknown>>).map(mapTaskRow)
+      : []
+    const activeActivities = this.deps.getActiveActivities?.(bot.botId, activeTasks)
     return {
       homeId: row.homeId,
       events,
       latestChangeSeq: bounds.maxSeq,
       hasMore: events.length === limit && lastReturnedSeq < bounds.maxSeq,
       resyncRequired: false,
+      ...(activeActivities ? { activeActivities } : {}),
     }
   }
 

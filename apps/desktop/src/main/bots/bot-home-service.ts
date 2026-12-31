@@ -873,8 +873,10 @@ export class BotHomeService extends BotHomeStore {
           : input.taskId
             ? db.prepare(`SELECT * FROM bot_home_invocations WHERE home_id = ? AND task_id = ? AND status IN ('pending', 'running', 'suspended')`)
                 .all(homeRow.homeId, input.taskId)
-            : db.prepare(`SELECT * FROM bot_home_invocations WHERE home_id = ? AND status IN ('pending', 'running', 'suspended')`)
-                .all(homeRow.homeId)) as Array<Record<string, unknown>>
+            : input.sessionId
+              ? []
+              : db.prepare(`SELECT * FROM bot_home_invocations WHERE home_id = ? AND status IN ('pending', 'running', 'suspended')`)
+                  .all(homeRow.homeId)) as Array<Record<string, unknown>>
 
       if (input.invocationId || input.taskId || input.runId) {
         const children = db.prepare(`
@@ -897,6 +899,9 @@ export class BotHomeService extends BotHomeStore {
         if (seenSessionKeys.has(key)) return
         seenSessionKeys.add(key)
         cancelledSessionRefs.push(ref)
+      }
+      if (input.sessionId && !input.sessionId.startsWith('task:')) {
+        addSessionRef({ environmentId: bot.environmentId, sessionId: input.sessionId })
       }
       const taskIdSet = new Set<string>(input.taskId ? [input.taskId] : [])
       for (const row of targetInvocations) {

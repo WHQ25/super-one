@@ -36,6 +36,7 @@ import { readRecentReactionSummaries, redactText } from './bot-learning-context'
 import { botNodeId, interruptBotNodeSession, resolveBotNode } from './bot-node'
 import type { BotService } from './bot-service'
 import { setBotWorkControlChangeListener, type BotWorkControlChangeListener } from './bot-work'
+import { createBotActivityTracker, type BotActivityTracker } from './bot-activity-tracker'
 import { createWorkTurnTracker } from './bot-work-turn-tracker'
 export { migrateLegacyBotHome } from './bot-home-context'
 
@@ -102,6 +103,7 @@ export function initBotRuntimeHost(deps: {
   let behaviorsRef: BotBehaviorsService | null = null
   let eventDispatcherRef: BotEventDispatcher | null = null
   let learningRef: ReturnType<typeof createBotLearning> | null = null
+  let activityTrackerRef: BotActivityTracker | null = null
 
   const home = new BotHomeService({
     db: getDb,
@@ -262,6 +264,7 @@ export function initBotRuntimeHost(deps: {
         log.warn('[bots] remote catch-up for %s failed: %s', botId, String(err)),
       )
     },
+    getActiveActivities: (botId, activeTasks) => activityTrackerRef?.listForBot(botId, activeTasks) ?? [],
     onPostCommitted: ({ botId, homeId, environmentId, entry }) => {
       void eventDispatcherRef?.emit({
         type: 'message_posted',
@@ -856,6 +859,15 @@ export function initBotRuntimeHost(deps: {
     emitEvent: (event) => eventDispatcher.emit(event),
   })
 
+  const activityTracker = createBotActivityTracker({
+    sessions: deps.sessions,
+    bots: deps.bots,
+    onActivityChanged: (botId) => {
+      deps.sendIpc(BOT_CHANNELS.homeChanged, botId)
+    },
+  })
+  activityTrackerRef = activityTracker
+
   instance = {
     home,
     router,
@@ -865,6 +877,7 @@ export function initBotRuntimeHost(deps: {
     resumeLearning: learning.queue.resume,
     recordEvidence: learning.evidence,
     dispose: () => {
+      activityTracker.dispose()
       workTurnTracker.dispose()
       deps.bots.setLifecycleListener?.(null)
       setBotWorkControlChangeListener(null)

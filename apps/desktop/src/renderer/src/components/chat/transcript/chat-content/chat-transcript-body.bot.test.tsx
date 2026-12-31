@@ -1,12 +1,14 @@
 /** @vitest-environment jsdom */
 
 import { createRef } from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
+import { botHomeIdFor } from '@superone/shared/bot-home'
 import { transcriptView } from '@superone/shared/transcript-segments'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
+import { useBotHomeStore } from '@/stores/bot-home-store'
 import { createDefaultProjectState, SessionScopeProvider, useChatStore } from '@/stores/chat'
 
 const mocks = vi.hoisted(() => ({
@@ -154,6 +156,7 @@ function renderBody(messages: ChatMessage[], sessionId = BOT_DM_SESSION) {
 
 beforeEach(() => {
   mocks.botByProject.clear()
+  useBotHomeStore.setState({ byBotId: {} })
   mocks.botByProject.set(
     BOT_HOME,
     botFixture({ id: 'bot-1', name: 'SuperBot', homePath: BOT_HOME, homeSessionId: BOT_DM_SESSION }),
@@ -220,5 +223,71 @@ describe('ChatTranscriptBody bot DM fallback outside SessionScopeProvider', () =
     for (const row of screen.getAllByTestId('plain-chat-message')) {
       expect(row).toHaveAttribute('data-hide-user-actions', 'true')
     }
+  })
+
+  it('keeps multi-session BotWorkingStatusLine visible after an interleaved assistant reply and expands to show step counts', () => {
+    useBotHomeStore.setState({
+      byBotId: {
+        'bot-1': {
+          botId: 'bot-1',
+          projectPath: BOT_HOME,
+          runtime: null,
+          entries: [],
+          tasks: [],
+          activeActivities: [
+            {
+              sessionId: 'sess-1',
+              environmentId: 'local',
+              projectPath: BOT_HOME,
+              harnessId: 'claude',
+              title: '修复登录超时',
+              startedAt: new Date(Date.now() - 65_000).toISOString(),
+              updatedAt: new Date().toISOString(),
+              signal: {
+                source: 'todo',
+                kind: 'custom',
+                text: '正在修改重试逻辑',
+                todoStep: { current: 2, total: 5 },
+              },
+            },
+            {
+              sessionId: 'sess-2',
+              environmentId: 'local',
+              projectPath: BOT_HOME,
+              harnessId: 'codex',
+              title: '调研竞品定价',
+              startedAt: new Date(Date.now() - 20_000).toISOString(),
+              updatedAt: new Date().toISOString(),
+              signal: {
+                source: 'tool',
+                kind: 'browse_web',
+                target: 'linear.app',
+              },
+            },
+          ],
+          pendingInteractions: [],
+          suggestions: [],
+          activeRevision: null,
+          lastWorkingRevision: null,
+          unreadCount: 0,
+          readPosition: 0,
+          latestChangeSeq: 1,
+          hasMore: false,
+          nextBeforePosition: null,
+        },
+      },
+    })
+
+    const { container } = render(renderBody(makeMessages(), botHomeIdFor('bot-1')))
+
+    const toggle = container.querySelector('[data-bot-working-toggle]') as HTMLButtonElement
+    expect(toggle).not.toBeNull()
+    expect(toggle.textContent).toContain('正在修改重试逻辑')
+    expect(toggle.textContent).not.toContain('(2/5)')
+    expect(container.querySelector('[data-bot-working-count]')?.textContent).toBe('1/2')
+
+    fireEvent.click(toggle)
+    expect(container.querySelectorAll('[data-bot-activity-row]')).toHaveLength(2)
+    expect(container.querySelector('[data-bot-activity-text]')?.textContent).toBe('正在修改重试逻辑 (2/5)')
   })
 })

@@ -32,6 +32,8 @@ import { ModChatThemeLayer, ModPaneDockSync } from '../mod/ModSurfaces'
 import { dateSeparators } from '@superone/chat-view/presenters/message-time'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { useCanSteerQueue } from '../composer/queued-steer'
+import type { ChatMessage } from '@superone/shared/agent-types'
+import { isBotHomeId } from '@superone/shared/bot-home'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
 import { desktopDetailClient } from '@/lib/desktop-detail-client'
@@ -51,6 +53,8 @@ import { useChatDensityScale } from './chat-content/use-chat-density-scale'
 import { useTranscriptFrameKey } from './chat-content/use-transcript-frame-key'
 import { SlotChain, SlotHoc, SlotScopeProvider } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
+
+const EMPTY_QUEUED_MESSAGES: ChatMessage[] = []
 
 function PassthroughSessionProviders({ children }: { children: React.ReactNode }) {
   return <>{children}</>
@@ -143,7 +147,9 @@ function ChatTranscript({
     && !!providerSessionId
     && (realtimeTimelineLoadStatus === 'idle' || realtimeTimelineLoadStatus === 'loading')
   const canHostStartQueued = useEnvironmentServes(scope?.projectPath ?? activeProject, 'session.startQueued')
-  const canSteerQueue = useCanSteerQueue(scope?.projectPath ?? activeProject, queueProvider, runtimeCapabilities, sessionStatus)
+  const isBotHomeThread = isBotHomeId(displayedSessionId ?? '')
+  const harnessCanSteerQueue = useCanSteerQueue(scope?.projectPath ?? activeProject, queueProvider, runtimeCapabilities, sessionStatus)
+  const canSteerQueue = harnessCanSteerQueue && !isBotHomeThread
   const isLocalCodexQueue = canHostStartQueued && queueProvider === 'codex'
   const canStartCodexQueue = isLocalCodexQueue && sessionStatus !== 'streaming'
   // ChatTranscript doubles as the backing-thread view (see `showRealtime`). That view
@@ -259,7 +265,7 @@ function ChatTranscript({
       displayLastAssistantMessageId={displayLastAssistantMessageId}
       retryTargetMessageId={retryTarget?.message.id}
       onRetry={retry}
-      queuedMessages={queuedMessages}
+      queuedMessages={isBotHomeThread ? EMPTY_QUEUED_MESSAGES : queuedMessages}
       canStartCodexQueue={canStartCodexQueue}
       canSteerQueue={canSteerQueue}
       queueTarget={queueTarget}

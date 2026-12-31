@@ -25,7 +25,6 @@ import { CLAUDE_INTERCEPTED_COMMANDS, isRemoteSession } from '../index'
 import type { ChatProvider, ChatStore, InputSegment, Mention, SendMessageOptions, SessionWriteTarget } from '../types'
 import { callSession, hostTakesDesktopChoices, resetHostSession } from '@/lib/session-client'
 import { formatEnvironmentMentionReminder } from '@superone/shared/environment-mention'
-import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import { expandPathRefTagsForAgent, formatSessionMentionLine } from '@superone/shared/miniapp-prompt-tags'
 import { imageEditTagIds } from '@superone/shared/image-edit-tags'
 import { attachmentBlock, composerTextParts, joinComposerTextSegments } from '@superone/shared/user-message-parts'
@@ -254,7 +253,6 @@ export async function sendMessageImpl(
       lines.push(formatSessionMentionLine({
         value: session.continuesFrom,
         displayName: session.continuesFrom,
-        environmentId: environmentIdForProjectKey(projectPath),
       }))
     }
     if (session.continuesFrom) {
@@ -360,7 +358,7 @@ export async function sendMessageImpl(
     ? (codexCommand ?? { kind: 'run', prompt: finalContent })
     : null
   const isRunSend = !resolvedCodexCommand || resolvedCodexCommand.kind === 'run'
-  const isQueuedSend = shouldQueueUserSend(effectiveProvider, session.status, isRunSend)
+  const isQueuedSend = !isBotHomeTurn && shouldQueueUserSend(effectiveProvider, session.status, isRunSend)
   const startsStreaming = sendStartsStreaming(effectiveProvider, isQueuedSend)
 
 
@@ -570,7 +568,11 @@ export async function sendMessageImpl(
       ...(!isQueuedSend ? { messages: [...sess.messages, userMessage] } : {}),
       ...(!isQueuedSend && rawContent && !sess.messages.some((message) => message.role === 'user')
         ? { _animateInitialTitle: true } : {}),
-      ...(isQueuedSend ? { queuedMessages: [...sess.queuedMessages, userMessage] } : {}),
+      ...(isBotHomeTurn
+        ? { queuedMessages: [] }
+        : isQueuedSend
+          ? { queuedMessages: [...sess.queuedMessages, userMessage] }
+          : {}),
       attachments: [],
       browserAnnotations: [],
       imageEdits: [],

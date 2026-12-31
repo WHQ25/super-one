@@ -146,6 +146,9 @@ export function projectBotHomePageToSession(
     pendingQuestion,
     status: hasStreaming || hasActiveTask ? 'streaming' : 'idle',
     awaitingAssistantReply: hasActiveTask && !hasStreaming,
+    // Home accepts the next message itself. A harness queue left here is the
+    // dimmed steer/edit/delete row under a message Home already delivered.
+    queuedMessages: [],
     lastAssistantMessageId: lastAssistant?.id ?? null,
     _historyHydrated: true,
     session: null,

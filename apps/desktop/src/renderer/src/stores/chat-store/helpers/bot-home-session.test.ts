@@ -151,6 +151,82 @@ describe('bot-home-session native ChatStore adapter', () => {
     expect(projected.session).toBeNull()
   })
 
+  it('drops a harness queue while a Home task is still running', () => {
+    const prev = createDefaultPerSessionState()
+    prev.status = 'streaming'
+    prev.queuedMessages = [{
+      id: 'queued-1',
+      role: 'user',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'openai 有什么新闻?' }],
+      createdAt: '2026-01-01T00:00:02.000Z',
+    }]
+    const page: BotHomeReadPage = {
+      home: { kind: 'bot_home', botId: 'bot-1', homeId: botHomeIdFor('bot-1'), environmentId: 'local', projectPath: '/bots/bot-1' },
+      entries: [
+        {
+          entryId: 'e1',
+          homeId: botHomeIdFor('bot-1'),
+          botId: 'bot-1',
+          position: 1,
+          revision: 1,
+          changeSeq: 1,
+          authorKind: 'user',
+          authorId: 'desktop:owner',
+          requestId: 'req-1',
+          text: 'openai 有什么新闻?',
+          status: 'completed',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          entryId: 'e2',
+          homeId: botHomeIdFor('bot-1'),
+          botId: 'bot-1',
+          position: 2,
+          revision: 1,
+          changeSeq: 2,
+          authorKind: 'bot',
+          authorId: 'bot-1',
+          requestId: 'req-1',
+          text: 'Looking that up.',
+          status: 'completed',
+          createdAt: '2026-01-01T00:00:01.000Z',
+          updatedAt: '2026-01-01T00:00:01.000Z',
+        },
+      ],
+      tasks: [{
+        taskId: 't1',
+        homeId: botHomeIdFor('bot-1'),
+        botId: 'bot-1',
+        originRequestId: 'req-1',
+        goal: 'openai news',
+        status: 'running',
+        messageEntryIds: ['e1', 'e2'],
+        constraints: [],
+        alternatives: [],
+        decisions: [],
+        effects: [],
+        dependencies: [],
+        openQuestions: [],
+        artifactRefs: [],
+        sessionRefs: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:01.000Z',
+      }],
+      pendingInteractions: [],
+      hasMore: false,
+      nextBeforePosition: null,
+      snapshotChangeSeq: 2,
+    }
+
+    const projected = projectBotHomePageToSession(prev, page)
+    expect(projected.queuedMessages).toEqual([])
+    expect(projected.status).toBe('streaming')
+    expect(projected.messages?.map((message) => message.status)).toEqual(['complete', 'complete'])
+  })
+
   it('projects attachment-only entries and quote metadata into native ChatMessage rows', () => {
     const sid = botHomeIdFor('bot-1')
     const page: BotHomeReadPage = {

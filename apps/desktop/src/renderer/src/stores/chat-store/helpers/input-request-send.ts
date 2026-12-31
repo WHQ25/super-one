@@ -8,6 +8,7 @@ import type { ChatStoreSet } from './lifecycle'
 import { createLocalTextUserMessage } from './codex-helpers'
 import { commitPerSession, resolveWriteScope } from './store-helpers'
 import { resolveProvider } from './provider-routing'
+import { botIdFromHomeSessionId } from './bot-home-session'
 import { sendStartsStreaming, shouldQueueUserSend } from './session-send-request'
 import { deliverSessionTurn, sessionTurnRequest } from './session-turn'
 import { createSendWriteScope } from './send-write-scope'
@@ -33,7 +34,8 @@ export async function sendInputRequestImpl(
   const content = inputRequestMessageText(pending.inputRequest, pending.schemaForm, values)
   const messageId = newMessageId('user')
   const provider = resolveProvider(session)
-  const queued = shouldQueueUserSend(provider, session.status)
+  const homeThread = Boolean(botIdFromHomeSessionId(sessionId))
+  const queued = !homeThread && shouldQueueUserSend(provider, session.status)
   const awaitsReply = !queued
   const startsStreaming = sendStartsStreaming(provider, queued)
   const request = {
@@ -51,6 +53,7 @@ export async function sendInputRequestImpl(
   patchSession(current => ({
     ...(!queued ? { messages: [...current.messages, createLocalTextUserMessage(messageId, content)] }
       : { queuedMessages: [...current.queuedMessages, createLocalTextUserMessage(messageId, content)] }),
+    ...(homeThread ? { queuedMessages: [] } : {}),
     // The failed-send bubble owns retries; it must not create a second submission.
     pendingPermissions: current.pendingPermissions.filter(item => item.requestId !== requestId),
     ...(awaitsReply ? { awaitingAssistantReply: true } : {}),

@@ -172,6 +172,46 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
+describe('sendMessageImpl: Bot Home', () => {
+  it('sends a follow-up immediately and drops the harness queue while a task is running', async () => {
+    const homeSend = vi.fn(async () => ({ request: { requestId: 'req-2' }, invocation: { invocationId: 'inv-2' } }))
+    window.app.bots = { homeSend }
+    const sessionId = 'bot-home:bot-1'
+    seedProject('/bots/bot-1', sessionId, {
+      status: 'streaming',
+      preferredProvider: 'claude',
+      sessionProvider: 'claude',
+      messages: [{
+        id: 'u1',
+        role: 'user',
+        status: 'complete',
+        providerId: 'claude',
+        content: [{ type: 'text', text: 'first' }],
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+      queuedMessages: [{
+        id: 'stuck',
+        role: 'user',
+        status: 'complete',
+        providerId: 'claude',
+        content: [{ type: 'text', text: 'stuck' }],
+        createdAt: '2026-01-01T00:00:01.000Z',
+      }],
+    })
+
+    await useChatStore.getState().sendMessage('openai 有什么新闻?')
+
+    const session = getActiveSession('/bots/bot-1')
+    expect(session.queuedMessages).toEqual([])
+    expect(session.messages.map((message) => message.role === 'user' ? message.content : null).flat()).toContainEqual(
+      { type: 'text', text: 'openai 有什么新闻?' },
+    )
+    expect(homeSend).toHaveBeenCalledTimes(1)
+    expect(homeSend.mock.calls[0]?.[0]).toMatchObject({ botId: 'bot-1', text: 'openai 有什么新闻?' })
+    expect(mockEnvSendSessionMessage).not.toHaveBeenCalled()
+  })
+})
+
 describe('sendMessageImpl: remote node', () => {
   const remotePath = 'remote:env-1:/work/app'
 
@@ -1567,6 +1607,19 @@ describe('sendMessageImpl: @agent reminder', () => {
     await useChatStore.getState().sendMessage('just a message')
     const content = sentText()
     expect(content).not.toContain('superone-agent-reminder')
+  })
+})
+
+describe('sendMessageImpl: continuesFrom reminder', () => {
+  it.each(['/proj', 'remote:conn-1:/work/app'])('omits environmentId for %s so handoffs read from the calling host', async (projectPath) => {
+    seedProject(projectPath, 'sid-1', { continuesFrom: 'prev-1' })
+
+    await useChatStore.getState().sendMessage('continue here')
+
+    const content = sentText()
+    expect(content).toContain('<superone-session-reminder>')
+    expect(content).toContain('- "prev-1" (sessionId: prev-1)')
+    expect(content).not.toContain('environmentId:')
   })
 })
 

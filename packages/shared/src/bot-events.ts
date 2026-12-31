@@ -173,7 +173,19 @@ export interface BotMessagePostedEvent extends BotLifecycleEventBase {
   appViewId?: string
 }
 
+export interface BotTaskFinishedEvent extends BotLifecycleEventBase {
+  type: 'task_finished'
+  batchId: string
+  taskId: string
+  requestId: string
+  invocationId: string
+  parentInvocationId?: string
+  tag?: string
+  status: 'completed' | 'failed' | 'cancelled'
+}
+
 export type BotBehaviorEvent =
+  | BotTaskFinishedEvent
   | BotCreatedEvent
   | BotUpdatedEvent
   | BotPausedEvent
@@ -717,6 +729,38 @@ export const BOT_BEHAVIOR_EVENT_REGISTRY = [
       hasText: true,
       hasWidget: false,
       artifactIds: [],
+    },
+  },
+  {
+    type: 'task_finished',
+    name: 'TaskFinished',
+    category: 'session',
+    label: 'Task finished',
+    description: 'A task created by ctx.sessions.dispatch settled. Read its result with ctx.tasks.inspect(event.taskId).',
+    delivery: 'async',
+    payloadSignature: `interface BotTaskFinishedEvent extends BotLifecycleEventBase {
+  type: 'task_finished'
+  batchId: string
+  taskId: string
+  requestId: string
+  invocationId: string
+  parentInvocationId?: string
+  tag?: string
+  status: 'completed' | 'failed' | 'cancelled'
+}`,
+    examplePayload: {
+      type: 'task_finished',
+      eventId: 'evt_task_1',
+      batchId: 'batch_1',
+      botId: 'example-bot',
+      homeId: SAMPLE_HOME_ID,
+      environmentId: 'local',
+      occurredAt: SAMPLE_TIME,
+      taskId: 'task_1',
+      requestId: 'req_1',
+      invocationId: 'inv_1',
+      tag: 'review',
+      status: 'completed',
     },
   },
 ] as const satisfies readonly BotBehaviorEventSpec[]

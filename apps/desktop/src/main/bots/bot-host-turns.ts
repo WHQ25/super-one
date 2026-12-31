@@ -3,7 +3,7 @@ import { botHomeIdFor } from '@superone/shared/bot-home'
 import type { BotBehaviorEvent, BotUsageSnapshot } from '@superone/shared/bot-program'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { getDb } from '../db/database'
-import { getBotSessionRole, recordBotSessionUserActivity, saveBotSessionRole } from '../db/db-bot-home'
+import { getBotSessionRole, recordBotSessionBackgroundActivity, recordBotSessionUserActivity, saveBotSessionRole } from '../db/db-bot-home'
 import { getBotRow } from '../db/db-bots'
 import { getEnvironmentHost } from '../environment/environment-host'
 import type { SessionManager } from '../session/types'
@@ -44,6 +44,12 @@ export function createBotHostTurnRunner(deps: {
         sessionRef: { environmentId: thread.environmentId, sessionId: thread.sessionId, projectPath: thread.projectPath },
         ...(target.kind === 'fork' ? { forkFallbackUsed: true } : {}),
         ...(target.kind !== 'existing' ? { created: true } : {}),
+      }
+    }
+    if (target.kind === 'fork') {
+      const owner = deps.bots.sessionBot(target.sourceSessionId)
+      if (!owner || owner.bot.id !== bot.botId || owner.role !== 'home' || owner.review || isBotSessionRowSettled(target.sourceSessionId)) {
+        throw Object.assign(new Error('Fork source must be an active Home session of this bot.'), { code: 'foreign_reference' })
       }
     }
     if (target.kind === 'existing') {
@@ -197,11 +203,27 @@ export function createBotHostTurnRunner(deps: {
         })
       }
       input.onSessionAssigned?.(sessionRef)
-      recordBotSessionUserActivity(getDb(), sessionId, { text: input.event.text })
+      if (input.privateResult === undefined) {
+        recordBotSessionUserActivity(getDb(), sessionId, { text: input.event.text })
+      } else if (input.event.entryId) {
+        const original = deps.home.getHomeEntry(input.event.entryId)
+        recordBotSessionUserActivity(getDb(), sessionId, { text: original?.text })
+      } else {
+        recordBotSessionBackgroundActivity(getDb(), sessionId)
+      }
     }
     const assertCanExecute = (sessionId: string) => {
       if (input.signal.aborted || deps.home.getInvocationStatus(input.invocationId) === 'cancelled') {
         throw Object.assign(new Error('Invocation cancelled before execution'), { code: 'cancelled' })
+      }
+      if (input.privateResult !== undefined) {
+        const owner = deps.bots.sessionBot(sessionId)
+        const binding = getBotSessionRole(getDb(), sessionId)
+        if (!owner || owner.bot.id !== input.bot.botId || owner.role !== 'home' || owner.review
+          || binding?.settledAt || isBotSessionRowSettled(sessionId)
+          || !isSessionCompatibleForReuse(binding, { botId: input.bot.botId, role: 'home', runtime: input.runtime, accessScope: input.bot.environmentId })) {
+          throw new Error('Dispatch destination is no longer eligible')
+        }
       }
       const currentReq = deps.home.getRequest(input.event.requestId)
       if (
@@ -219,8 +241,12 @@ export function createBotHostTurnRunner(deps: {
         replyToEntryId: input.event.replyToEntryId,
         quoteText: input.event.quoteText,
       })
-      const request = `[Bot Home request ${input.event.requestId} | entry ${input.event.entryId}]`
-      return [memory, context, request, body].filter(Boolean).join('\n\n')
+      const entry = input.event.entryId ? ' | entry ' + input.event.entryId : ''
+      const request = `[Bot Home request ${input.event.requestId}${entry}]`
+      const resultMode = input.privateResult
+        ? 'This is an internal task. Return the result as final assistant text to the calling Behavior. Do not post to Home or transfer the task.'
+        : undefined
+      return [memory, context, request, resultMode, body].filter(Boolean).join('\n\n')
     }
 
     if (input.bot.environmentId !== 'local') {
@@ -404,6 +430,7 @@ export function createBotHostTurnRunner(deps: {
       assertCanExecute(sessionId)
       const prepared = prepareBotHomeAttachmentsForTurn(attachmentInput)
       let settled = false
+      let resultText = ''
       let streamError: string | null = null
       const interruption: { reason?: string } = {}
       let inputTokens = 0
@@ -430,6 +457,7 @@ export function createBotHostTurnRunner(deps: {
       const unregisterActiveTurn = registerActiveHomeSessionTurn({
         botId: input.bot.botId,
         requestId: input.event.requestId,
+        privateResult: input.privateResult,
         environmentId: input.bot.environmentId,
         sessionId,
         ownerGeneration,
@@ -441,6 +469,11 @@ export function createBotHostTurnRunner(deps: {
       const stopListening = deps.sessions.onAny((sid, event, replay) => {
         if (replay || sid !== sessionId || settled) return
         observeActiveSessionAgentEvent(sessionId, event)
+        if (input.privateResult !== undefined && event.type === 'content_delta' && event.delta.type === 'text' && !event.delta.parentToolUseId) {
+          resultText = (resultText + event.delta.text).slice(-64_000)
+        } else if (input.privateResult !== undefined && event.type === 'message_complete' && event.metadata?.resultText) {
+          resultText = event.metadata.resultText.slice(-64_000)
+        }
         if (event.type === 'permission_request') {
           deps.home.raiseInteraction({
             botId: input.bot.botId,
@@ -572,7 +605,7 @@ export function createBotHostTurnRunner(deps: {
           costUsd: pricingKnown ? costUsd : null,
           pricingKnown,
         }
-        return { sessionRef, usage, ...(forkFallbackUsed ? { forkFallbackUsed: true } : {}) }
+        return { sessionRef, usage, ...(resultText ? { text: resultText } : {}), ...(forkFallbackUsed ? { forkFallbackUsed: true } : {}) }
       } catch (err) {
         const latestReq = deps.home.getRequest(input.event.requestId)
         const handedOff = Boolean(latestReq && (latestReq.ownerGeneration ?? 1) !== ownerGeneration)

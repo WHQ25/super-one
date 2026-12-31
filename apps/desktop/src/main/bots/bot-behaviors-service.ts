@@ -24,6 +24,8 @@ import type {
   BotBehaviorsSummary,
   BotBehaviorsView,
   BotContextInspectResult,
+  BotDispatchInput,
+  BotDispatchResult,
   BotPipelineEventType,
   BotPipelineManifest,
   BotPipelineNode,
@@ -35,6 +37,7 @@ import type {
 } from '@superone/shared/bot-program'
 import { flattenPipelineNodes, isPipelineParallel, normalizePipelineNode } from '@superone/shared/bot-program'
 import {
+  TaskBudgetController,
   BOT_PIPELINE_EVENTS,
   BOT_PIPELINE_FILE,
   behaviorEntryPath,
@@ -96,13 +99,22 @@ export type BotBehaviorHomeReadResult =
 export interface BotBehaviorsServiceDeps {
   db: () => Database.Database
   resolveBot: (botId: string) => BotBehaviorBotMeta | null
+  decisionMethods?: typeof import('./bot-decisions').decisionMethods
+  dispatchTasks?: (botId: string, payload: BotDispatchInput, key: string, signal?: AbortSignal) => Promise<BotDispatchResult>
+  taskAccess?: (botId: string) => {
+    list: (options?: { limit?: number; parentInvocationId?: string; batchId?: string }) => unknown
+    inspect: (taskId: string) => unknown
+    cancel: (taskId: string) => Promise<unknown>
+  }
   decisionBoolean?: (
     bot: BotBehaviorBotMeta,
     input: { prompt: string; context?: string },
+    options?: Pick<PipelineExecutionHooks, 'budget' | 'signal'>,
   ) => Promise<{ answer: boolean | null; unresolved: boolean }>
   decisionChoose?: (
     bot: BotBehaviorBotMeta,
     input: { prompt: string; choices: string[]; context?: string },
+    options?: Pick<PipelineExecutionHooks, 'budget' | 'signal'>,
   ) => Promise<{ choice: string | null; unresolved: boolean }>
   homePost?: (input: { bot: BotBehaviorBotMeta; event: unknown; payload: unknown }) => Promise<unknown>
   homeRead?: (input: {
@@ -156,11 +168,13 @@ const BEHAVIORS_MODE_KV_KEY = 'behaviors.mode'
 
 export interface PipelineExecutionHooks {
   signal?: AbortSignal
-  budget?: import('@superone/runtime/bot').TaskBudgetController
+  budget?: TaskBudgetController
   invocationId?: string
   onRevision?: (revision: string) => void
   onEffect?: (durable?: boolean) => void
   homePost?: (payload: unknown) => Promise<unknown>
+  sessionsDispatch?: (payload: BotDispatchInput, key: string, signal?: AbortSignal) => Promise<BotDispatchResult>
+  nextDispatchKey?: () => string
   sessionsSend?: (payload: BotSessionSendInput) => Promise<BotSessionSendResult>
 }
 
@@ -187,7 +201,7 @@ function countAgentSkills(homePath: string): number {
 // A decision can use another provider. Keep the routing budget intact while
 // masking recognizable credentials in the request and its history.
 function decisionInput<T extends { context?: string }>(input: T): T {
-  return input.context ? { ...input, context: redactSecrets(input.context) } : input
+  return typeof input.context === 'string' ? { ...input, context: redactSecrets(input.context) } : input
 }
 
 export class BotBehaviorsService {
@@ -244,6 +258,13 @@ export class BotBehaviorsService {
       hooks?.signal?.throwIfAborted()
       hooks?.budget?.assertActive()
     }
+    const extraDecisions = this.deps.decisionMethods?.(bot, hooks ?? {})
+    const decision = <T, R>(name: string, fn: (input: T) => R) => (input: T) => {
+      assertActive()
+      trace.push({ kind: 'decision', target: name })
+      return fn(input)
+    }
+    const taskAccess = this.deps.taskAccess?.(bot.botId)
     return {
       state: Object.freeze({ ...state }),
       bot: {
@@ -284,20 +305,17 @@ export class BotBehaviorsService {
       },
       decisions: {
         models: async () => [bot.spec.decisionModel, ...(bot.spec.decisionModels ?? [])].filter(Boolean),
-        boolean: async (input: { prompt: string; context?: string }) => {
-          const res = this.deps.decisionBoolean
-            ? await this.deps.decisionBoolean(bot, decisionInput(input))
-            : { answer: null, unresolved: true }
-          trace.push({ kind: 'decision', target: 'boolean' })
-          return res
-        },
-        choose: async (input: { prompt: string; choices: string[]; context?: string }) => {
-          const res = this.deps.decisionChoose
-            ? await this.deps.decisionChoose(bot, decisionInput(input))
-            : { choice: null, unresolved: true }
-          trace.push({ kind: 'decision', target: 'choose' })
-          return res
-        },
+        ...(extraDecisions && {
+          models: decision('models', extraDecisions.models),
+          ask: decision('ask', extraDecisions.ask),
+          chooseMany: decision('chooseMany', extraDecisions.chooseMany),
+          score: decision('score', extraDecisions.score),
+          box: decision('box', extraDecisions.box),
+        }),
+        boolean: decision('boolean', (input: { prompt: string; context?: string }) =>
+          this.deps.decisionBoolean?.(bot, decisionInput(input), hooks) ?? { answer: null, unresolved: true }),
+        choose: decision('choose', (input: { prompt: string; choices: string[]; context?: string }) =>
+          this.deps.decisionChoose?.(bot, decisionInput(input), hooks) ?? { choice: null, unresolved: true }),
       },
       actions: {
         list: async (options?: { revision?: string }) => {
@@ -342,7 +360,32 @@ export class BotBehaviorsService {
           return this.deps.homePost({ bot, event, payload })
         },
       },
+      tasks: {
+        list: (options?: { limit?: number; parentInvocationId?: string; batchId?: string }) => {
+          trace.push({ kind: 'tasks.list', target: 'list' })
+          return taskAccess?.list(options) ?? []
+        },
+        inspect: (taskId: string) => {
+          trace.push({ kind: 'tasks.inspect', target: taskId })
+          return taskAccess?.inspect(taskId) ?? null
+        },
+        cancel: async (taskId: string) => {
+          assertActive()
+          if (!taskAccess) throw new Error('Task cancellation unavailable')
+          trace.push({ kind: 'tasks.cancel', target: taskId })
+          hooks?.onEffect?.(true)
+          return taskAccess.cancel(taskId)
+        },
+      },
       sessions: {
+        dispatch: async (payload: BotDispatchInput) => {
+          assertActive()
+          const key = hooks?.nextDispatchKey?.() ?? randomUUID()
+          trace.push({ kind: 'sessions.dispatch', target: String(payload?.tasks?.length ?? 0) })
+          if (hooks?.sessionsDispatch) return hooks.sessionsDispatch(payload, key, hooks.signal)
+          if (!this.deps.dispatchTasks) throw new Error('Task dispatch unavailable')
+          return this.deps.dispatchTasks(bot.botId, payload, key, hooks?.signal)
+        },
         list: async (input?: { role?: string; parentSessionId?: string; limit?: number }) => {
           trace.push({ kind: 'sessions.list', target: input?.role ?? 'home' })
           if (!this.deps.sessionsList) return []
@@ -418,6 +461,9 @@ export class BotBehaviorsService {
     try {
       hooks?.signal?.throwIfAborted()
       if (!existsSync(absPath)) throw new Error(`Behavior file not found: behaviors/${rel}`)
+      let dispatchIndex = 0
+      const eventKey = (event as { eventId?: string })?.eventId ?? randomUUID()
+      const nextDispatchKey = () => JSON.stringify([eventKey, node.id, dispatchIndex++])
       const raw = await executeBotScript({
         file: absPath,
         type: eventType,
@@ -426,7 +472,7 @@ export class BotBehaviorsService {
         cwd: bot.homePath,
         signal: hooks?.signal,
         context: (revision, signal) =>
-          this.buildContext(bot, eventType, event, trace, state, { ...hooks, signal }, behaviorsDir, revision),
+          this.buildContext(bot, eventType, event, trace, state, { ...hooks, signal, nextDispatchKey }, behaviorsDir, revision),
       })
       const decision = normalizeBehaviorDecision(raw)
       const status: BotBehaviorRunLog['status'] = decision.action === 'stop' ? 'stopped' : 'completed'
@@ -544,7 +590,12 @@ export class BotBehaviorsService {
       return { eventType, stopped: false, runs: [] }
     }
 
-    const result = await runSequence(steps, {})
+    const eventBudget = !hooks?.budget && bot.spec.budget ? new TaskBudgetController(bot.spec.budget) : undefined
+    if (eventBudget) {
+      const signal = hooks?.signal ? AbortSignal.any([hooks.signal, eventBudget.signal]) : eventBudget.signal
+      hooks = { ...hooks, budget: eventBudget, signal }
+    }
+    const result = await runSequence(steps, {}).finally(() => eventBudget?.dispose())
 
     if (!result.firstError && this.activeErrors.has(botId) && result.runs.every((r) => r.status !== 'failed')) {
       this.activeErrors.delete(botId)

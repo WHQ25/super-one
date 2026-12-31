@@ -118,6 +118,39 @@ export interface BotSessionSendInput {
   runtime?: string
 }
 
+export interface BotDispatchTask {
+  target: BotSessionSendTarget
+  instruction?: string
+  runtime?: string
+  contextIds?: string[]
+  replyTo?: 'home' | 'behavior'
+  tag?: string
+}
+
+export interface BotDispatchInput {
+  /** Include the current user message, quote and attachments. The host uses its own copy. */
+  event?: BotMessageReceivedEvent
+  tasks: BotDispatchTask[]
+  mode?: 'parallel' | 'serial'
+  key?: string
+}
+
+export interface BotDispatchHandle {
+  status?: string | null
+  forkFallbackUsed?: boolean
+  taskId: string
+  requestId: string
+  invocationId: string
+  sessionRef?: QualifiedSessionRef
+  tag?: string
+}
+
+export interface BotDispatchResult {
+  batchId: string
+  tasks: BotDispatchHandle[]
+  deduplicated: boolean
+}
+
 export interface BotSessionSendResult {
   accepted: boolean
   sessionRef: QualifiedSessionRef
@@ -415,6 +448,10 @@ export interface BotBehaviorDryRunTraceEntry {
     | 'sessions.read'
     | 'sessions.send'
     | 'sessions.spawn'
+    | 'sessions.dispatch'
+    | 'tasks.inspect'
+    | 'tasks.list'
+    | 'tasks.cancel'
     | 'tools.call'
     | 'log'
   target: string

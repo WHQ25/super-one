@@ -1,4 +1,3 @@
-import type { BotSpec } from '@superone/shared/bot'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import type { BotSessionListItem, BotSessionRole } from '@superone/shared/bot-program'
 import { estimateCacheState } from '@superone/runtime/bot'
@@ -7,67 +6,12 @@ import { botNodeId, resolveBotNode } from './bot-node'
 import { getActiveHomeSessionTurn } from './bot-home-side-effects'
 import { getDb } from '../db/database'
 import { getBotSessionRole, listBotSessionRoles } from '../db/db-bot-home'
-import { createDecisionClient, readProbability, validateChoice } from '../decision/decide'
-import { createDecisionModel } from '../decision/model'
-import { resolveDecisionProvider, resolveDecisionProviderFor } from '../decision/provider'
-import { DECISION_LIMITS } from '../decision/wires'
 import type { SessionManager } from '../session/types'
 import { isSessionCompatibleForReuse, resolveEffectiveRuntime, type BotRouterBotMeta } from './bot-router-runtime'
 import { readRecentReactionSummaries, redactText } from './bot-learning-context'
 import type { BotService } from './bot-service'
 
-export async function runBotDecisionChoose(
-  bot: { spec: BotSpec },
-  input: { prompt: string; choices: string[]; context?: string },
-) {
-  const selected = bot.spec.decisionModel ?? bot.spec.decisionModels?.[0]
-  const provider = selected
-    ? resolveDecisionProviderFor(selected)
-    : resolveDecisionProvider()
-  if (!provider || input.choices.length === 0) return { choice: null, unresolved: true }
-  try {
-    const client = createDecisionClient({
-      model: createDecisionModel(provider),
-      limits: DECISION_LIMITS[provider.protocol],
-      label: provider.modelId,
-    })
-    const criteria = Object.fromEntries(input.choices.map((c) => [c, '']))
-    const response = await client.ask({
-      state: { text: input.context ?? input.prompt },
-      questions: { pick: { type: 'choice', instructions: input.prompt, criteria } },
-    })
-    const validated = validateChoice(response.answers.pick, input.choices)
-    return validated ? { choice: validated.choice, unresolved: false } : { choice: null, unresolved: true }
-  } catch {
-    return { choice: null, unresolved: true }
-  }
-}
-
-export async function runBotDecisionBoolean(
-  bot: { spec: BotSpec },
-  input: { prompt: string; context?: string },
-) {
-  const selected = bot.spec.decisionModel ?? bot.spec.decisionModels?.[0]
-  const provider = selected
-    ? resolveDecisionProviderFor(selected)
-    : resolveDecisionProvider()
-  if (!provider) return { answer: null, unresolved: true }
-  try {
-    const client = createDecisionClient({
-      model: createDecisionModel(provider),
-      limits: DECISION_LIMITS[provider.protocol],
-      label: provider.modelId,
-    })
-    const response = await client.ask({
-      state: { text: input.context ?? input.prompt },
-      questions: { yn: { type: 'boolean', instructions: input.prompt } },
-    })
-    const prob = readProbability(response.answers.yn)
-    return prob === null ? { answer: null, unresolved: true } : { answer: prob >= 0.5, unresolved: false }
-  } catch {
-    return { answer: null, unresolved: true }
-  }
-}
+export { runBotDecisionChoose, runBotDecisionBoolean } from './bot-decisions'
 
 export function isBotSessionRowSettled(sessionId: string): boolean {
   try {

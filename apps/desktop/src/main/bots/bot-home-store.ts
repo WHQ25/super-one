@@ -826,22 +826,36 @@ export class BotHomeStore {
         SET state = ?, error = COALESCE(?, error), updated_at = ?
         WHERE invocation_id = ? AND state IN ('accepted', 'dispatched')
       `).run(status, detail?.error ?? null, now, invocationId)
-      if (existing.kind === 'router') {
+      if (existing.kind === 'router' || existing.kind === 'session') {
         const nextTaskStatus = status === 'completed' ? 'completed' : status === 'cancelled' ? 'cancelled' : 'failed'
         const updated = db.prepare(`
           UPDATE bot_home_tasks SET status = ?, updated_at = ?
           WHERE task_id = ? AND status IN ('open', 'running', 'waiting')
-        `).run(nextTaskStatus, now, existing.taskId)
+            AND (? = 'router' OR origin_request_id IN (SELECT request_id FROM bot_home_requests WHERE invocation_id = ?))
+        `).run(nextTaskStatus, now, existing.taskId, existing.kind, invocationId)
         if (updated.changes === 1) {
           const taskRow = db.prepare('SELECT * FROM bot_home_tasks WHERE task_id = ?').get(existing.taskId) as Record<string, unknown> | undefined
           if (taskRow) {
-            taskChange = this.appendChange(db, existing.homeId, existing.botId, 'task_upsert', existing.taskId, { task: mapTaskRow(taskRow) }, now)
+            const task = mapTaskRow(taskRow)
+            this.queueTaskFinished(task, existing.invocationId, status)
+            taskChange = this.appendChange(db, existing.homeId, existing.botId, 'task_upsert', existing.taskId, { task }, now)
           }
         }
       }
     })()
     if (taskChange) this.emit(taskChange)
     return transitioned
+  }
+
+  protected queueTaskFinished(task: BotTaskRecord, invocationId: string, status: 'completed' | 'failed' | 'cancelled'): void {
+    if (!task.dispatch) return
+    this.enqueueBehaviorEvent({
+      type: 'task_finished', eventId: 'evt_finished_' + task.taskId, occurredAt: task.updatedAt,
+      homeId: task.homeId, botId: task.botId, environmentId: 'local',
+      taskId: task.taskId, requestId: task.originRequestId, invocationId, status,
+      batchId: task.dispatch.batchId, tag: task.dispatch.tag, parentInvocationId: task.dispatch.parentInvocationId,
+      correlationId: task.dispatch.batchId,
+    })
   }
 
   updateTask(
@@ -862,6 +876,7 @@ export class BotHomeStore {
         updatedAt: now,
       }
       const state = {
+        dispatch: next.dispatch,
         messageEntryIds: next.messageEntryIds,
         constraints: next.constraints,
         alternatives: next.alternatives,

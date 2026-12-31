@@ -213,6 +213,7 @@ export interface BotTaskEffect {
 }
 
 export interface BotTaskRecord {
+  dispatch?: { batchId: string; tag?: string; replyTo: 'home' | 'behavior'; parentInvocationId?: string }
   taskId: string
   homeId: BotHomeId
   botId: string

@@ -87,8 +87,8 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
     expect(send.trace.some((entry) => entry.kind === 'sessions.send')).toBe(true)
   })
 
-  it('defines all 15 behavior events in one registry, rejects legacy message key, and allows omitted/empty events', () => {
-    expect(BOT_BEHAVIOR_EVENT_REGISTRY).toHaveLength(15)
+  it('defines all 16 behavior events in one registry, rejects legacy message key, and allows omitted/empty events', () => {
+    expect(BOT_BEHAVIOR_EVENT_REGISTRY).toHaveLength(16)
     expect(BOT_PIPELINE_EVENT_TYPES).toEqual([
       'bot_created',
       'bot_updated',
@@ -105,6 +105,7 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
       'message_received',
       'message_routed',
       'message_posted',
+      'task_finished',
     ])
     expect(validatePipelineManifest(INITIAL_PIPELINE_MANIFEST).ok).toBe(true)
     expect(validatePipelineManifest({ message: ['dispatch'] })).toEqual({

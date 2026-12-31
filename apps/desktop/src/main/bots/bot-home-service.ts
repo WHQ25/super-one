@@ -876,6 +876,20 @@ export class BotHomeService extends BotHomeStore {
             : db.prepare(`SELECT * FROM bot_home_invocations WHERE home_id = ? AND status IN ('pending', 'running', 'suspended')`)
                 .all(homeRow.homeId)) as Array<Record<string, unknown>>
 
+      if (input.invocationId || input.taskId || input.runId) {
+        const children = db.prepare(`
+          SELECT * FROM bot_home_invocations WHERE home_id = ? AND parent_invocation_id = ?
+            AND kind = 'session' AND status IN ('pending', 'running', 'suspended')
+        `)
+        const seen = new Set(targetInvocations.map(row => row.invocation_id))
+        for (const parent of targetInvocations) {
+          for (const child of children.all(homeRow.homeId, parent.invocation_id) as Array<Record<string, unknown>>) {
+            if (seen.has(child.invocation_id)) continue
+            seen.add(child.invocation_id)
+            targetInvocations.push(child)
+          }
+        }
+      }
       const seenSessionKeys = new Set<string>()
       const addSessionRef = (ref: QualifiedSessionRef | undefined | null) => {
         if (!ref) return
@@ -889,7 +903,9 @@ export class BotHomeService extends BotHomeStore {
         const inv = mapInvocationRow(row)
         cancelledInvocationIds.push(inv.invocationId)
         if (inv.runId) cancelledRunIds.push(inv.runId)
-        addSessionRef(inv.sessionRef)
+        // Dispatch branches are interrupted by their own signal. An assigned
+        // session may still be running a different task ahead of this one.
+        if (inv.kind !== 'session') addSessionRef(inv.sessionRef)
         taskIdSet.add(inv.taskId)
         db.prepare(`UPDATE bot_home_invocations SET status = 'cancelled', dispatch_phase = 'settled', writer_token = NULL, updated_at = ? WHERE invocation_id = ?`)
           .run(now, inv.invocationId)
@@ -926,9 +942,11 @@ export class BotHomeService extends BotHomeStore {
         if (taskRow) {
           cancelledTaskIds.push(taskId)
           const parsedTask = mapTaskRow(taskRow)
-          for (const ref of parsedTask.sessionRefs) addSessionRef(ref)
+          if (!parsedTask.dispatch) for (const ref of parsedTask.sessionRefs) addSessionRef(ref)
           const task = { ...parsedTask, status: 'cancelled' as const, updatedAt: now }
           db.prepare(`UPDATE bot_home_tasks SET status = 'cancelled', updated_at = ? WHERE task_id = ?`).run(now, taskId)
+          const invocation = targetInvocations.find(row => row.task_id === taskId)
+          if (invocation) this.queueTaskFinished(task, String(invocation.invocation_id), 'cancelled')
           eventsToEmit.push(this.appendChange(db, homeRow.homeId, bot.botId, 'task_upsert', taskId, { task }, now))
         }
 

@@ -314,6 +314,16 @@ export const DefaultMode: Story = {
   },
 }
 
+export const TaskFinished: Story = {
+  args: { initialView: baseView },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(canvasElement.querySelector('[data-event-node="task_finished"]')!)
+    const inspector = canvasElement.querySelector('[data-event-inspector="task_finished"]')
+    await expect(inspector).toHaveTextContent('batchId: string')
+    await expect(inspector).toHaveTextContent('ctx.tasks.inspect')
+  },
+}
+
 export const NodeSelected: Story = {
   args: { initialView: baseView },
   play: async ({ canvasElement }) => {

@@ -29,6 +29,7 @@ import { BotHomeRouter } from './bot-home-router'
 import { BotHomeService } from './bot-home-service'
 import { createBotHostPublication } from './bot-host-publication'
 import { createBotHostSessionAccess, runBotDecisionBoolean, runBotDecisionChoose } from './bot-host-sessions'
+import { decisionMethods } from './bot-decisions'
 import { createBotHostTurnRunner } from './bot-host-turns'
 import { createBotLearning } from './bot-learning'
 import { readRecentReactionSummaries, redactText } from './bot-learning-context'
@@ -298,6 +299,9 @@ export function initBotRuntimeHost(deps: {
         notifyBotList()
         return
       }
+      if (event.kind === 'task_upsert' && event.task?.dispatch && ['completed', 'cancelled', 'failed'].includes(event.task.status)) {
+        void eventDispatcherRef?.flushPending(event.botId).catch(err => log.warn('[bots] Dispatch event failed: %s', String(err)))
+      }
       if (event.kind === 'task_upsert' || event.kind === 'interaction_upsert') {
         notifyBotList()
       }
@@ -397,7 +401,7 @@ export function initBotRuntimeHost(deps: {
       void eventDispatcherRef?.emit(event)
     },
     prepareHomePost: publication.preparePostForBot,
-    onDestinationAccepted: ({ botId, sessionId, targetKind, general, acceptedAt, isCorrection, requestId, entryPosition, ownerGeneration }) => {
+    onDestinationAccepted: ({ botId, sessionId, targetKind, general, acceptedAt, isCorrection, requestId, entryPosition, ownerGeneration, dispatched }) => {
       try {
         const db = getDb()
         const replaced = db.transaction(() => {
@@ -405,6 +409,7 @@ export function initBotRuntimeHost(deps: {
           if (req && ((req.ownerGeneration ?? 1) !== ownerGeneration || req.state === 'cancelled')) return
           const prev = getBotKv(db, botId, 'router.lastAcceptedMeta') as {
             entryPosition?: number
+            sessionIds?: string[]
             ownerGeneration?: number
             requestId?: string
           } | null
@@ -412,6 +417,13 @@ export function initBotRuntimeHost(deps: {
           const prevGen = typeof prev?.ownerGeneration === 'number' ? prev.ownerGeneration : 0
           if (entryPosition < prevPos) return
           if (entryPosition === prevPos && ownerGeneration < prevGen) return
+          if (dispatched) {
+            const earlier = entryPosition === prevPos && Array.isArray(prev?.sessionIds) ? prev.sessionIds : []
+            setBotKv(db, botId, 'router.lastAcceptedMeta', {
+              entryPosition, ownerGeneration, sessionIds: [...new Set([...earlier, sessionId])],
+            })
+            return
+          }
           setBotKv(db, botId, 'router.lastAcceptedSessionId', sessionId)
           setBotKv(db, botId, 'router.lastAcceptedAt', acceptedAt)
           setBotKv(db, botId, 'router.lastAcceptedMeta', { entryPosition, ownerGeneration, requestId, isCorrection })
@@ -518,7 +530,7 @@ export function initBotRuntimeHost(deps: {
     },
     decisionChoose: runBotDecisionChoose,
     decisionBoolean: runBotDecisionBoolean,
-    executeMessagePipeline: async ({ bot, event, trustedDirectUser, sessionsSend, homePost, budget, onEffect, onRevision }) => {
+    executeMessagePipeline: async ({ bot, event, trustedDirectUser, sessionsSend, sessionsDispatch, homePost, budget, onEffect, onRevision }) => {
       if (!behaviorsRef) {
         return { stopped: false, pipelineError: true, error: 'Bot behaviors service is not initialized.' }
       }
@@ -547,6 +559,7 @@ export function initBotRuntimeHost(deps: {
       }
       return behaviorsRef.executePipeline(bot.botId, 'message_received', fullEvent, {
         sessionsSend,
+        sessionsDispatch,
         homePost,
         budget,
         signal: budget.signal,
@@ -584,6 +597,12 @@ export function initBotRuntimeHost(deps: {
     },
     decisionChoose: runBotDecisionChoose,
     decisionBoolean: runBotDecisionBoolean,
+    decisionMethods,
+    taskAccess: botId => router.tasks.access(botId),
+    dispatchTasks: (botId, payload, key, signal) => {
+      learning.assertCanRun(botId)
+      return router.tasks.dispatch(botId, payload, key, signal)
+    },
     checkActivation: learning.checkActivation,
     onPublishing: learning.onPublishing,
     onVerification: learning.onVerification,

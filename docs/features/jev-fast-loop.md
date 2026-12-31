@@ -181,7 +181,7 @@ Shared pieces: `loop.ts` (coroutine, pause/resume, abort), `policy.ts`,
 ## Bot System One decision opt-in
 
 Bot System One programs can optionally query the shared decision provider
-through `ctx.decision.choose(...)` and `ctx.decision.boolean(...)`, resolving
+through the [Behavior Decision API](bots.md#decision-api-for-behaviors), resolving
 either the bot's explicit `BotSpec.decisionModel` via
 `resolveDecisionProviderFor` or the desktop's configured decision provider.
 When no provider is enabled, calls return `{ unresolved: true }` so bot routing

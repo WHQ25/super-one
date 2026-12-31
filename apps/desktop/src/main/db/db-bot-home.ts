@@ -697,6 +697,7 @@ export function mapTaskRow(row: Record<string, unknown>): BotTaskRecord {
     originRequestId: String(row.origin_request_id),
     goal: String(row.goal),
     status: row.status as BotTaskRecord['status'],
+    ...(state.dispatch ? { dispatch: state.dispatch } : {}),
     messageEntryIds: state.messageEntryIds ?? [],
     constraints: state.constraints ?? [],
     alternatives: state.alternatives ?? [],

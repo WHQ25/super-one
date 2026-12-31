@@ -26,8 +26,11 @@ export function buildBotEvolutionGuide(options?: {
     '   - Arrays run serially. Forking uses { "parallel": [branch1, branch2] }, where each branch is a serial array. To stay strictly tree-shaped (no fan-in), a parallel block must be the last item of its array.',
     '   - Validation rejects unknown or legacy event keys (including "message"), duplicate IDs, and non-final parallel blocks. Disable a node via { "id": "<id>", "enabled": false }.',
     '   - Each behavior supports either a single index.ts exporting optional meta = { name, description, descriptions?: Partial<Record<EventType, string>>, actionsRevision?: string, timeoutMs?: number } and async function run(event, ctx), OR multiple per-event files imported and registered in index.ts via export const handlers = { message_received, session_settled, ... }.',
-    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (boolean/choose/models), ctx.actions (list/call), ctx.home (read/post), ctx.sessions (list/inspect/read/send/spawn).',
+    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (models/ask/boolean/choose/chooseMany/score/box), ctx.actions (list/call), ctx.home (read/post), ctx.sessions (list/inspect/read/send/dispatch/spawn), ctx.tasks (list/inspect/cancel).',
     '   - Routing selects a target ({ kind: "existing", sessionId }, { kind: "new" }, or { kind: "fork", sourceSessionId }) and dispatches via ctx.sessions.send({ event, target, contextIds? }). Fast deterministic handlers publish explicitly via ctx.home.post({ text, widget?, artifacts?, replyTo? }) and return { stop: true }.',
+    '   - ctx.sessions.dispatch({ event?, key?, mode?: "parallel" | "serial", tasks: [{ target, instruction?, contextIds?, runtime?, replyTo?: "home" | "behavior", tag? }] }) returns { batchId, tasks, deduplicated }. Supply the current message event to forward it, otherwise give each task an instruction. Use a stable key for retries. Return { stop: true } after handling a message.',
+    '   - For internal work set replyTo: "behavior". On task_finished, filter by event.tag/status before dispatching follow-ups. Read (await ctx.tasks.inspect(event.taskId)).result?.text or ctx.tasks.list({ batchId: event.batchId }). Cancel via ctx.tasks.cancel(taskId).',
+    '   - ctx.decisions.ask({ model?, state, questions: { id: { type, instructions, criteria? } } }) returns { answers, model, usage, latencyMs, unresolved }. Use boolean, choice (option map), score (ordered levels), or box (image localization). Check unresolved before acting. chooseMany({ prompt, choices, context?, threshold? }) uses independent probabilities.',
     `2. Actions (${actionsDir}) — reusable TypeScript scripts actions/<name>.ts + <name>.test.ts callable from behaviors via ctx.actions.call(...) or by agents via bot_action. actions/ is its own plain git repository; pin a tag/commit via export const meta = { actionsRevision: 'v1' } or ctx.actions.call(name, input, { revision: 'v1' }).`,
     `3. Agent skills (${join(botHome, '.agents', 'skills')}) — Markdown SKILL.md playbooks read by agents.`,
     `4. Memory notes (${join(botHome, 'memory')}, shared user file ${userFile}, machine file ${machineFile}) — durable facts, user preferences, corrections, and lessons learned.`,
@@ -44,7 +47,7 @@ export function buildBotEvolutionGuide(options?: {
 
 export const INITIAL_SESSION_ROUTER_BEHAVIOR_SOURCE = `export const meta = {
   name: 'Session router',
-  description: 'Select an existing, forked, or fresh Home session for incoming requests',
+  description: 'Select eligible Home sessions for incoming requests, or start a fresh session',
 }
 
 const LAST_ACCEPTED_KEY = 'router.lastAcceptedSessionId'
@@ -53,7 +56,7 @@ const LEGACY_LAST_ASSIGNMENT_KEY = 'router.lastUserSessionId'
 const PRIMARY_TASK_KEY = 'router.primaryTaskSessionId'
 const GENERAL_KEY = '${BOT_GENERAL_SESSION_KEY}'
 const GENERAL_CONTEXT_LIMIT = ${BOT_GENERAL_CONTEXT_LIMIT}
-const MAX_CANDIDATE_SESSIONS = 5
+const MAX_CANDIDATE_SESSIONS = 20
 const CONTEXT_CHAR_BUDGET = 14000
 const ATTACHMENT_CONTINUITY_WINDOW_MS = 10 * 60 * 1000
 
@@ -91,7 +94,7 @@ function summarizeEntry(entry) {
   return parts.join(' ').trim()
 }
 
-function buildDecisionContext(event, sessions, entries) {
+function buildDecisionContext(event, sessions, entries, recentGroup) {
   const lines = []
   let chars = 0
   const push = (line) => {
@@ -114,7 +117,9 @@ function buildDecisionContext(event, sessions, entries) {
   }
 
   push('')
+  if (recentGroup.length) push('Previous group of recipients: ' + JSON.stringify(recentGroup))
   push('Candidate Home sessions:')
+  const perSession = Math.floor((CONTEXT_CHAR_BUDGET - chars - 2400) / Math.max(1, sessions.length))
   for (const s of sessions) {
     const bits = [
       'id=' + s.sessionId,
@@ -131,7 +136,7 @@ function buildDecisionContext(event, sessions, entries) {
       s.lastUserActivityAt ? 'lastUser=' + s.lastUserActivityAt : '',
     ].filter(Boolean)
     // Reserve space for the latest visible question or options.
-    const line = '  - ' + bits.join(' | ')
+    const line = ('  - ' + bits.join(' | ')).slice(0, perSession - 1)
     if (chars + line.length > CONTEXT_CHAR_BUDGET - 2400 || !push(line)) break
   }
 
@@ -270,7 +275,9 @@ export async function run(event, ctx) {
 
   const lastAcceptedRaw = await ctx.kv.get(LAST_ACCEPTED_KEY)
   const lastLegacyRaw = lastAcceptedRaw ? null : await ctx.kv.get(LEGACY_LAST_ASSIGNMENT_KEY)
-  const lastSessionId = typeof lastAcceptedRaw === 'string'
+  const meta = await ctx.kv.get('router.lastAcceptedMeta')
+  const recentGroup = Array.isArray(meta?.sessionIds) ? meta.sessionIds.filter(id => eligibleById.has(id)) : []
+  const lastSessionId = recentGroup.length ? null : typeof lastAcceptedRaw === 'string'
     ? lastAcceptedRaw
     : (typeof lastLegacyRaw === 'string' ? lastLegacyRaw : null)
   const lastAcceptedAt = await ctx.kv.get(LAST_ACCEPTED_AT_KEY)
@@ -349,11 +356,51 @@ export async function run(event, ctx) {
   }
   choices.push('general', 'new')
 
-  const decision = await ctx.decisions.choose({
-    prompt: 'Choose use:<id> for a related follow-up, confirmation or upload, or fork:<id> for a separate discussion needing parent context. Choose general for simple independent requests such as greetings, quick lookups, calculations or short translations, even when unrelated to previous topics. Choose new for substantial, ongoing or sensitive tasks needing their own context. A topic change alone does not require new.',
-    choices,
-    context: buildDecisionContext(event, candidates, await loadHomeEntries(candidates.length <= 1 ? 12 : 20)),
-  })
+  const context = buildDecisionContext(event, candidates, await loadHomeEntries(candidates.length <= 1 ? 12 : 20), recentGroup)
+  const prompt = 'Choose use:<id> for a related follow-up, confirmation or upload, or fork:<id> for a separate discussion needing parent context. Choose general for simple independent requests such as greetings, quick lookups, calculations or short translations, even when unrelated to previous topics. Choose new for substantial, ongoing or sensitive tasks needing their own context. A topic change alone does not require new.'
+  let decision
+  if (candidates.length > 1 && typeof ctx.decisions.ask === 'function') {
+    const questions = {
+      single: { type: 'choice', instructions: prompt, criteria: Object.fromEntries(choices.map(c => [c, ''])) },
+      multiple: {
+        type: 'boolean',
+        instructions: 'Should multiple independent Home sessions each execute this request? Include a shared follow-up to several recent tasks. Similar topics alone do not imply multiple recipients. A request for one comparison or summary needs a single coordinator.',
+      },
+      serial: {
+        type: 'boolean',
+        instructions: 'Could the tasks modify shared resources, commit code, deploy, or otherwise require sequential execution?',
+      },
+    }
+    for (const [index, s] of candidates.entries()) {
+      questions['candidate' + index] = {
+        type: 'choice',
+        instructions: 'If this request is for multiple sessions, should session ' + s.sessionId + ' handle part of it? Respect explicit exclusions.',
+        criteria: {
+          ignore: 'Not a recipient or insufficient evidence.',
+          use: 'Continue the relevant task in this session.',
+          ...(s.supportsFork ? { fork: 'Create a separate discussion using this session as context.' } : {}),
+        },
+      }
+    }
+    const result = await ctx.decisions.ask({ state: context, questions })
+    const answers = result.unresolved ? null : result.answers
+    if (answers?.multiple?.probability >= 0.7) {
+      const targets = []
+      for (const [index, s] of candidates.entries()) {
+        const answer = answers['candidate' + index]
+        if (!(answer?.probabilities?.[answer.choice] >= 0.6)) continue
+        if (answer.choice === 'use') targets.push({ kind: 'existing', sessionId: s.sessionId })
+        if (answer.choice === 'fork' && s.supportsFork) targets.push({ kind: 'fork', sourceSessionId: s.sessionId })
+      }
+      if (targets.length > 1) {
+        const serial = /\\b(commit|push|merge|rebase|deploy)\\b|提交|推送|合并|部署/i.test(text) || !(answers.serial?.probability < 0.5)
+        return { state: { targets, mode: serial ? 'serial' : 'parallel', ...quoteContext } }
+      }
+      if (targets.length === 1) return { state: { target: targets[0], ...quoteContext } }
+    }
+    if (result.reason !== 'unavailable') decision = { choice: answers?.single?.choice, unresolved: !answers }
+  }
+  decision ??= await ctx.decisions.choose({ prompt, choices, context })
 
   if (!decision.unresolved && typeof decision.choice === 'string') {
     if (decision.choice === 'general') {
@@ -506,11 +553,24 @@ export const INITIAL_SESSION_ROUTER_TEST_SOURCE = `export async function test(t)
 
 export const INITIAL_DISPATCH_BEHAVIOR_SOURCE = `export const meta = {
   name: 'Dispatch',
-  description: 'Hand the incoming request to the host for execution in the chosen Home session',
+  description: 'Dispatch the incoming request to the selected Home sessions',
 }
 
 export async function run(event, ctx) {
   if (!event || event.type !== 'message_received') return {}
+  if (Array.isArray(ctx.state?.targets) && ctx.state.targets.length) {
+    await ctx.sessions.dispatch({
+      event,
+      mode: ctx.state.mode,
+      tasks: ctx.state.targets.map(target => ({
+        target,
+        runtime: ctx.state.runtime,
+        contextIds: ctx.state.contextIds,
+        instruction: 'Handle only the part belonging to this session. Other sessions received the same request. Verify ownership of changes before committing and leave unrelated changes untouched.',
+      })),
+    })
+    return {}
+  }
   const target = ctx.state?.target ?? { kind: 'new' }
   await ctx.sessions.send({
     event,

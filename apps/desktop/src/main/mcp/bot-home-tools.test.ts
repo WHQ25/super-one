@@ -235,6 +235,22 @@ describe('Bot Home 3-profile tool surface and explicit posting', () => {
     expect((await executeSuperoneMcpTool('bot-consult-1', 'bot_home_post', { text: 'leak' })).isError).toBe(true)
   })
 
+  it('denies public posts for internal dispatch tasks even with an explicit request ID', async () => {
+    const unregister = registerActiveHomeSessionTurn({
+      botId: 'b1', requestId: 'private', environmentId: 'local', sessionId: 'bot-home-1',
+      privateResult: true, ownerGeneration: 1, assertAndRecordSideEffect: () => {},
+    })
+    try {
+      for (const requestId of [undefined, 'other']) {
+        const post = await executeSuperoneMcpTool('bot-home-1', 'bot_home_post', { text: 'private', requestId })
+        expect(post.isError).toBe(true)
+        expect(post.content[0]?.text).toContain('calling Behavior')
+      }
+    } finally {
+      unregister()
+    }
+  })
+
   it('supports silent completion, multiple posts per request, postKey deduplication, and suggestion registration', async () => {
     const sent = home.sendHome(
       { botId: 'b1', text: 'Investigate build', clientMessageId: 'cm-1' },

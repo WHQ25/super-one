@@ -116,6 +116,8 @@ unloaded sessions), `ctx.sessions.inspect`, `ctx.sessions.read`, and
 `ctx.sessions.send` to route each request to a compatible active session,
 fork a compatible parent session when independent exploration is needed, or
 start a fresh session (`/new` or settled quotes) with selected Home entry
-context (`contextIds`). Active Home sessions can also transfer ownership
+context (`contextIds`). [Multi-session dispatch](bots.md#dispatching-and-chaining-tasks)
+uses `ctx.sessions.dispatch` and keeps a separate owner per task. Single-target
+Home requests can also transfer ownership
 before an irreversible side effect via `bot_session_handoff`, while pending
 interactions stay bound to their owning session or run.

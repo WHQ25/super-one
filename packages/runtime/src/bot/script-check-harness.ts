@@ -30,7 +30,12 @@ export function createMockBehaviorContext(options, calls = []) {
       },
     },
     decisions: {
-      models: async () => [],
+      models: async () => options?.decisions?.models?.() ?? [],
+      ...Object.fromEntries(['ask', 'chooseMany', 'box', 'score'].map(name => [name, async input => {
+        const result = await options?.decisions?.[name]?.(input) ?? { unresolved: true, choices: [], reason: 'mocked' }
+        trace.push({ kind: 'decision', target: name, detail: { input, result } })
+        return result
+      }])),
       boolean: async (input) => {
         const result = options?.decisions?.boolean
           ? await options.decisions.boolean(input)
@@ -69,7 +74,29 @@ export function createMockBehaviorContext(options, calls = []) {
         return options?.homePost ? await options.homePost(input) : { entryId: 'dry-run-post', deduplicated: false }
       },
     },
+    tasks: {
+      list: async input => {
+        trace.push({ kind: 'tasks.list', target: 'list', detail: input })
+        return []
+      },
+      inspect: async taskId => {
+        trace.push({ kind: 'tasks.inspect', target: taskId })
+        return null
+      },
+      cancel: async taskId => {
+        trace.push({ kind: 'tasks.cancel', target: taskId })
+        return { cancelledTaskIds: [], cancelledInvocationIds: [], cancelledInteractionIds: [] }
+      },
+    },
     sessions: {
+      dispatch: async input => {
+        trace.push({ kind: 'sessions.dispatch', target: String(input.tasks.length), detail: input })
+        const tasks = input.tasks.map((task, index) => ({
+          taskId: 'dry-run-task-' + index, requestId: 'dry-run-req-' + index, invocationId: 'dry-run-inv-' + index,
+          tag: task.tag, sessionRef: { environmentId: 'local', sessionId: task.target?.sessionId || 'dry-run-session-' + index },
+        }))
+        return { batchId: 'dry-run-batch', tasks, deduplicated: false }
+      },
       list: async (input) => {
         trace.push({ kind: 'sessions.list', target: input?.role || 'home', detail: input })
         return options?.sessionsList ? await options.sessionsList(input) : []

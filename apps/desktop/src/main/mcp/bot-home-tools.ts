@@ -170,9 +170,15 @@ export async function executeBotHomePost(
   const replyToEntryId = typeof args.replyTo === 'string' && args.replyTo.trim() ? args.replyTo.trim() : undefined
   const text = typeof args.text === 'string' ? args.text : ''
   const activeTurn = getActiveHomeSessionTurn(owner.sessionId, owner.environmentId)
+  if (activeTurn?.privateResult) {
+    return toolResult('[Error] This task returns its result to the calling Behavior. Reply with final assistant text.', true)
+  }
   const requestId = typeof args.requestId === 'string' && args.requestId.trim()
     ? args.requestId.trim()
     : (activeTurn && activeTurn.botId === owner.botId ? activeTurn.requestId : null)
+  if (activeTurn?.privateResult === false && requestId !== activeTurn.requestId) {
+    return toolResult('[Error] Only the current dispatch task can receive this post.', true)
+  }
   try {
     const committed = await publishBotHomePost(activeRuntime.home, {
       ...owner, requestId, replyToEntryId, text, postKey,

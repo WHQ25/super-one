@@ -17,7 +17,7 @@ import { desktopPrincipal, hostTest, initBotRuntimeHost } from './bot-runtime-ho
 import { setupHost } from './bot-routing.test-fixtures'
 
 describe('Bot message and lifecycle events', () => {
-  it('incurs zero script runs and zero model calls for omitted or empty event subscriptions, and delivers all 15 events when subscribed', async () => {
+  it('incurs zero script runs and zero model calls for omitted or empty event subscriptions, and delivers all 16 events when subscribed', async () => {
     const { botId, homePath, host, liveSessions, knownSessions, resumeCalls, makeSession, getLifecycleListener } = setupHost()
     const ws = await host.behaviors.ensureWorkspace(homePath)
     const execSpy = vi.spyOn(host.behaviors, 'executePipeline')
@@ -80,7 +80,7 @@ export async function run(event, ctx) {
         : ['recorder']
     }
     await host.behaviors.savePipeline(botId, manifest)
-    await host.behaviors.deploy(botId, 'Subscribe to all 15 events')
+    await host.behaviors.deploy(botId, 'Subscribe to all 16 events')
 
     const listener = getLifecycleListener()!
     listener.onBotCreated?.({ bot: hostTest.row!, configRevision: computeBotConfigRevision(hostTest.row!.spec!) })
@@ -218,6 +218,10 @@ export async function run(event, ctx) {
     })
     await host.events.whenIdle()
 
+    await host.events.emit({
+      type: 'task_finished', eventId: 'evt_task_test', botId, homeId, environmentId: 'local', occurredAt: now,
+      taskId: 'task-test', batchId: 'batch-test', requestId: 'req-test', invocationId: 'inv-test', status: 'completed',
+    })
     const finalRecorded = readRecordedEvents()
     const finalTypes = finalRecorded.map((e) => e.type)
     expect(finalTypes).toContain('bot_archived')

@@ -3,12 +3,14 @@ import {
   publishRemoteOutcomeToHome,
   resolveSettledAttribution,
 } from './bot-home-remote-convergence'
+import { BotDispatch, type BranchOptions } from './bot-dispatch'
 import { behaviorPostInput, publishBotHomePost } from './bot-home-publication'
 import { randomUUID } from 'node:crypto'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import type { BotSpec } from '@superone/shared/bot'
 import type { BotHomeId, BotHomePrincipal, QualifiedSessionRef } from '@superone/shared/bot-home'
 import type {
+  BotDispatchHandle,
   BotMessageRoutedEvent,
   BotProgramRunHandle,
   BotRouterEvent,
@@ -30,6 +32,7 @@ import {
 export * from './bot-router-runtime'
 
 export class BotHomeRouter {
+  readonly tasks: BotDispatch
   private readonly internalHandoffs = new Set<string>()
   private readonly taskBudgets = new Map<string, TaskBudgetController>()
   private readonly pendingHomeQuestions = new Map<string, { taskId?: string; resolve: (answer: unknown) => void; reject: (err: Error) => void }>()
@@ -40,6 +43,16 @@ export class BotHomeRouter {
   private readonly botIntakeQueues = new Map<string, Promise<unknown>>()
 
   constructor(private readonly deps: BotHomeRouterDeps) {
+    this.tasks = new BotDispatch(deps, async (bot, { task, event, handle }, branch) => {
+      try {
+        return await this.executeAgentHandoff(bot, event, {
+          branch, runtimeId: task.runtime, target: { kind: 'existing', sessionId: handle.sessionRef!.sessionId },
+          requestedTarget: task.target, contextIds: task.contextIds,
+        })
+      } finally {
+        this.executedRuntimeByInvocation.delete(event.invocationId)
+      }
+    })
     this.remote = new BotHomeRemoteConvergence(deps, this.activeRemoteRuns)
   }
 
@@ -102,6 +115,7 @@ export class BotHomeRouter {
   async cancelActiveWork(input: { botId?: string; taskIds: string[]; runIds: string[]; invocationIds: string[] }): Promise<void> {
     const taskSet = new Set(input.taskIds)
     for (const taskId of input.taskIds) {
+      this.tasks.cancel(taskId)
       this.taskBudgets.get(taskId)?.cancel('cancelled_by_user')
     }
     for (const [qId, waiter] of [...this.pendingHomeQuestions.entries()]) {
@@ -242,6 +256,7 @@ export class BotHomeRouter {
     bot: BotRouterBotMeta,
     event: BotRouterEvent,
     options?: {
+      branch?: BranchOptions
       taskId?: string
       runtimeId?: string
       target?: BotSessionSendTarget
@@ -269,7 +284,8 @@ export class BotHomeRouter {
       throw Object.assign(new Error(`Runtime '${runtime.runtimeConfigId}' is ${availability.reason}`), { code: 'capability_unavailable' })
     }
     const taskId = options?.taskId ?? event.taskId
-    const budget = this.budgetForTask(bot, event.taskId)
+    const budget = options?.branch?.budget ?? this.budgetForTask(bot, event.taskId)
+    const signal = options?.branch?.signal ?? budget.signal
     const pricing = this.deps.estimateRuntimePricing
       ? this.deps.estimateRuntimePricing(bot, runtime)
       : { pricingKnown: false, estimatedCostUsd: null }
@@ -313,7 +329,8 @@ export class BotHomeRouter {
       recordAssignment(sessionRef)
       acceptanceRecorded = true
       this.deps.home.markInvocationHandoffAccepted(event.invocationId, sessionRef)
-      const userEntry = this.deps.home.getUserEntryForRequest(event.requestId)
+      if (options?.branch && !event.entryId) return
+      const userEntry = options?.branch ? this.deps.home.getHomeEntry(event.entryId) : this.deps.home.getUserEntryForRequest(event.requestId)
       this.deps.onDestinationAccepted?.({
         botId: bot.botId,
         sessionId: sessionRef.sessionId,
@@ -323,11 +340,12 @@ export class BotHomeRouter {
         isCorrection: options?.routedReason === 'handoff',
         requestId: event.requestId,
         entryPosition: userEntry?.position ?? 0,
+        ...(options?.branch ? { dispatched: true } : {}),
         ownerGeneration: expectedGeneration,
       })
     }
     try {
-      if (budget.signal.aborted || this.deps.home.getInvocationStatus(event.invocationId) === 'cancelled') {
+      if (signal.aborted || this.deps.home.getInvocationStatus(event.invocationId) === 'cancelled') {
         throw Object.assign(new Error('Invocation cancelled'), { code: 'cancelled' })
       }
       const dispatchResult = await this.deps.dispatchToHarness({
@@ -341,7 +359,7 @@ export class BotHomeRouter {
         ...(options?.routedReason ? { routedReason: options.routedReason } : {}),
         invocationId: event.invocationId,
         taskId,
-        signal: budget.signal,
+        signal, privateResult: options?.branch?.privateResult,
         onSessionAssigned: recordAssignment,
         onHandoffAccepted: recordAcceptance,
         onDelta: () => {},
@@ -370,7 +388,7 @@ export class BotHomeRouter {
       if (reportedError !== null) {
         throw Object.assign(new Error(reportedError), { code: 'turn_failed' })
       }
-      if (budget.signal.aborted || this.deps.home.getInvocationStatus(event.invocationId) === 'cancelled') {
+      if (signal.aborted || this.deps.home.getInvocationStatus(event.invocationId) === 'cancelled') {
         throw Object.assign(new Error('Invocation cancelled'), { code: 'cancelled' })
       }
       if (!completed) {
@@ -394,6 +412,7 @@ export class BotHomeRouter {
         sessionRef: dispatchResult.sessionRef,
         invocationId: event.invocationId,
         entryId: event.entryId,
+        ...(options?.branch && dispatchResult.text ? { text: dispatchResult.text } : {}),
         ...(dispatchResult.forkFallbackUsed ? { forkFallbackUsed: true } : {}),
       }
     } catch (err) {
@@ -424,6 +443,9 @@ export class BotHomeRouter {
     const persistedRequest = this.deps.home.getRequest(input.requestId)
     if (!persistedRequest || persistedRequest.botId !== bot.botId) {
       throw Object.assign(new Error(`Request not found: ${input.requestId}`), { code: 'foreign_reference' })
+    }
+    if (persistedRequest.taskId && this.deps.home.getTask(persistedRequest.taskId)?.dispatch) {
+      throw Object.assign(new Error('Dispatched tasks cannot be transferred. Return the result to the dispatching Behavior.'), { code: 'handoff_rejected' })
     }
     if (persistedRequest.state === 'cancelled' || (persistedRequest.invocationId && this.deps.home.getInvocationStatus(persistedRequest.invocationId) === 'cancelled')) {
       throw Object.assign(new Error('Request was cancelled'), { code: 'cancelled' })
@@ -673,6 +695,7 @@ export class BotHomeRouter {
         }
         const remote = bot.environmentId !== 'local'
         const unsupported = remote && /^\/learn(?:\s|$)/i.test(event.text.trim())
+        const batches: Promise<BotDispatchHandle[]>[] = []
         let pendingDispatch: Promise<unknown> | null = null
         let pipelineResult: { stopped: boolean; pipelineError?: boolean; error?: string }
         if (persistedRequest.assignedSessionRef) {
@@ -715,6 +738,15 @@ export class BotHomeRouter {
               activeRevision = revision
               this.deps.db().prepare('UPDATE bot_home_invocations SET program_revision=? WHERE invocation_id=?').run(revision, claimed.invocationId)
               this.deps.home.setHomeRevisions(bot.botId, revision)
+            },
+            sessionsDispatch: async (payload, key, signal) => {
+              affected = true
+              return this.tasks.dispatch(bot.botId, payload, key, signal, {
+                event, budget, track: done => {
+                  batches.push(done)
+                  void done.catch(() => undefined)
+                },
+              })
             },
             sessionsSend: async (payload) => {
               if (this.deps.checkExplicitHostCapability) {
@@ -782,8 +814,16 @@ export class BotHomeRouter {
           })
         })
         }
-        if (pendingDispatch) {
-          await pendingDispatch
+        const joined = await Promise.allSettled([...batches, ...(pendingDispatch ? [pendingDispatch] : [])])
+        const rejected = joined.find(item => item.status === 'rejected')
+        if (rejected) throw rejected.reason
+        if (batches.length) {
+          const tasks = (await Promise.all(batches)).flat().map(handle => ({
+            ...handle, status: this.deps.home.getInvocationStatus(handle.invocationId),
+          }))
+          handoffResult = { kind: 'dispatch', tasks }
+          const failed = tasks.filter(t => t.status !== 'completed')
+          if (failed.length) pipelineResult.error ??= failed.length + ' of ' + tasks.length + ' dispatched tasks did not complete'
         }
         let fallbackFromError: string | undefined
         if (!affected && !pipelineResult.stopped && !budget.signal.aborted) {
@@ -933,6 +973,7 @@ export class BotHomeRouter {
   dispose(): void {
     for (const budget of this.taskBudgets.values()) budget.cancel('Host stopped')
     this.taskBudgets.clear()
+    this.tasks.dispose()
     this.remote.dispose()
   }
 }

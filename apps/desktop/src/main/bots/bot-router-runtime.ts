@@ -3,6 +3,8 @@ import type { BotSpec } from '@superone/shared/bot'
 import type { BotHomeArtifactRef, BotHomeId, QualifiedSessionRef } from '@superone/shared/bot-home'
 import type {
   BotContextInspectResult,
+  BotDispatchInput,
+  BotDispatchResult,
   BotMessageRoutedEvent,
   BotNamedRuntimeConfig,
   BotProgramRunHandle,
@@ -53,6 +55,7 @@ export interface BotHarnessDispatchInput {
   routedReason?: 'dispatch' | 'handoff'
   invocationId: string
   taskId: string
+  privateResult?: boolean
   writerToken?: string
   replyEntryId?: string
   signal: AbortSignal
@@ -142,6 +145,7 @@ export interface BotHomeRouterDeps {
     isCorrection: boolean
     requestId: string
     entryPosition: number
+    dispatched?: boolean
     ownerGeneration: number
   }) => void
   prepareHomePost?: import('./bot-home-publication').PreparePublication
@@ -181,6 +185,7 @@ export interface BotHomeRouterDeps {
     budget: TaskBudgetController
     onEffect: (durable?: boolean) => void
     onRevision: (revision: string) => void
+    sessionsDispatch: (payload: BotDispatchInput, key: string, signal?: AbortSignal) => Promise<BotDispatchResult>
     sessionsSend: (payload: BotSessionSendInput) => Promise<BotSessionSendResult>
     homePost: (payload: unknown) => Promise<unknown>
   }) => Promise<{ stopped: boolean; pipelineError?: boolean; error?: string }>

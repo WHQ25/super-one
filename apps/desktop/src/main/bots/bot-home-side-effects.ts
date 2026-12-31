@@ -124,6 +124,7 @@ export function isSideEffectingAgentEvent(event: AgentEvent): boolean {
 }
 
 export interface ActiveHomeSessionTurn {
+  privateResult?: boolean
   botId: string
   requestId: string
   environmentId: string

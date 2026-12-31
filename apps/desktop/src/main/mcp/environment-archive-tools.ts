@@ -72,7 +72,7 @@ export function createEnvironmentArchiveTools(sessionId: string, connectionId?: 
         const selector = typeof args.environmentId === 'string' ? args.environmentId : 'localhost'
         const environmentId = selector === 'localhost' ? source.environmentId : selector
         const target = items.find(item => isEnvironment(item, environmentId))
-        if (!target) throw new Error('Unknown environment. Discover IDs with environment_list.')
+        if (!target) throw new Error('Unknown environment. Call environment_get_info without environmentIds to list them.')
         // Compared once the id is resolved, so another name for a machine is the same machine.
         if (target.environmentId !== source.environmentId) {
           const refusal = await callerRefusal()

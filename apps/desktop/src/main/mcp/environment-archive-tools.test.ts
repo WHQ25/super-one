@@ -145,6 +145,10 @@ describe('environment archive tools', () => {
     const missing = await tools.environmentGetInfo({ environmentIds: ['nope'] })
     expect(missing.isError).toBe(true)
     expect(missing.content[0].text).toMatch(/Unknown environment: nope/)
+    const missingRead = await tools.archiveRead('session_read', { environmentId: 'nope', sessionId: 's1' }, local)
+    expect(missingRead.isError).toBe(true)
+    expect(missingRead.content[0].text).toContain('environment_get_info')
+    expect(missingRead.content[0].text).not.toContain('environment_list')
   })
 
   it('lists what this desktop offers its members on its own row', async () => {

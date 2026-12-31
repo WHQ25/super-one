@@ -383,12 +383,16 @@ vi.mock('@/stores/chat', () => ({
   getLatestCodexThreadId: () => goalState.threadId,
 }))
 
-vi.mock('@/stores/app', () => ({
-  useEffectiveProjectRoot: () => null,
-  selectEffectiveProjectRoot: () => null,
-  useAppStore: (selector: (state: { recentFolders: unknown[]; currentFolder: null; _worktrees: Record<string, never> }) => unknown) =>
-    selector({ recentFolders: [], currentFolder: null, _worktrees: {} }),
-}))
+vi.mock('@/stores/app', () => {
+  const state = { recentFolders: [] as unknown[], currentFolder: null, _worktrees: {} as Record<string, never>, viewingBotId: null as string | null }
+  const useAppStore = (selector: (state: typeof state) => unknown) => selector(state)
+  useAppStore.getState = () => state
+  return {
+    useEffectiveProjectRoot: () => null,
+    selectEffectiveProjectRoot: () => null,
+    useAppStore,
+  }
+})
 
 vi.mock('./ContextUsage', () => ({
   ContextUsage: () => null,

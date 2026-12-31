@@ -121,6 +121,8 @@ vi.mock('@superone/runtime/fs', () => ({
   saveDshMcpConfig: dshMcpMocks.save,
   toggleDshMcpConfig: dshMcpMocks.toggle,
   deleteDshMcpConfig: dshMcpMocks.delete,
+  resolveRealPath: (inputPath: string) => inputPath,
+  isPathWithinAllowed: () => false,
 }))
 
 vi.mock('../environment', () => ({

@@ -95,6 +95,9 @@ const envHost = vi.hoisted(() => ({
   get artifactTransfers() {
     return service
   },
+  // An unknown test connection is not a paired environment. The real host
+  // returns null here; a missing method makes every browser tool fail first.
+  environmentIdOf: () => null,
 }))
 vi.mock('./environment-host', () => ({ getEnvironmentHost: () => envHost }))
 

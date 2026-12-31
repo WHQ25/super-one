@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { parseSchemaForm } from '@superone/shared/schema-form'
 import type { AgentEvent } from '@superone/shared/agent-types'
+import type { BotHomeSendInput, BotHomeSendResult } from '@superone/shared/bot-home'
 
 const mockSetActiveWorktree = vi.fn()
 const mockWorktreeState: {
@@ -174,7 +175,10 @@ beforeEach(() => {
 
 describe('sendMessageImpl: Bot Home', () => {
   it('sends a follow-up immediately and drops the harness queue while a task is running', async () => {
-    const homeSend = vi.fn(async () => ({ request: { requestId: 'req-2' }, invocation: { invocationId: 'inv-2' } }))
+    const homeSend = vi.fn(async (_input: BotHomeSendInput): Promise<BotHomeSendResult> => ({
+      request: { requestId: 'req-2' },
+      invocation: { invocationId: 'inv-2' },
+    } as BotHomeSendResult))
     window.app.bots = { homeSend }
     const sessionId = 'bot-home:bot-1'
     seedProject('/bots/bot-1', sessionId, {

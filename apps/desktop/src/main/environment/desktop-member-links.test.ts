@@ -15,7 +15,7 @@ import { AuthService } from '@superone/runtime/server/auth-service'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { startNodeServer } from '@superone/runtime/server/node-server'
 import { dispatchRpc } from '@superone/runtime/server/rpc-dispatch'
-import { notifyMeshGrantsRevoked, notifyMeshOffersChanged } from '@superone/runtime/mesh/grant-watch'
+import { resetMeshOfferNoticesForTests } from '@superone/runtime/mesh/grant-watch'
 import type { HostRpcContext } from '@superone/runtime/server/rpc-context'
 import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import * as memberLinks from '@superone/runtime/mesh/member-links'
@@ -33,6 +33,7 @@ afterEach(async () => {
   setActiveMeshDomain(null)
   for (const close of closers.splice(0).reverse()) await close()
   resetMeshPeerLinksForTests()
+  resetMeshOfferNoticesForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -58,9 +59,11 @@ async function setup(options: { paired?: boolean; grants?: boolean; agent?: bool
     environmentId: desktop.environmentId, name: 'desktop', kind: 'desktop',
   })
   installMeshDocument(desktop.home, readMeshDocument(studio.home)!)
-  const grant = (capability: string) => writeMeshGrants(studio.home, {
-    memberFingerprint: desktop.key, grants: [{ capability }],
-  })
+  const grant = (...capabilities: string[]) => {
+    expect(writeMeshGrants(studio.home, {
+      memberFingerprint: desktop.key, grants: capabilities.map(capability => ({ capability })),
+    })).toEqual({ ok: true })
+  }
   if (options.agent || options.grants || options.full) grant(options.full ? '*' : options.agent ? 'agent' : 'browser')
   let held = false
   let enabled = true
@@ -193,13 +196,14 @@ describe('a desktop\'s own links to members of its mesh', () => {
   })
 
   it('follows live grants, suspension, and withdrawal without keeping a stale gateway', async () => {
-    const { host, studio, desktop, grant, hold, remotes } = await environment({ grants: true })
+    const { host, studio, grant, hold, remotes } = await environment({ grants: true })
     const links = host.memberLinks.current()!
     await links.sync()
     expect(await remotes()).toEqual([])
-    grant('agent')
-    notifyMeshOffersChanged(studio.home)
-    await vi.waitFor(async () => expect(await remotes()).toHaveLength(1))
+    // Adding Agent keeps the browser link up. The server coalesces offer notices.
+    grant('browser', 'agent')
+    await vi.waitFor(() => expect(host.connections.getGateway(studio.environmentId)).not.toBeNull(), { timeout: 10_000 })
+    expect(await remotes()).toHaveLength(1)
     const { connectionId } = (await remotes())[0]!
     const gateway = host.connections.getGateway(studio.environmentId)!
     host.disconnect(connectionId)
@@ -213,12 +217,13 @@ describe('a desktop\'s own links to members of its mesh', () => {
     hold(false)
     await links.sync()
     expect(await remotes()).toMatchObject([{ connectionId, state: 'connected' }])
+    // Removing Agent closes the socket. The automatic redial now gets only Browser.
     grant('browser')
-    notifyMeshGrantsRevoked(studio.home, desktop.key)
-    await vi.waitFor(async () => expect(await remotes()).toEqual([]))
+    await vi.waitFor(() => expect(host.connections.getGateway(studio.environmentId)).toBeNull(), { timeout: 10_000 })
     await links.sync()
+    expect(await remotes()).toEqual([])
     expect(host.connections.getGateway(studio.environmentId)).toBeNull()
-  })
+  }, 30_000)
 
   it('prefers a saved pairing even while it is offline', async () => {
     const { host, remotes, calls } = await environment({ full: true, paired: true })

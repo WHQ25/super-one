@@ -128,7 +128,7 @@ export function cancelControllerQr(): void {
 function pairingHost(host: EnvironmentHost): NodePairingHost {
   return {
     knownEnvironmentConnection: (environmentId) =>
-      host.connections.listKnown().find((k) => k.environmentId === environmentId)?.connectionId ?? null,
+      host.connections.listKnown({ pairedOnly: true }).find((k) => k.environmentId === environmentId)?.connectionId ?? null,
     pairRemote: (input) => host.pairRemote(input),
     repairPairing: (input) => host.repairPairing(input),
   }

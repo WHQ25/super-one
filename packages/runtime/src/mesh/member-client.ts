@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type WebSocket from 'ws'
-import { DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION } from '@superone/shared/environment'
+import { DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION, type ClientStreamMessage } from '@superone/shared/environment'
 import { isTunnelFrame } from '@superone/shared/environment/loopback-tunnel'
 import { RpcConnection, rpcWaitsForUser } from '@superone/shared/environment/rpc-connection'
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
@@ -39,6 +39,9 @@ export interface MeshMemberConnection {
   readonly connectMs: number
   /** `reported`: the members a call came through before this device, when it sends another member's call on. */
   rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T>
+  /** Readers on this authenticated channel share the same stream and detail demultiplexer. */
+  readonly streams?: Pick<RpcConnection, 'openStream' | 'closeStream' | 'hasStream' | 'watchDetail' | 'unwatchDetail'>
+  onPush?(listener: (event: ClientStreamMessage['event']) => void): () => void
   /** The member's offers to this device changed; exchange again. */
   onOffersChanged(listener: () => void): void
   /** Told once, with the close code (4003: this device's grant there was withdrawn or narrowed). */
@@ -129,6 +132,8 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
   let closed = false
   let lastHeard = Date.now()
   const closeListeners: Array<(code: number) => void> = []
+  const pushes = new Set<(event: ClientStreamMessage['event']) => void>()
+  const push = (event: ClientStreamMessage['event']) => { for (const listener of pushes) listener(event) }
   const offerListeners: Array<() => void> = []
   const send = (message: unknown) => {
     if (closed || ws.readyState !== OPEN) throw failure('unavailable', 'the connection to the member is closed', { transport: true })
@@ -140,7 +145,9 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
     newId: randomUUID,
     responseError: (error) => failure(error.code, error.message, { rpcError: true, ...(error.details ? { details: error.details } : {}) }),
     timeoutError: (method) => failure('deadline_exceeded', `rpc timeout: ${method}`),
+    onControlLost: push,
     onClientEvent: (event) => {
+      push(event)
       if ((event as { type?: string }).type === 'mesh_offers_changed') for (const listener of [...offerListeners]) listener()
     },
   })
@@ -198,6 +205,11 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
       ...(reported?.length ? { reported } : {}),
       ...(rpcWaitsForUser(method) ? {} : { timeoutMs: rpcTimeoutMs }),
     }),
+    streams: connection,
+    onPush: (listener) => {
+      pushes.add(listener)
+      return () => { pushes.delete(listener) }
+    },
     onOffersChanged: (listener) => { offerListeners.push(listener) },
     onClose: (listener) => { closeListeners.push(listener) },
     get closed() { return closed },

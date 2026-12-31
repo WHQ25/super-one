@@ -17,6 +17,9 @@ export function MemberTabs(props: {
 }) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<'controlled' | 'sharing'>('controlled')
+  const { environment, fingerprint } = props.node
+  const canManage = !environment?.meshOnly ||
+    environment.meshMembers?.some(member => member.key === fingerprint && member.callerGrants.includes('access'))
   return (
     <Tabs value={tab} onValueChange={(value) => setTab(value as 'controlled' | 'sharing')}>
       <TabsList className="grid h-auto w-full grid-cols-2 p-1">
@@ -31,13 +34,12 @@ export function MemberTabs(props: {
       </TabsList>
       <TabsContent value="controlled" className="mt-3 space-y-4">
         <ControlledPanel node={props.node} busy={props.busy} actions={props.actions} />
-        {/* Only a member this desktop has paired with can be asked for its grants. */}
-        {props.node.fingerprint && props.node.environment && props.actions.onLoadRemoteGrants && props.actions.onSaveRemoteGrants && (
+        {canManage && fingerprint && environment && props.actions.onLoadRemoteGrants && props.actions.onSaveRemoteGrants && (
           <MeshRemoteGrantsPanel
-            key={props.node.fingerprint}
+            key={fingerprint}
             memberName={props.node.name}
-            memberFingerprint={props.node.fingerprint}
-            harnessIds={props.node.environment.capabilities?.harnessIds}
+            memberFingerprint={fingerprint}
+            harnessIds={environment.capabilities?.harnessIds}
             adminRole={props.mesh.isOwner === true || props.mesh.isAdmin === true}
             busy={props.busy}
             load={props.actions.onLoadRemoteGrants}

@@ -71,6 +71,8 @@ import {
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { EnvironmentRegistryImpl } from './environment-registry'
 import { ArtifactTransferService } from './artifact-transfer-service'
+import { meshDesktopCatalog } from './mesh-desktop-catalog'
+import { isMeshDesktop } from './mesh-desktop-environments'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
 import { WorkspaceRouter } from './workspace-router'
@@ -138,7 +140,7 @@ import type { ScheduledSendPatch, ChatMessage, PinnedSessionEntry, SessionConten
 import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import { SESSION_CALL_METHODS, SESSION_CALL_READS, type SessionCallMethod, type SessionCallMethods, type SessionForkRequestInput, type SessionPermissionAnswer, type SessionPlanAnswer, type SessionQuestionAnswer, type SessionSendRequest, type SessionSettingsPatch } from '@superone/shared/environment/session-requests'
 import { getScheduledSend, getScheduledSendRemoteTarget } from '../db/db-scheduled-sends'
-import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
+import { hostPathsEqual, parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { RoutedControlPresence } from '../node-host/routed-control-presence'
 import { mapRemoteSessionRow } from './remote-session-row'
 import {
@@ -318,9 +320,15 @@ export class EnvironmentHost {
   private readonly memberInvocations: MemberInvocations
   /** This desktop's own links to members it has no pairing with, dialed with its member key. */
   readonly memberLinks = new DesktopMemberLinks({
-    paired: (environmentId) => this.connections.listKnown().some((item) => item.environmentId === environmentId),
+    paired: (environmentId, key) => {
+      const local = this.registry.getLocal()
+      return local.getEnvironmentId() === environmentId || local.environmentAliases.includes(environmentId) ||
+        this.connections.listKnown({ pairedOnly: true }).some(item =>
+          item.environmentId === environmentId || item.environmentAliases?.includes(environmentId) || item.nodePublicKeyFingerprint === key)
+    },
+    onDesktop: (connection, desktop) => this.connections.meshDesktops.update(connection, desktop),
     pairing: (environmentId) => {
-      const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
+      const known = this.connections.listKnown({ pairedOnly: true }).find((item) => item.environmentId === environmentId)
       const link = known ? this.connections.meshPeerLink(known.connectionId) : null
       return link ? { client: { rpc: (method, payload, target) => link.rpc(method, payload, target) } } : null
     },
@@ -476,6 +484,7 @@ export class EnvironmentHost {
   /** RPC on a connected environment, for editing what that mesh member grants this desktop; null while not connected. */
   meshMemberLink(environmentId: string) {
     const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
+    if (known && isMeshDesktop(known.connectionId)) return this.connections.getClient(known.connectionId)
     return (known ? this.connections.meshPeerLink(known.connectionId) : null) ?? this.memberInvocations.link(environmentId)
   }
 
@@ -535,6 +544,10 @@ export class EnvironmentHost {
 
   phoneRouteTarget(environmentId: string) {
     const { known, client } = this.connectedClient(environmentId)
+    // A pairing with this desktop does not confer its grants on another desktop.
+    if (isMeshDesktop(known.connectionId)) {
+      throw Object.assign(new Error('This member requires a direct Mesh grant'), { code: 'forbidden' })
+    }
     // A rejoin after the node came back reads its cut over the connection of that time.
     const join = (input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers) =>
       this.topicFollower(known.connectionId, this.connectedClient(environmentId).client, environmentId)(input, handlers)
@@ -1543,7 +1556,16 @@ export class EnvironmentHost {
     harness: string,
     apiProviderId?: string | null,
     force?: boolean,
+    projectPath?: string,
   ): Promise<unknown> {
+    const member = this.connections.meshDesktops.agentCatalogClient(connectionId)
+    if (member) {
+      const projects = await this.listProjects(connectionId)
+      const project = projectPath ? projects.find(row => hostPathsEqual(row.path, projectPath)) : projects[0]
+      if (!project) return []
+      const catalog = await meshDesktopCatalog(member, { projectId: project.projectId, harnessId: harness, force })
+      return catalog[harness]?.models ?? []
+    }
     return this.asRemoteProviderGw(connectionId).providerListModels({ harness, apiProviderId, force })
   }
 
@@ -1560,6 +1582,8 @@ export class EnvironmentHost {
       force?: boolean
     },
   ): Promise<unknown> {
+    const member = this.connections.meshDesktops.agentCatalogClient(connectionId)
+    if (member) return meshDesktopCatalog(member, input)
     return this.asRemoteProviderGw(connectionId).harnessResources(input)
   }
 
@@ -3449,6 +3473,7 @@ export class EnvironmentHost {
         ...(known.environmentAliases?.length ? { environmentAliases: known.environmentAliases } : {}),
         label: known.label,
         kind: 'remote',
+        ...(isMeshDesktop(known.connectionId) ? { meshOnly: true } : {}),
         state,
         ...(typeof known.desired === 'boolean' ? { desired: known.desired } : {}),
         blockReason: snapshot?.blockReason,
@@ -3465,7 +3490,7 @@ export class EnvironmentHost {
         preferredEndpointId: known.preferredEndpointId,
         activePath: this.connections.getActivePath(known.connectionId) ?? undefined,
         installationProfile: desktopDiscovered ? 'local-electron' : known.installationProfile,
-        credentialInMemoryOnly: !this.credentials.isSecureStorageAvailable(),
+        credentialInMemoryOnly: !isMeshDesktop(known.connectionId) && !this.credentials.isSecureStorageAvailable(),
         nodeUpgrade: this.nodeUpgradeFor(known, descriptor, snapshot),
         updatedAt: known.updatedAt,
       })
@@ -3493,6 +3518,13 @@ export class EnvironmentHost {
   async connect(connectionId: string): Promise<ExecutionEnvironmentDescriptor> {
     const known = this.connections.listKnown().find((k) => k.connectionId === connectionId)
     if (!known) throw new Error(`unknown connection ${connectionId}`)
+
+    if (isMeshDesktop(connectionId)) {
+      this.connections.meshDesktops.connect(connectionId)
+      const gateway = this.connections.getGateway(known.environmentId)
+      if (!gateway) throw Object.assign(new Error('Mesh desktop unavailable'), { code: 'unavailable' })
+      return gateway.getDescriptor()
+    }
 
     // Persist intent before any dial so even a failing first attempt stays desired.
     this.connections.updateKnown(connectionId, { desired: true })
@@ -4363,7 +4395,10 @@ export class EnvironmentHost {
       ? previous != null && previous.state !== 'connected'
       : snapshot.state !== 'connecting' && snapshot.state !== 'synchronizing'
     if (dropRemoteGitReads) invalidateRemoteGitReadsForConnection(snapshot.connectionId)
-    if (previous?.state === 'connected' && snapshot.state !== 'connected') this.dropMeshPeer(snapshot.connectionId)
+    if (previous?.state === 'connected' && snapshot.state !== 'connected') {
+      if (isMeshDesktop(snapshot.connectionId)) this.abortConnectionSessionDrains(snapshot.connectionId, 'disconnect')
+      else this.dropMeshPeer(snapshot.connectionId)
+    }
     // Structured diagnostics (no secrets) → electron-log file (main.log / dev.log).
     // Lazy import: a static import of ../logger pulls @electron-toolkit/utils and
     // breaks unit tests that only partial-mock `electron`. console.info alone never
@@ -4525,7 +4560,8 @@ export class EnvironmentHost {
   openLoopbackStream(connectionId: string, target: TunnelTarget, handlers: TunnelStreamHandlers): TunnelStream | null {
     const served = 'proxy' in target ? this.servesLoopbackH2Proxy(connectionId) : this.servesLoopbackTunnel(connectionId)
     if (!served || !this.connections.isConnected(connectionId)) return null
-    return this.connections.getClient(connectionId)?.openTunnelStream(target, handlers) ?? null
+    const client = this.connections.getClient(connectionId)
+    return client && 'openTunnelStream' in client ? client.openTunnelStream(target, handlers) : null
   }
 
   private gatewayForConnection(connectionId: string): RemoteEnvironmentGateway | null {
@@ -4535,6 +4571,8 @@ export class EnvironmentHost {
   }
 
   private startHostActionConsumer(connectionId: string): void {
+    // A grant to use their Agent does not authorize their host to execute actions here.
+    if (isMeshDesktop(connectionId)) return
     const client = this.connections.getClient(connectionId)
     if (!client) return
     const existing = this.hostActionConsumers.get(connectionId)

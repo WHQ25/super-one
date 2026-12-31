@@ -14,13 +14,15 @@ import type { SupervisorState } from './connection-supervisor-core'
 import type { NodeLinkPath } from './node-route'
 
 export interface EnvironmentListItem {
-  /** `local` for the desktop runtime; a UUID for paired remote nodes. */
+  /** `local`, a paired connection UUID, or a stable id for a mesh member. */
   connectionId: string
   environmentId: string
   /** Earlier ids references may carry (`ExecutionEnvironmentDescriptor.environmentAliases`). */
   environmentAliases?: string[]
   label: string
   kind: 'local' | 'remote'
+  /** Reached through an Agent grant, without a pairing or saved credential. */
+  meshOnly?: boolean
   /** Local is always `connected`; remote reflects its supervisor. */
   state: SupervisorState
   /**

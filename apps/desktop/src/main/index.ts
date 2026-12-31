@@ -3413,6 +3413,7 @@ function registerIpcHandlers(): void {
           'codex',
           apiProviderId ?? null,
           force === true,
+          remoteKey.path,
         )) as ModelOption[]
         return Array.isArray(models) ? models : []
       } catch (err) {

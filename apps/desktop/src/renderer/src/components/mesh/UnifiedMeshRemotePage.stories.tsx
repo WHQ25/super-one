@@ -16,6 +16,7 @@ type Params = {
   relay?: boolean
   lan?: boolean
   withEnvironments?: boolean
+  environments?: typeof ENVIRONMENT_ITEMS
   /** Harnesses this desktop runs, offered as Agent scope. */
   localHarnessIds?: string[]
   /** Opening an invite fails with this message. */
@@ -232,7 +233,7 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
       remoteConfig: { enabled: p.enabled ?? true, masterSecret: 'secret', deviceId: 'dev-1', relayUrl: 'wss://relay.superone.dev' },
       experimentalMeshEnabled: true,
     })
-    const environments = p.withEnvironments === false ? [] : ENVIRONMENT_ITEMS
+    const environments = p.environments ?? (p.withEnvironments === false ? [] : ENVIRONMENT_ITEMS)
     const local = p.localHarnessIds
       ? [{ connectionId: 'local', environmentId: 'env-local', kind: 'local', label: 'Hangqi MacBook Pro', state: 'connected', capabilities: { harnessIds: p.localHarnessIds } } as unknown as (typeof ENVIRONMENT_ITEMS)[number]]
       : []
@@ -307,6 +308,24 @@ export const MeshOnlyDesktopControl: Story = {
     await expect(await canvas.findByText('Agent & Workspace')).toBeInTheDocument()
     await expect(canvas.getByText('Browser Control')).toBeInTheDocument()
     await expect(canvas.queryByText('Computer Use')).not.toBeInTheDocument()
+  },
+}
+
+/** A live Agent grant exposes a desktop without granting access to its administration. */
+export const MeshDesktopEnvironment: Story = {
+  parameters: {
+    ...MeshOnlyDesktopControl.parameters,
+    environments: [{
+      connectionId: `mesh-${STUDIO_KEY}`, environmentId: 'env-studio', label: 'Windows PC',
+      kind: 'remote', state: 'connected', meshOnly: true, endpointProfiles: [],
+      platform: { os: 'windows', arch: 'x64' }, capabilities: { harnessIds: ['codex'] },
+    }],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await openStudio(canvasElement, 'Windows PC')
+    await expect(await canvas.findByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
+    await expect(canvas.getByText('codex')).toBeInTheDocument()
+    await expect(canvas.queryByText('What Windows PC Lets Me Use')).not.toBeInTheDocument()
   },
 }
 

@@ -454,7 +454,9 @@ describe('RoomView', () => {
     const reactionAddBtn = botRow.querySelector('button[aria-label="bots.chat.addReaction"]')
     expect(reactionAddBtn).not.toBeNull()
     expect(botBubbleWrapper.contains(reactionAddBtn)).toBe(true)
-    expect(proseBubble.parentElement?.contains(reactionAddBtn)).toBe(true)
+    const reactionAnchor = reactionAddBtn!.closest('[data-bot-reply-anchor]')
+    expect(reactionAnchor?.contains(proseBubble)).toBe(true)
+    expect(reactionAnchor?.className).toContain('w-fit')
     const reactionContainer = reactionAddBtn!.parentElement?.parentElement
     expect(reactionContainer?.className).toContain('-top-2.5')
     expect(reactionContainer?.className).toContain('-right-1.5')
@@ -538,7 +540,7 @@ describe('RoomView', () => {
     }
   })
 
-  it('renders per-segment reactions and action bars when a bot reply has multiple segments, and anchors legacy reactions to last prose', async () => {
+  it('renders one reaction and one action bar for a bot reply that mixes prose and a table', async () => {
     useBotReactionsStore.getState().reset()
     const prevApp = (window as unknown as { app?: unknown }).app
     const api = botApiFixture([], {
@@ -582,22 +584,20 @@ describe('RoomView', () => {
       const botRow = container.querySelector('[data-room-message="bot"]')!
       const segments = botRow.querySelectorAll('[data-bot-segment-id]')
       expect(segments).toHaveLength(3)
-      expect(botRow.querySelectorAll('button[aria-label="bots.chat.addReaction"]')).toHaveLength(3)
+      expect(botRow.querySelectorAll('button[aria-label="bots.chat.addReaction"]')).toHaveLength(1)
 
       const actionBars = botRow.querySelectorAll('[data-room-message-actions="bot"]')
-      expect(actionBars).toHaveLength(3)
+      expect(actionBars).toHaveLength(1)
       expect(actionBars[0]!.querySelector('[aria-label="chat.messageMenu.speak"]')).not.toBeNull()
-      expect(actionBars[1]!.querySelector('[aria-label="chat.messageMenu.speak"]')).toBeNull()
-      expect(actionBars[2]!.querySelector('[aria-label="chat.messageMenu.speak"]')).not.toBeNull()
-      for (const bar of actionBars) {
-        expect(bar.lastElementChild?.tagName.toLowerCase()).toBe('time')
+      expect(actionBars[0]!.lastElementChild?.tagName.toLowerCase()).toBe('time')
+      for (const seg of segments) {
+        expect(seg.querySelector('[data-bot-reactions]')).toBeNull()
+        expect(seg.querySelector('[data-room-message-actions]')).toBeNull()
       }
 
       await waitFor(() => {
-        expect(segments[2]!.querySelector('[data-bot-reactions]')?.textContent).toContain('🎉')
+        expect(botRow.querySelector('[data-bot-reactions]')?.textContent).toContain('🎉')
       })
-      expect(segments[0]!.querySelector('[data-bot-reactions]')).toBeNull()
-      expect(segments[1]!.querySelector('[data-bot-reactions]')).toBeNull()
     } finally {
       ;(window as unknown as { app?: unknown }).app = prevApp
       useBotReactionsStore.getState().reset()

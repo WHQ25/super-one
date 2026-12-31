@@ -2,6 +2,7 @@ import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BotNoticeRow } from '@superone/chat-view/presenters/BotNoticeRow'
 import { BotDmMessageRow, hasBotDmVisibleContent } from './BotDmMessageRow'
+import { isBotDmRowStreaming } from './bot-dm-segments'
 import { SlotHoc } from '@superone/ui-slots/react'
 import type { ChatMessageRowSlotProps } from '@/lib/ui-slots'
 import { ModPlacedRows } from '@superone/chat-view/mod-ui'
@@ -172,7 +173,7 @@ export function buildVirtualTranscriptItems({
             ? (anchoredPlacedAfter.get(row.source.id) ?? anchoredPlacedAfter.get(msg.id))
             : undefined
           if (isBotDm && activeBot) {
-            const isRowStreaming = row.final && (msg.id === pendingMessageId || msg.id === displayLastAssistantMessageId) && sessionStatus === 'streaming'
+            const isRowStreaming = isBotDmRowStreaming(msg.status, row.final, sessionStatus)
             if (hasBotDmVisibleContent(msg)) {
               content = (
                 <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">

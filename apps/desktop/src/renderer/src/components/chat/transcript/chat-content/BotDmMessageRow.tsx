@@ -49,64 +49,23 @@ function EmptyUserBlock() {
 }
 
 const BotDmSegmentRow = memo(function BotDmSegmentRow({
-  botId,
-  sessionId,
   segment,
   grouped,
   projectPath,
   isStreaming,
   isLastMarkdown,
-  selectionMode,
-  isSelected,
-  replyTimestamp,
-  onToggleSelect,
-  onStartSelect,
-  onSingleForward,
-  onQuote,
 }: {
-  botId: string
-  sessionId: string
   segment: BotSegmentItem
   grouped: GroupContentResult
   projectPath?: string | null
   isStreaming: boolean
   isLastMarkdown: boolean
-  selectionMode: boolean
-  isSelected: boolean
-  replyTimestamp?: string
-  onToggleSelect: (id: string) => void
-  onStartSelect: (id: string) => void
-  onSingleForward: (id: string) => void
-  onQuote: (text: string) => void
 }) {
-  const { t } = useTranslation()
-  const { copied, copy } = useCopyText()
-  const reactions = useBotMessageReactions(
-    isStreaming || selectionMode ? null : sessionId,
-    segment.segmentId,
-    segment.legacyMessageId,
-  )
-  const hasReactions = reactions.length > 0
-
-  const stickerReactions = (
-    <BotStickerReactions
-      botId={botId}
-      sessionId={sessionId}
-      messageId={segment.segmentId}
-      legacyMessageId={segment.legacyMessageId}
-      messageExcerpt={segment.excerpt}
-      reactions={reactions}
-      disabled={isStreaming || selectionMode}
-    />
-  )
-
   let body: React.ReactNode
-  let fullWidthBubble = false
   if (segment.kind === 'tool') {
     const block = segment.block
     const result = block.toolUseId ? grouped.toolResultMap.get(block.toolUseId) : undefined
     const toolIsStreaming = isStreaming && result === undefined
-    fullWidthBubble = true
     body = (
       <ToolBlock
         toolName={block.toolName}
@@ -135,90 +94,21 @@ const BotDmSegmentRow = memo(function BotDmSegmentRow({
         components={fileLinkComponents}
       />
     )
-    if (segment.segment.kind === 'prose') {
-      body = <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
-    } else {
-      fullWidthBubble = true
-      body = <div data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
-    }
+    body = segment.segment.kind === 'prose'
+      ? <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
+      : <div data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
   }
 
   return (
-    <div
-      style={{ paddingTop: hasReactions ? 14 : 0 }}
-      data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
-      data-bot-segment-id={segment.segmentId}
-      className={cn(
-        'group/bot-segment flex items-center transition-[padding] duration-200 ease-out',
-        selectionMode && !isStreaming && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
-      )}
-      onClick={selectionMode && !isStreaming ? () => onToggleSelect(segment.segmentId) : undefined}
-    >
-      <BotSelectionCheckbox
-        visible={selectionMode && !isStreaming}
-        selected={isSelected}
-        label={t('bots.forward.select')}
-        onToggle={() => onToggleSelect(segment.segmentId)}
-      />
-      <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-0.5', selectionMode && !isStreaming && 'pointer-events-none select-none')}>
-        <BotBubbleWithReactions
-          reactions={stickerReactions}
-          className={fullWidthBubble ? 'w-full max-w-full' : undefined}
-        >
-          {body}
-        </BotBubbleWithReactions>
-        {!isStreaming && !selectionMode && (
-          <div
-            data-bot-message-actions=""
-            className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-segment:opacity-100 group-focus-within/bot-segment:opacity-100"
-          >
-            {segment.copyText && (
-              <button
-                type="button"
-                aria-label={t('chat.messageMenu.copy')}
-                onClick={() => void copy(segment.copyText)}
-                className="cursor-pointer transition-colors hover:text-foreground"
-              >
-                {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
-              </button>
-            )}
-            {segment.speakText && <SpeakReplyButton messageId={segment.segmentId} text={segment.speakText} />}
-            {segment.quoteText && (
-              <button
-                type="button"
-                aria-label={t('chat.selectionMenu.addToChat')}
-                title={t('chat.selectionMenu.addToChat')}
-                onClick={() => onQuote(segment.quoteText)}
-                className="cursor-pointer transition-colors hover:text-foreground"
-              >
-                <Quote className="size-3" />
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label={t('bots.forward.select')}
-              onClick={() => onStartSelect(segment.segmentId)}
-              className="cursor-pointer transition-colors hover:text-foreground"
-            >
-              <ListChecks className="size-3" />
-            </button>
-            {segment.forwardContent && (
-              <button
-                type="button"
-                aria-label={t('bots.forward.forward')}
-                onClick={() => onSingleForward(segment.segmentId)}
-                className="cursor-pointer transition-colors hover:text-foreground"
-              >
-                <Forward className="size-3" />
-              </button>
-            )}
-            {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-3.5 items-center" />}
-          </div>
-        )}
-      </div>
+    <div data-bot-segment-id={segment.segmentId} className="min-w-0 max-w-full">
+      {body}
     </div>
   )
 })
+
+function joinSegmentText(parts: readonly (string | undefined)[]): string {
+  return parts.map((part) => part?.trim()).filter(Boolean).join('\n\n')
+}
 
 export const BotDmMessageRow = memo(function BotDmMessageRow({
   bot,
@@ -248,7 +138,7 @@ export const BotDmMessageRow = memo(function BotDmMessageRow({
   const isSelected = Boolean(selectionMode && selectedSet?.has(message.id))
   const { copied, copy } = useCopyText()
   const reactions = useBotMessageReactions(
-    isUser && !selectionMode ? effectiveSessionId : null,
+    selectionMode || (!isUser && isStreaming) ? null : effectiveSessionId,
     message.id,
   )
   const hasReactions = reactions.length > 0
@@ -285,6 +175,10 @@ export const BotDmMessageRow = memo(function BotDmMessageRow({
   )
 
   const copyText = useMemo(() => textBlocks.join('\n\n'), [textBlocks])
+  const replyCopyText = useMemo(() => joinSegmentText(segments.map((segment) => segment.copyText)), [segments])
+  const replySpeakText = useMemo(() => joinSegmentText(segments.map((segment) => segment.speakText)), [segments])
+  const replyQuoteText = useMemo(() => joinSegmentText(segments.map((segment) => segment.quoteText)), [segments])
+  const replyForwardText = useMemo(() => joinSegmentText(segments.map((segment) => segment.forwardContent)), [segments])
 
   if (isUser) {
     return (
@@ -377,49 +271,126 @@ export const BotDmMessageRow = memo(function BotDmMessageRow({
   }
   const virtualizeSegments = segments.length >= BOT_VIRTUAL_SEGMENT_THRESHOLD
 
+  const showReplyChrome = segments.length > 0 && !isStreaming && !selectionMode
+
   return (
     <div className="min-w-0">
       <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
-        <div className="space-y-1 [&>*:first-child]:!mt-0">
-          {grouped && segments.map((segment, index) => {
-            const row = (
-              <BotDmSegmentRow
+        <div
+          style={{ paddingTop: hasReactions ? 14 : 0 }}
+          data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
+          className={cn(
+            'group/bot-msg flex items-center transition-[padding] duration-200 ease-out',
+            selectionMode && !isStreaming && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
+          )}
+          onClick={selectionMode && !isStreaming ? () => handleToggleSelect(message.id) : undefined}
+        >
+          <BotSelectionCheckbox
+            visible={selectionMode && !isStreaming}
+            selected={isSelected}
+            label={t('bots.forward.select')}
+            onToggle={() => handleToggleSelect(message.id)}
+          />
+          <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-0.5', selectionMode && !isStreaming && 'pointer-events-none select-none')}>
+            <div
+              data-bot-reply-anchor=""
+              className={cn(
+              'relative min-w-0',
+              segments.some((segment) => segment.kind === 'tool' || (segment.kind === 'markdown' && segment.segment.kind !== 'prose'))
+                ? 'w-full max-w-full'
+                : 'w-fit max-w-[90%]',
+            )}>
+            <div className="space-y-1 [&>*:first-child]:!mt-0">
+              {grouped && segments.map((segment, index) => {
+                const row = (
+                  <BotDmSegmentRow
+                    segment={segment}
+                    grouped={grouped}
+                    projectPath={projectPath}
+                    isStreaming={isStreaming}
+                    isLastMarkdown={index === lastMarkdownIndex}
+                  />
+                )
+                const scoped = (
+                  <TranscriptStateScope key={segment.key} id={segment.key}>
+                    {row}
+                  </TranscriptStateScope>
+                )
+                if (!virtualizeSegments || (isStreaming && index === segments.length - 1)) {
+                  return scoped
+                }
+                return (
+                  <VirtualTranscriptBlock
+                    key={segment.key}
+                    cacheKey={`bot-seg-${segment.key}`}
+                    estimate={segment.kind === 'tool' ? 120 : 88}
+                    id={segment.segmentId}
+                  >
+                    {scoped}
+                  </VirtualTranscriptBlock>
+                )
+              })}
+              {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
+            </div>
+            {showReplyChrome && (
+              <BotStickerReactions
                 botId={bot.id}
                 sessionId={effectiveSessionId}
-                segment={segment}
-                grouped={grouped}
-                projectPath={projectPath}
-                isStreaming={isStreaming}
-                isLastMarkdown={index === lastMarkdownIndex}
-                selectionMode={selectionMode}
-                isSelected={Boolean(selectionMode && selectedSet?.has(segment.segmentId))}
-                replyTimestamp={replyTimestamp}
-                onToggleSelect={handleToggleSelect}
-                onStartSelect={handleStartSelect}
-                onSingleForward={handleSingleForward}
-                onQuote={handleQuote}
+                messageId={message.id}
+                messageExcerpt={replyCopyText}
+                reactions={reactions}
               />
-            )
-            const scoped = (
-              <TranscriptStateScope key={segment.key} id={segment.key}>
-                {row}
-              </TranscriptStateScope>
-            )
-            if (!virtualizeSegments || (isStreaming && index === segments.length - 1)) {
-              return scoped
-            }
-            return (
-              <VirtualTranscriptBlock
-                key={segment.key}
-                cacheKey={`bot-seg-${segment.key}`}
-                estimate={segment.kind === 'tool' ? 120 : 88}
-                id={segment.segmentId}
+            )}
+            </div>
+            {showReplyChrome && (
+              <div
+                data-bot-message-actions=""
+                className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100"
               >
-                {scoped}
-              </VirtualTranscriptBlock>
-            )
-          })}
-          {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
+                {replyCopyText && (
+                  <button
+                    type="button"
+                    aria-label={t('chat.messageMenu.copy')}
+                    onClick={() => void copy(replyCopyText)}
+                    className="cursor-pointer transition-colors hover:text-foreground"
+                  >
+                    {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                  </button>
+                )}
+                {replySpeakText && <SpeakReplyButton messageId={message.id} text={replySpeakText} />}
+                {replyQuoteText && (
+                  <button
+                    type="button"
+                    aria-label={t('chat.selectionMenu.addToChat')}
+                    title={t('chat.selectionMenu.addToChat')}
+                    onClick={() => handleQuote(replyQuoteText)}
+                    className="cursor-pointer transition-colors hover:text-foreground"
+                  >
+                    <Quote className="size-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label={t('bots.forward.select')}
+                  onClick={() => handleStartSelect(message.id)}
+                  className="cursor-pointer transition-colors hover:text-foreground"
+                >
+                  <ListChecks className="size-3" />
+                </button>
+                {replyForwardText && (
+                  <button
+                    type="button"
+                    aria-label={t('bots.forward.forward')}
+                    onClick={() => handleSingleForward(message.id)}
+                    className="cursor-pointer transition-colors hover:text-foreground"
+                  >
+                    <Forward className="size-3" />
+                  </button>
+                )}
+                {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-3.5 items-center" />}
+              </div>
+            )}
+          </div>
         </div>
       </BotChatMessageBubble>
     </div>

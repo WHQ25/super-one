@@ -84,6 +84,17 @@ export function hasBotDmVisibleContent(
   return visible
 }
 
+/** A Bot DM row is live only while that message itself is streaming.
+ *  A Home task still running marks the session streaming before any new reply
+ *  exists; that must not remove hover actions from the previous completed reply. */
+export function isBotDmRowStreaming(
+  messageStatus: ChatMessage['status'] | undefined,
+  rowFinal: boolean,
+  sessionStatus: AgentStatus,
+): boolean {
+  return rowFinal && messageStatus === 'streaming' && sessionStatus === 'streaming'
+}
+
 export function botDmExecutionStatus(
   messages: readonly ChatMessage[],
   sessionStatus: AgentStatus,

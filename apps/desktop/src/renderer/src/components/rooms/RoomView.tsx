@@ -182,16 +182,16 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
         })
         continue
       }
-      for (const seg of segments) {
-        if (!activeIds.has(seg.segmentId)) continue
-        if (!seg.forwardContent.trim()) continue
-        result.push({
-          id: seg.segmentId,
-          senderName,
-          content: seg.forwardContent,
-          createdAt: message.createdAt,
-        })
-      }
+      const wholeMessage = activeIds.has(message.id)
+      const picked = segments.filter((seg) => wholeMessage || activeIds.has(seg.segmentId))
+      const content = picked.map((seg) => seg.forwardContent.trim()).filter(Boolean).join('\n\n')
+      if (!content) continue
+      result.push({
+        id: message.id,
+        senderName,
+        content,
+        createdAt: message.createdAt,
+      })
     }
     return result
   }, [forwardOpen, selectionMode, isSingleForwardOpen, singleForward, messages, selectedSet, members, t])

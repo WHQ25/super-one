@@ -12,6 +12,7 @@ import {
   splitMarkdownProseSegments,
 } from '@superone/chat-view/presenters/BotChatTranscript'
 import { BotDmMessageRow, botDmExecutionStatus, buildDesktopBotDmSegments, hasBotDmVisibleContent } from './BotDmMessageRow'
+import { isBotDmRowStreaming } from './bot-dm-segments'
 import { useBotMessageReactions, useBotReactionsStore } from './bot-reactions-store'
 import { useBotSelectionStore } from './bot-selection-store'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
@@ -42,6 +43,15 @@ describe('BotMascotAvatar', () => {
 
     const customResolved = resolveBotAvatar({ name: 'Rocket', avatar: { emoji: '🚀' } })
     expect(customResolved.customEmoji).toBe('🚀')
+  })
+})
+
+describe('Bot DM streaming row', () => {
+  it('keeps hover actions on a completed reply while the Home task is still running', () => {
+    expect(isBotDmRowStreaming('complete', true, 'streaming')).toBe(false)
+    expect(isBotDmRowStreaming('streaming', true, 'streaming')).toBe(true)
+    expect(isBotDmRowStreaming('streaming', false, 'streaming')).toBe(false)
+    expect(isBotDmRowStreaming('streaming', true, 'idle')).toBe(false)
   })
 })
 
@@ -443,7 +453,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     useBotSelectionStore.getState().clearSelection()
   })
 
-  it('gives each segment its own reactions, action bar, and checkbox in multi-bubble replies', () => {
+  it('keeps one reaction and one footer when a reply mixes prose with a table', () => {
     const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
     const message: ChatMessage = {
       id: 'a-multi-prose',
@@ -468,15 +478,12 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
 
     const proseBubbles = container.querySelectorAll('[data-bot-prose-bubble]')
     expect(proseBubbles).toHaveLength(2)
-    const addReactionBtns = getAllByRole('button', { name: 'Add reaction' })
-    expect(addReactionBtns).toHaveLength(3)
+    expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(1)
+    expect(getAllByRole('button', { name: 'Add reaction' })).toHaveLength(1)
     const actionBars = container.querySelectorAll('[data-bot-message-actions]')
-    expect(actionBars).toHaveLength(3)
-    for (const bar of actionBars) {
-      expect(bar.lastElementChild?.tagName.toLowerCase()).toBe('time')
-    }
-    const speakButtons = container.querySelectorAll('button[aria-label="Speak"], button[aria-label="chat.messageMenu.speak"]')
-    expect(speakButtons.length).toBeLessThanOrEqual(2)
+    expect(actionBars).toHaveLength(1)
+    expect(actionBars[0]!.lastElementChild?.tagName.toLowerCase()).toBe('time')
+    expect(actionBars[0]!.querySelector('button[aria-label="Read aloud"], button[aria-label="chat.messageMenu.speak"]')).not.toBeNull()
   })
 
   it('removes turn-end media gallery and gallery widget_show rows in Bot DM while keeping files-previewer', () => {
@@ -638,10 +645,10 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     )
     expect(container.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(0)
     expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(3)
-    expect(getAllByRole('button', { name: 'Add reaction' })).toHaveLength(3)
+    expect(getAllByRole('button', { name: 'Add reaction' })).toHaveLength(1)
   })
 
-  it('renders [text1, widget_show, text2] in exact chronological DOM order with per-segment reactions', () => {
+  it('renders [text1, widget_show, text2] in exact chronological DOM order as one reply', () => {
     const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
     const filesPreviewerResult = JSON.stringify({
       kind: 'native',
@@ -679,7 +686,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(proseBubbles[0]!.compareDocumentPosition(widgetNode!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(widgetNode!.compareDocumentPosition(proseBubbles[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    expect(getAllByRole('button', { name: 'Add reaction' })).toHaveLength(3)
+    expect(getAllByRole('button', { name: 'Add reaction' })).toHaveLength(1)
   })
 
   it('merges adjacent prose around hidden non-rich tool_use without breaking reactions or copy', () => {
@@ -807,9 +814,11 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
 
     const segs = container.querySelectorAll('[data-bot-segment-id]')
     expect(segs).toHaveLength(3)
-    expect(segs[0]!.querySelector('[data-bot-reactions]')).toBeNull()
-    expect(segs[1]!.querySelector('[data-bot-reactions]')).toBeNull()
-    const clearBtn = segs[2]!.querySelector<HTMLButtonElement>('[data-bot-reactions]')!
+    for (const seg of segs) {
+      expect(seg.querySelector('[data-bot-reactions]')).toBeNull()
+      expect(seg.querySelector('[data-bot-message-actions]')).toBeNull()
+    }
+    const clearBtn = container.querySelector<HTMLButtonElement>('[data-bot-reactions]')!
     expect(clearBtn.textContent).toContain('👍')
 
     fireEvent.click(clearBtn)

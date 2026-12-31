@@ -137,6 +137,18 @@
   padding: 0 !important;
   scrollbar-width: none;
 }
+/* Bot chat lifts a table out of the prose bubble. The scroller's pt-5 only
+   reserves the hover toolbar above the grid, so the table sits far from the
+   block above it and against the one below. Keep a short gap above (the
+   toolbar hangs into it) and a longer one below, before the next message.
+   The 20px button still clears the header. */
+[data-bot-chat-message="bot"] [data-bot-standalone-block] [data-streamdown="table-wrapper"] > div:has(> [data-streamdown="table"]) {
+  padding-top: 0.625rem;
+  padding-bottom: 1.25rem;
+}
+[data-bot-chat-message="bot"] [data-bot-standalone-block] [data-table-toolbar] {
+  top: -0.625rem;
+}
 .chat-md [data-streamdown="table-wrapper"] > div {
   scrollbar-width: none;
 }

@@ -279,6 +279,18 @@ export const RoomMessageRow = memo(function RoomMessageRow({
           },
           content: useSegments ? renderText(shown) : renderBody!(message),
         }]
+  const replyCopyText = segmentEntries.map((entry) => entry.seg.copyText.trim()).filter(Boolean).join('\n\n')
+  const replySpeakText = segmentEntries.map((entry) => entry.seg.speakText?.trim()).filter(Boolean).join('\n\n')
+  const replyQuoteText = segmentEntries.map((entry) => entry.seg.quoteText.trim()).filter(Boolean).join('\n\n')
+  const replyForwardText = segmentEntries.map((entry) => entry.seg.forwardContent.trim()).filter(Boolean).join('\n\n')
+  const reactionTarget: RoomReactionTarget = {
+    message,
+    targetId: message.id,
+    excerpt: replyCopyText || plainText,
+  }
+  const messageReactions = renderReactions?.(reactionTarget)
+  const messageHasReactions = Boolean(hasReactions?.(reactionTarget))
+  const messageSelected = selectionMode && Boolean(selectedIds?.has(message.id))
 
   return (
     <>
@@ -294,66 +306,61 @@ export const RoomMessageRow = memo(function RoomMessageRow({
       >
         <div className="min-w-0 flex-1">
           <BotChatMessageBubble bot={senderMember ?? memberOf(message.sender.botId)} offlineLabel={offlineLabel}>
-            <div className="space-y-1 [&>*:first-child]:!mt-0">
-              {segmentEntries.map(({ seg, content }) => {
-                const reactionTarget: RoomReactionTarget = {
-                  message,
-                  targetId: seg.segmentId,
-                  legacyMessageId: seg.legacyMessageId,
-                  excerpt: seg.excerpt,
-                }
-                const segReactions = renderReactions?.(reactionTarget)
-                const segHasReactions = Boolean(hasReactions?.(reactionTarget))
-                const segSelected = selectionMode && Boolean(selectedIds?.has(seg.segmentId))
-                return (
-                  <TranscriptStateScope key={seg.segmentId} id={seg.segmentId}>
-                    <div
-                      style={{ paddingTop: segHasReactions ? 14 : 0 }}
-                      data-bot-reaction-headroom={segHasReactions ? 'true' : undefined}
-                      data-bot-segment-id={seg.segmentId}
-                      onClick={selectionMode ? () => onToggleSelect?.(seg.segmentId) : undefined}
-                      className={cn(
-                        'group/bot-segment flex items-center transition-[padding] duration-200 ease-out',
-                        selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
-                      )}
-                    >
-                      <BotSelectionCheckbox
-                        visible={selectionMode}
-                        selected={segSelected}
-                        label={t('bots.forward.select')}
-                        onToggle={() => onToggleSelect?.(seg.segmentId)}
-                      />
-                      <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-0.5', selectionMode && 'pointer-events-none select-none')}>
-                        <BotBubbleWithReactions
-                          reactions={segReactions}
-                          className={seg.kind !== 'prose' ? 'w-full max-w-full' : undefined}
-                        >
-                          {seg.kind === 'prose' ? (
-                            <BotChatBotBubble className="max-w-full">{content}</BotChatBotBubble>
-                          ) : (
-                            <div data-bot-standalone-block="" className="min-w-0 max-w-full">
-                              {content}
-                            </div>
-                          )}
-                        </BotBubbleWithReactions>
-                        {!selectionMode && (
-                          <div
-                            data-room-message-actions="bot"
-                            className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-segment:opacity-100 group-focus-within/bot-segment:opacity-100"
-                          >
-                            {renderCopyButton(seg.copyText)}
-                            {seg.speakText ? renderSpeakButton?.({ message, targetId: seg.segmentId, text: seg.speakText }) : null}
-                            {renderQuoteButton(seg.quoteText)}
-                            {renderSelectButton(seg.segmentId)}
-                            {renderForwardButton(seg.segmentId, seg.forwardContent)}
-                            {timestamp}
+            <div
+              style={{ paddingTop: messageHasReactions ? 14 : 0 }}
+              data-bot-reaction-headroom={messageHasReactions ? 'true' : undefined}
+              onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
+              className={cn(
+                'group/room-msg flex items-center transition-[padding] duration-200 ease-out',
+                selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
+              )}
+            >
+              <BotSelectionCheckbox
+                visible={selectionMode}
+                selected={messageSelected}
+                label={t('bots.forward.select')}
+                onToggle={() => onToggleSelect?.(message.id)}
+              />
+              <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-0.5', selectionMode && 'pointer-events-none select-none')}>
+                <div
+                  data-bot-reply-anchor=""
+                  className={cn(
+                  'relative min-w-0',
+                  segmentEntries.some((entry) => entry.seg.kind !== 'prose')
+                    ? 'w-full max-w-full'
+                    : 'w-fit max-w-[90%]',
+                )}>
+                <div className="space-y-1 [&>*:first-child]:!mt-0">
+                  {segmentEntries.map(({ seg, content }) => (
+                    <TranscriptStateScope key={seg.segmentId} id={seg.segmentId}>
+                      <div data-bot-segment-id={seg.segmentId} className="min-w-0 max-w-full">
+                        {seg.kind === 'prose' ? (
+                          <BotChatBotBubble className="max-w-full">{content}</BotChatBotBubble>
+                        ) : (
+                          <div data-bot-standalone-block="" className="min-w-0 max-w-full">
+                            {content}
                           </div>
                         )}
                       </div>
-                    </div>
-                  </TranscriptStateScope>
-                )
-              })}
+                    </TranscriptStateScope>
+                  ))}
+                </div>
+                {messageReactions}
+                </div>
+                {!selectionMode && (
+                  <div
+                    data-room-message-actions="bot"
+                    className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100 group-focus-within/room-msg:opacity-100"
+                  >
+                    {renderCopyButton(replyCopyText)}
+                    {replySpeakText ? renderSpeakButton?.({ message, targetId: message.id, text: replySpeakText }) : null}
+                    {renderQuoteButton(replyQuoteText)}
+                    {renderSelectButton(message.id)}
+                    {renderForwardButton(message.id, replyForwardText)}
+                    {timestamp}
+                  </div>
+                )}
+              </div>
             </div>
           </BotChatMessageBubble>
         </div>

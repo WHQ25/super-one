@@ -68,14 +68,16 @@ export function applyWindowRows(
   const updates = new Map(rows.map((message) => [message.id, message]))
   const local = (message: ChatMessage) => !updates.has(message.id) && !removed.has(message.id) && isClientOnly(message)
   if (patch.order) {
+    // The host can order a send before acknowledging it, even when only the reply changed.
+    const hostIds = new Set(patch.order)
     const byId = new Map<string, ChatMessage>()
     for (const message of current) if (!removed.has(message.id)) byId.set(message.id, message)
     for (const row of rows) byId.set(row.id, row)
     const after = new Map<string | null, ChatMessage[]>()
     let anchor: string | null = null
     for (const message of current) {
-      if (local(message)) after.set(anchor, [...(after.get(anchor) ?? []), message])
-      else if (patch.order.includes(message.id)) anchor = message.id
+      if (hostIds.has(message.id)) anchor = message.id
+      else if (local(message)) after.set(anchor, [...(after.get(anchor) ?? []), message])
     }
     return [...patch.order.flatMap((id) => {
       const message = byId.get(id)

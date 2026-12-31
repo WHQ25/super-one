@@ -20,6 +20,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useEditor, EditorContent, type JSONContent } from '@tiptap/react'
 import { useComposerDraftSync } from './chat-input/useComposerDraftSync'
 import { COMPOSER_EDITOR_ATTRIBUTES, createComposerBaseExtensions } from './chat-input/composerEditorConfig'
+import { computeSingleLineWidth, measureInlineContentWidth, resolveBotEditorMultiline } from './chat-input/bot-composer-layout'
 import { resolveComposerMentionAttrs } from './chat-input/resolveComposerMention'
 import { serializeComposerDocument } from './chat-input/serializeComposerDocument'
 import { ComposerActionsButton } from './media-composer/ComposerActionsButton'
@@ -110,6 +111,7 @@ import { pastePartsFromHtml, type PastePart } from '@/lib/clipboard'
 import { resolveSlashCommandsForProvider } from './chat-input/resolveSlashCommandsForProvider'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { resolveChatInputPlaceholder } from './chat-input/resolveChatInputPlaceholder'
+import { isBotHomeId } from '@superone/shared/bot-home'
 import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { executeBotSlashCommand, isLocalBotSlashCommand, parseLocalBotSlashCommand, useBotSlashCommands } from '@/components/bots/bot-slash-commands'
 import { botMentionAllowsSpaces, useBotMentionSpaceLabels } from '@/components/bots/bot-mentions'
@@ -454,7 +456,8 @@ function SessionChatInput({
     }, [uploadPaths])
     const canSend = hasContent && !interruptPending && !isRemoteLocked && !codexDirsPendingNextTurn
       && !scheduledLoading && !scheduled && !originalsHeld
-    const canSteerQueue = useCanSteerQueue(sessionProject, activeProviderForResources, runtimeCapabilities, status)
+    const isBotHomeThread = isBotHomeId(displayedSessionId ?? '')
+    const canSteerQueue = useCanSteerQueue(sessionProject, activeProviderForResources, runtimeCapabilities, status) && !isBotHomeThread
     const doubleEnterSteer = useDoubleEnterSteer(canSteerQueue)
     useEffect(() => {
       doubleEnterSteer.disarm()
@@ -693,37 +696,141 @@ function SessionChatInput({
       && !activeBot.harnessDisabled
       ? activeBot.id
       : undefined
+    const botComposerRowRef = useRef<HTMLDivElement>(null)
+    const botActionsWrapRef = useRef<HTMLDivElement>(null)
+    const botTrailingWrapRef = useRef<HTMLDivElement>(null)
     const botEditorWrapRef = useRef<HTMLDivElement>(null)
+    const prevBotComposerExpandedRef = useRef<boolean | null>(null)
+    const prevBotComposerHeightRef = useRef<number | null>(null)
+    const botComposerAnimatingRef = useRef(false)
     const [botEditorMultiline, setBotEditorMultiline] = useState(false)
+    const botEditorMultilineRef = useRef(false)
+    useLayoutEffect(() => {
+      botEditorMultilineRef.current = botEditorMultiline
+    }, [botEditorMultiline])
     useEffect(() => {
       if (!isBotDm) return
       const el = botEditorWrapRef.current
       if (!el) return
       const measure = () => {
+        const row = botComposerRowRef.current
+        const syncIdleHeight = () => {
+          if (row && !botComposerAnimatingRef.current) {
+            prevBotComposerHeightRef.current = row.getBoundingClientRect().height
+          }
+        }
+        const commitMultiline = (next: boolean) => {
+          if (next !== botEditorMultilineRef.current) {
+            botEditorMultilineRef.current = next
+            setBotEditorMultiline(next)
+            return
+          }
+          syncIdleHeight()
+        }
         if (!text) {
-          setBotEditorMultiline(false)
+          commitMultiline(false)
           return
         }
         const pm = el.querySelector('.ProseMirror') as HTMLElement | null
         if (!pm) {
-          setBotEditorMultiline(text.includes('\n'))
+          commitMultiline(text.includes('\n'))
           return
         }
-        const blocks = pm.children.length
         const firstP = pm.querySelector('p') as HTMLElement | null
-        const lineH = firstP ? parseFloat(getComputedStyle(firstP).lineHeight) || 24 : 24
-        const contentH = firstP ? firstP.getBoundingClientRect().height : pm.scrollHeight
-        const isMultiline = text.includes('\n') || blocks > 1 || contentH > lineH * 1.4
-        const isSingleLine = !text.includes('\n') && blocks <= 1 && contentH <= lineH * 1.2
-        setBotEditorMultiline((prev) => (isMultiline ? true : isSingleLine ? false : prev))
+        const lineHeight = firstP ? parseFloat(getComputedStyle(firstP).lineHeight) || 24 : 24
+        const contentHeight = firstP ? firstP.getBoundingClientRect().height : pm.scrollHeight
+        const inlineContentWidth = firstP ? measureInlineContentWidth(firstP) : null
+        const singleLineWidth = row
+          ? computeSingleLineWidth({
+              containerWidth: row.clientWidth,
+              leadingWidth: botActionsWrapRef.current?.getBoundingClientRect().width ?? 0,
+              trailingWidth: botTrailingWrapRef.current?.getBoundingClientRect().width ?? 0,
+              columnGap: parseFloat(getComputedStyle(row).columnGap) || 6,
+            })
+          : null
+        commitMultiline(resolveBotEditorMultiline({
+          prev: botEditorMultilineRef.current,
+          text,
+          hasMultipleBlocks: pm.children.length > 1,
+          contentHeight,
+          lineHeight,
+          inlineContentWidth,
+          singleLineWidth,
+        }))
       }
       measure()
       if (typeof ResizeObserver === 'undefined') return
       const ro = new ResizeObserver(measure)
       ro.observe(el)
+      if (botComposerRowRef.current) ro.observe(botComposerRowRef.current)
+      if (botActionsWrapRef.current) ro.observe(botActionsWrapRef.current)
+      if (botTrailingWrapRef.current) ro.observe(botTrailingWrapRef.current)
       return () => ro.disconnect()
     }, [isBotDm, text])
     const botComposerExpanded = isBotDm && (botEditorMultiline || text.includes('\n'))
+    useLayoutEffect(() => {
+      if (!isBotDm) {
+        prevBotComposerExpandedRef.current = null
+        prevBotComposerHeightRef.current = null
+        botComposerAnimatingRef.current = false
+        return
+      }
+      const row = botComposerRowRef.current
+      if (!row) return
+      const prevExpanded = prevBotComposerExpandedRef.current
+      prevBotComposerExpandedRef.current = botComposerExpanded
+      if (prevExpanded === null || prevExpanded === botComposerExpanded) {
+        if (!botComposerAnimatingRef.current) {
+          prevBotComposerHeightRef.current = row.getBoundingClientRect().height
+        }
+        return
+      }
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        prevBotComposerHeightRef.current = row.getBoundingClientRect().height
+        return
+      }
+      const from = prevBotComposerHeightRef.current ?? row.getBoundingClientRect().height
+      row.style.transition = 'none'
+      row.style.height = ''
+      const to = row.scrollHeight
+      prevBotComposerHeightRef.current = to
+      if (Math.abs(to - from) < 1) {
+        botComposerAnimatingRef.current = false
+        row.style.overflow = ''
+        row.style.transition = ''
+        return
+      }
+      const clear = (capture = true) => {
+        botComposerAnimatingRef.current = false
+        row.style.height = ''
+        row.style.overflow = ''
+        row.style.transition = ''
+        if (capture) prevBotComposerHeightRef.current = row.getBoundingClientRect().height
+      }
+      botComposerAnimatingRef.current = true
+      row.style.overflow = 'hidden'
+      row.style.height = `${from}px`
+      void row.offsetHeight
+      row.style.transition = 'height 200ms ease-out'
+      row.style.height = `${to}px`
+      const onEnd = (event: TransitionEvent) => {
+        if (event.target !== row || event.propertyName !== 'height') return
+        row.removeEventListener('transitionend', onEnd)
+        window.clearTimeout(timer)
+        clear()
+      }
+      row.addEventListener('transitionend', onEnd)
+      const timer = window.setTimeout(() => {
+        row.removeEventListener('transitionend', onEnd)
+        clear()
+      }, 260)
+      return () => {
+        row.removeEventListener('transitionend', onEnd)
+        window.clearTimeout(timer)
+        prevBotComposerHeightRef.current = row.getBoundingClientRect().height
+        clear(false)
+      }
+    }, [isBotDm, botComposerExpanded])
     const botMentionSpaceLabels = useBotMentionSpaceLabels(activeBot)
     const activeBotRef = useRef(activeBot)
     const botMentionSpaceLabelsRef = useRef(botMentionSpaceLabels)
@@ -1677,7 +1784,7 @@ function SessionChatInput({
           }
         }
 
-        if (e.key === 'ArrowUp' && editorRef.current?.isEmpty && queuedMessages.length > 0) {
+        if (!isBotHomeThread && e.key === 'ArrowUp' && editorRef.current?.isEmpty && queuedMessages.length > 0) {
           e.preventDefault()
           doubleEnterSteer.disarm()
           editQueuedMessage(queuedMessages[queuedMessages.length - 1].id)
@@ -1698,7 +1805,7 @@ function SessionChatInput({
 
         return false
       },
-      [handleSend, doubleEnterSteer, queuedMessages, editQueuedMessage, matchingCommands, slashIndex, selectSlashCommand, mentionActive, slashDismissed, attachments, removeAttachment, commandPopup, dismissCommandPopup, addDirActive, workflowSlashActive, setText, showReviewPanel, setShowReviewPanel, goalComposing, setGoalComposing, setMentionInfo]
+      [handleSend, doubleEnterSteer, isBotHomeThread, queuedMessages, editQueuedMessage, matchingCommands, slashIndex, selectSlashCommand, mentionActive, slashDismissed, attachments, removeAttachment, commandPopup, dismissCommandPopup, addDirActive, workflowSlashActive, setText, showReviewPanel, setShowReviewPanel, goalComposing, setGoalComposing, setMentionInfo]
     )
 
     useLayoutEffect(() => { handleKeyDownRef.current = handleKeyDownCore })
@@ -2037,7 +2144,7 @@ function SessionChatInput({
       provider: activeProviderForResources,
       planMode,
       acpAgentName: acpAgentName || t('chat.suggestions.acpLabel'),
-      botName: activeBot?.name,
+      botName: isBotDm ? activeBot?.name : undefined,
     })
     const placeholderText = goalComposing && goalCapability
       ? t(`chat.goal.${goalCapability.semantics}.composePlaceholder`, { harness: goalHarnessName })
@@ -2518,7 +2625,8 @@ function SessionChatInput({
         <ComposerBox
           className={cn(
             borderMode && 'z-10 border-transparent',
-            isBotDm && !botComposerExpanded && 'py-2',
+            isBotDm && 'mb-3',
+            isBotDm && !botComposerExpanded && 'rounded-full px-1.5 py-1.5',
             isDragging && 'ring-2 ring-inset ring-primary/50',
           )}
           onDragEnter={handleDragEnter}
@@ -2650,8 +2758,9 @@ function SessionChatInput({
 
         {isBotDm ? (
           <div
+            ref={botComposerRowRef}
             className={cn(
-              'flex flex-wrap gap-1.5 transition-all duration-200 ease-out',
+              'flex flex-wrap content-start gap-1.5',
               botComposerExpanded ? 'items-end' : 'items-center',
             )}
             data-bot-simple-composer={botComposerExpanded ? 'expanded' : 'single'}
@@ -2664,7 +2773,10 @@ function SessionChatInput({
               onChange={handleFileSelect}
               className="hidden"
             />
-            <div className={cn('flex shrink-0 items-center', botComposerExpanded ? 'order-2' : 'order-1')}>
+            <div
+              ref={botActionsWrapRef}
+              className={cn('flex shrink-0 items-center', botComposerExpanded ? 'order-2' : 'order-1')}
+            >
               <ComposerActionsButton
                 onAttach={() => fileInputRef.current?.click()}
                 target={isRemoteLocked ? null : sessionScope ?? (activeProject && displayedSessionId ? { projectPath: activeProject, sessionId: displayedSessionId } : null)}
@@ -2673,13 +2785,16 @@ function SessionChatInput({
             <div
               ref={botEditorWrapRef}
               className={cn(
-                'min-w-0 transition-all duration-200 ease-out [&_.ProseMirror]:min-h-6 [&_.ProseMirror]:py-0 [&_.ProseMirror]:leading-6',
+                'min-w-0 transition-[padding] duration-200 ease-out [&_.ProseMirror]:min-h-6 [&_.ProseMirror]:py-0 [&_.ProseMirror]:leading-6',
                 botComposerExpanded ? 'order-1 w-full basis-full pb-1' : 'order-2 flex-1 self-center',
               )}
             >
               <EditorContent editor={editor} />
             </div>
-            <div className="order-3 ml-auto flex shrink-0 items-center gap-1.5">
+            <div
+              ref={botTrailingWrapRef}
+              className="order-3 ml-auto flex shrink-0 items-center gap-1.5"
+            >
               {(isStreaming || interruptPending) ? (
                 <StopButton
                   onInterrupt={scopedInterrupt}

@@ -24,7 +24,7 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { ChatInput } from './ChatInput'
 import { ChatStatusBar } from '../chat-status-bar/ChatStatusBar'
 import { BotForwardDialog, BotSelectionBar } from '@/components/bots/BotForwardDialog'
-import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
+import { isBotDmSession, isBotListedHomeSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { buildDesktopBotDmSegments } from '../transcript/chat-content/BotDmMessageRow'
 import { useBotSelectionStore } from '../transcript/chat-content/bot-selection-store'
@@ -70,6 +70,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const scope = useSessionScope()
   const projectPath = useChatStore((s) => scope?.projectPath ?? s.activeProject)
   const [controlBusy, setControlBusy] = useState(false)
+  const [unlockedHomeSessions, setUnlockedHomeSessions] = useState<Record<string, true>>({})
   const servesForceQuit = useEnvironmentServes(projectPath, 'session.forceQuitPreviousRuntime')
   /** Connection of the computer this session runs on; null for this computer's own sessions. */
   const remoteOn = projectPath ? parseRemoteProjectKey(projectPath)?.connectionId ?? null : null
@@ -130,16 +131,16 @@ export const ChatComposerShell = memo(function ChatComposerShell({
         continue
       }
       const segments = buildDesktopBotDmSegments(msg, apps, projectPath)
-      for (const seg of segments) {
-        if (!selectedSet.has(seg.segmentId)) continue
-        if (!seg.forwardContent.trim()) continue
-        result.push({
-          id: seg.segmentId,
-          senderName: activeBot?.name ?? 'Bot',
-          content: seg.forwardContent,
-          createdAt: msg.createdAt,
-        })
-      }
+      const wholeMessage = selectedSet.has(msg.id)
+      const picked = segments.filter((seg) => wholeMessage || selectedSet.has(seg.segmentId))
+      const content = picked.map((seg) => seg.forwardContent.trim()).filter(Boolean).join('\n\n')
+      if (!content) continue
+      result.push({
+        id: msg.id,
+        senderName: activeBot?.name ?? 'Bot',
+        content,
+        createdAt: msg.createdAt,
+      })
     }
     return result
   }, [forwardOpen, isBotSelectionActive, isSingleForwardOpen, singleForward, scope, selectedIds, activeBot?.name, apps, projectPath, t])
@@ -259,16 +260,34 @@ export const ChatComposerShell = memo(function ChatComposerShell({
     // Unsettle reopens the composer here. The successor stays the handed-off session.
     return <SessionContinuationBanner />
   }
-  if (sessionEntry?.botSource && sessionEntry.botControl === 'bot' && !isBotDm) {
-    const botSource = sessionEntry.botSource
+  const sessionKey = projectPath && currentSessionId ? `${projectPath}\0${currentSessionId}` : ''
+  const isBotWorkControlled = Boolean(sessionEntry?.botSource && sessionEntry.botControl === 'bot' && !isBotDm)
+  const isBotHomeControlled = Boolean(
+    !isBotWorkControlled
+    && scope?.plainSession
+    && activeBot
+    && currentSessionId
+    && isBotListedHomeSession(activeBot, currentSessionId)
+    && !unlockedHomeSessions[sessionKey],
+  )
+  const controlledBotSource = isBotWorkControlled
+    ? sessionEntry!.botSource!
+    : isBotHomeControlled && activeBot
+      ? { botId: activeBot.id, name: activeBot.name, ...(activeBot.avatar ? { avatar: activeBot.avatar } : {}) }
+      : null
+  if (controlledBotSource) {
     return (
       <BotControlBanner
-        botSource={botSource}
+        botSource={controlledBotSource}
         busy={controlBusy}
-        onOpenBot={() => void openBotInWorkspace(botSource.botId)}
+        onOpenBot={() => void openBotInWorkspace(controlledBotSource.botId)}
         onTakeOver={() => {
           const sid = sessionId()
           if (!sid || !projectPath) return
+          if (!isBotWorkControlled) {
+            setUnlockedHomeSessions((prev) => (prev[sessionKey] ? prev : { ...prev, [sessionKey]: true }))
+            return
+          }
           setControlBusy(true)
           void (window.app.bots?.takeOverWorkSession?.(sid) ?? Promise.resolve({ botControl: 'user' as const }))
             .then(() => {

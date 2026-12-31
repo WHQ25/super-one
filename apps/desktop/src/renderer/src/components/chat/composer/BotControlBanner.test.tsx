@@ -5,6 +5,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultPerSessionState, createDefaultProjectState, hydrateScopedSession, useChatStore } from '@/stores/chat'
 import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
 import { useAppStore } from '@/stores/app'
+import { botApiFixture } from '@/components/bots/bot-api-fixture'
+import { botFixture } from '@/components/sidebar/bot-fixtures'
 import { BotControlBanner } from './BotControlBanner'
 import { ChatComposerShell } from './ChatComposerShell'
 
@@ -153,6 +155,45 @@ describe('ChatComposerShell bot control lock', () => {
       expect(screen.getByRole('button', { name: 'Take over' })).toBeInTheDocument()
     } finally {
       window.environment.getSession = previousGetSession
+    }
+  })
+
+  it('locks a plainSession bot home session behind BotControlBanner and unlocks locally without calling takeOverWorkSession', async () => {
+    const bot = botFixture({
+      id: 'b-home',
+      name: 'Home Bot',
+      homePath: '/bots/b-home',
+      homeSessionId: 'home-1',
+      homeSessions: [{ sessionId: 'home-1', title: 'Main Home' }],
+    })
+    const takeOverMock = vi.fn().mockResolvedValue({ botControl: 'user' })
+    const previousBots = window.app.bots
+    const previousEnabled = useAppStore.getState().experimentalBotsEnabled
+    Object.assign(window.app, {
+      bots: {
+        ...botApiFixture([bot]),
+        takeOverWorkSession: takeOverMock,
+      },
+    })
+    useAppStore.setState({ experimentalBotsEnabled: true })
+    const project = createDefaultProjectState()
+    project._activeSessionId = 'bot-home:b-home'
+    project._sessions['home-1'] = createDefaultPerSessionState()
+    useChatStore.setState({ activeProject: '/bots/b-home', projectSessions: { '/bots/b-home': project } })
+    try {
+      render(
+        <SessionScopeProvider value={{ projectPath: '/bots/b-home', sessionId: 'home-1', plainSession: true }}>
+          <ChatComposerShell showTodoPopup={false} autoFocusOnMount={false} />
+        </SessionScopeProvider>,
+      )
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Home Bot is currently using this session.'))
+      fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+      expect(takeOverMock).not.toHaveBeenCalled()
+    } finally {
+      useAppStore.setState({ experimentalBotsEnabled: previousEnabled })
+      Object.assign(window.app, { bots: previousBots })
     }
   })
 })

@@ -76,7 +76,7 @@ export function ProviderSelector({
   hostConnectionId?: string
 } = {}) {
   const { t } = useTranslation()
-  const preferredProvider = useActiveSession((s) => s.preferredProvider)
+  const preferredProvider = useActiveSession((s) => s.sessionProvider ?? s.preferredProvider)
   const acpAgentId = useActiveSession((s) => s.acpAgentId)
   const messageCount = useActiveSession((s) => s.messages.length)
   const harnessUserChosen = useActiveSession((s) => s.harnessUserChosen)
@@ -130,7 +130,7 @@ export function ProviderSelector({
 
   const selectProvider = useCallback(async (provider: ChatProvider, userChosen = false) => {
     if (!userChosen && !canAutoSelect) return
-    if (userChosen && sessionScope) {
+    if (userChosen && sessionScope && !sessionScope.plainSession) {
       await useChatStore.getState().switchToSession(sessionScope.projectPath, sessionScope.sessionId)
     }
     if (!isSelectedSessionScope(useChatStore.getState(), sessionScope)) return
@@ -161,7 +161,7 @@ export function ProviderSelector({
     }
     setAgentMenuOpen(false)
     if (isAcpProtocolHarness(option.provider)) {
-      if (manual && sessionScope) {
+      if (manual && sessionScope && !sessionScope.plainSession) {
         await useChatStore.getState().switchToSession(sessionScope.projectPath, sessionScope.sessionId)
       }
       if (!isSelectedSessionScope(useChatStore.getState(), sessionScope)) return
@@ -221,7 +221,7 @@ export function ProviderSelector({
   }
 
   useEffect(() => {
-    if (!canAutoSelect) return
+    if (!canAutoSelect || hostSessionOwned || messageCount > 0) return
     if (isAgentAllowed(preferredProvider, acpAgentId)) return
     // Prefer first enabled SDK harness, then any remaining ordered option.
     if (isCatalogHarnessEnabled(harnessCatalog, 'claude')) {
@@ -248,6 +248,8 @@ export function ProviderSelector({
     harnessCatalog,
     visibleAcpAgents,
     canAutoSelect,
+    hostSessionOwned,
+    messageCount,
   ])
 
   const selectedAcpAgent = useMemo(() => {

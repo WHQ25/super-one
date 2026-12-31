@@ -403,4 +403,29 @@ describe('Chat Suggestions host selection', () => {
     expect(afterTabs[1]).toHaveAttribute('data-state', 'active')
     resetProviderSelectorMemoryForTests()
   })
+
+  it('displays sessionProvider instead of falling back to stale preferredProvider on an owned session', async () => {
+    resetProviderSelectorMemoryForTests()
+    const projectPath = '/bots/testbot'
+    const session = {
+      ...createDefaultPerSessionState(),
+      sessionProvider: 'acp-antigravity' as const,
+      preferredProvider: 'claude' as const,
+      acpAgentId: 'antigravity',
+      hostSessionOwned: true,
+      _historyHydrated: true,
+    }
+    useChatStore.setState({
+      activeProject: projectPath,
+      projectSessions: { [projectPath]: { ...createDefaultProjectState(), _activeSessionId: 'home-1', _sessions: { 'home-1': session } } },
+    })
+    useAppStore.setState({ currentFolder: projectPath })
+
+    render(<SessionScopeProvider value={{ projectPath, sessionId: 'home-1', plainSession: true }}><ProviderSelector /></SessionScopeProvider>)
+
+    const activeTab = await screen.findByRole('tab', { name: 'Antigravity' })
+    expect(activeTab).toHaveAttribute('data-state', 'active')
+    expect(useChatStore.getState().projectSessions[projectPath]._sessions['home-1'].preferredProvider).toBe('claude')
+    resetProviderSelectorMemoryForTests()
+  })
 })

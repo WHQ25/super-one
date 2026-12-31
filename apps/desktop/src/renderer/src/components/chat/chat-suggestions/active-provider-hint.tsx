@@ -11,7 +11,7 @@ import { useSettingsStore } from '@/stores/settings'
 
 export function ActiveProviderHint({ provider, apiProviderId }: { provider?: HarnessId; apiProviderId?: string | null } = {}) {
   const { t } = useTranslation()
-  const sessionProvider = useActiveSession((s) => s.preferredProvider)
+  const sessionProvider = useActiveSession((s) => s.sessionProvider ?? s.preferredProvider)
   const preferredProvider = provider ?? sessionProvider
   const sessionApiProviderId = useActiveSession((s) => s.apiProviderId)
   const selectedApiProviderId = apiProviderId !== undefined ? apiProviderId : sessionApiProviderId

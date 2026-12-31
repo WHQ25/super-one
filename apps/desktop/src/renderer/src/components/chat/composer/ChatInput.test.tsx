@@ -384,9 +384,9 @@ vi.mock('@/stores/chat', () => ({
 }))
 
 vi.mock('@/stores/app', () => {
-  const state = { recentFolders: [] as unknown[], currentFolder: null, _worktrees: {} as Record<string, never>, viewingBotId: null as string | null }
-  const useAppStore = (selector: (state: typeof state) => unknown) => selector(state)
-  useAppStore.getState = () => state
+  const appState = { recentFolders: [] as unknown[], currentFolder: null, _worktrees: {} as Record<string, never>, viewingBotId: null as string | null }
+  const useAppStore = (selector: (state: typeof appState) => unknown) => selector(appState)
+  useAppStore.getState = () => appState
   return {
     useEffectiveProjectRoot: () => null,
     selectEffectiveProjectRoot: () => null,

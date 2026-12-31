@@ -179,7 +179,7 @@ describe('sendMessageImpl: Bot Home', () => {
       request: { requestId: 'req-2' },
       invocation: { invocationId: 'inv-2' },
     } as BotHomeSendResult))
-    window.app.bots = { homeSend }
+    window.app.bots = { homeSend } as typeof window.app.bots
     const sessionId = 'bot-home:bot-1'
     seedProject('/bots/bot-1', sessionId, {
       status: 'streaming',

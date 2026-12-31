@@ -18,11 +18,7 @@ export type SessionRecovery =
   | { kind: 'app'; displayName: string; resumeCommand?: undefined }
 
 export function getDeleteSessionRecovery(provider: SessionProvider, sessionId: string): SessionRecovery {
-  const { cliResume, displayName } = HARNESS_CAPABILITIES[provider]
+  const { displayName, cliResume } = HARNESS_CAPABILITIES[provider]
   if (!cliResume) return { kind: 'app', displayName }
-  return {
-    kind: 'cli',
-    displayName: cliResume.displayName,
-    resumeCommand: `${cliResume.commandPrefix} ${sessionId}`,
-  }
+  return { kind: 'cli', displayName: cliResume.displayName, resumeCommand: `${cliResume.commandPrefix} ${sessionId}` }
 }

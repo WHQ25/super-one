@@ -1,48 +1,14 @@
-import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { dialMeshMember, memberRoutesOf, orderMemberRoutes, type MeshMemberRoute } from '@superone/runtime/mesh/member-links'
 import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { NamedInvocations } from '@superone/runtime/mesh/target'
 import { meshActiveDomain } from '../node-host/mesh-domain-ref'
-import { EnvironmentRpcClient } from './environment-rpc-client'
+import { MeshEnvironmentClient } from './mesh-environment-client'
 import { memberInvocationId } from './member-invocation-id'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { RemoteHostActionConsumer, type HostActionExecutor } from './remote-host-action-consumer'
 
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
-
-/** A mesh member connection as the gateway and the consumer use one: calls only. */
-class MemberInvocationClient extends EnvironmentRpcClient {
-  constructor(private readonly connection: MeshMemberConnection) {
-    super()
-  }
-
-  get connected(): boolean {
-    return !this.connection.closed
-  }
-
-  get tier(): 'relay' | 'lan' {
-    return this.connection.relayLegs > 0 ? 'relay' : 'lan'
-  }
-
-  rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T> {
-    return this.connection.rpc<T>(method, payload, environmentId, commandKey, reported)
-  }
-
-  getDescriptor(): Promise<ExecutionEnvironmentDescriptor> {
-    return this.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor')
-  }
-
-  subscribeEvents(): Promise<never> {
-    return Promise.reject(unavailable('a member connection carries calls only'))
-  }
-
-  subscribeDetail(): Promise<never> {
-    return Promise.reject(unavailable('a member connection carries calls only'))
-  }
-
-  async unsubscribeDetail(): Promise<void> {}
-}
 
 /** How long a connection already open is given to show the host still holds its end. */
 const PROBE_TIMEOUT_MS = 3_000
@@ -163,7 +129,7 @@ export class MemberInvocations {
       routes: orderMemberRoutes(this.options.routesOf?.(member, members) ?? memberRoutesOf(domain.nodeHome, member, members), new Map()),
     })
     try {
-      const client = new MemberInvocationClient(connection)
+      const client = new MeshEnvironmentClient(connection)
       const gateway = new RemoteEnvironmentGateway(client)
       // The sync zone and the methods the host serves are read from its descriptor.
       gateway.rememberDescriptor(await client.getDescriptor())

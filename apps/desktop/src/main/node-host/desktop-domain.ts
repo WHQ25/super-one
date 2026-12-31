@@ -288,6 +288,10 @@ export class DesktopDomain {
         memberFingerprint: identity.publicKeyFingerprint,
         experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
         inMesh: () => meshStatus(paths.nodeHome).inMesh,
+        isHeld: (key) => {
+          const hold = auth.meshSessionHold(key)
+          return !!(hold?.suspended || hold?.paused)
+        },
         offered: () => hostOfferedCapabilities(context),
       })
       return new DesktopDomain(db, events, identity, auth, leases, sessions, miniApps, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter }, () => deps.agentSettings?.().experimentalMeshEnabled === true)

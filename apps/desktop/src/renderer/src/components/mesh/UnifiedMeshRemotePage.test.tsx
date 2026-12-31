@@ -264,6 +264,23 @@ describe('UnifiedMeshRemotePage', () => {
     expect(screen.queryByText('Agent & Workspace')).not.toBeInTheDocument()
   })
 
+  it('shows a Mesh desktop once and never requests grant administration for Agent alone', async () => {
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      roster: BASE_MESH.roster.map(m => m.key === STUDIO_KEY ? { ...m, offeredCapabilities: ['agent'] } : m),
+    })
+    vi.mocked(loadEnvironmentItems).mockResolvedValueOnce([{
+      connectionId: `mesh-${STUDIO_KEY}`, environmentId: 'env-studio', label: 'Windows PC',
+      kind: 'remote', state: 'connected', meshOnly: true, endpointProfiles: [],
+      platform: { os: 'windows', arch: 'x64' },
+    }])
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('Windows PC'))
+    expect(await screen.findByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
+    expect(screen.getByText('Agent & Workspace')).toBeInTheDocument()
+    expect(window.app.getMeshRemoteGrants).not.toHaveBeenCalled()
+  })
+
   it('respects an empty set of grants in the incoming summary even for a node', async () => {
     vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
       ...BASE_MESH,

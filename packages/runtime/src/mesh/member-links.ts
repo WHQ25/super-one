@@ -182,6 +182,8 @@ export interface MeshMemberLinksOptions {
    */
   linked?(member: { key: string; environmentId: string }): boolean
   log?: { info(message: string): void; warn(message: string): void }
+  /** The active link and its last descriptor after an offer exchange. Null withdraws that link. */
+  onLink?(connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor | null): void
   /** How often members without a link are looked at again. */
   intervalMs?: number
   connectTimeoutMs?: number
@@ -245,6 +247,11 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
   const routesOf = options.routesOf
     ?? ((member: RosterMember, members: readonly RosterMember[]) => memberRoutesOf(nodeHome, member, members, options.openListener))
   const states = new Map<string, MemberState>()
+  const descriptors = new WeakMap<MeshMemberConnection, ExecutionEnvironmentDescriptor>()
+  const publishLink = (connection: MeshMemberConnection) => {
+    const descriptor = descriptors.get(connection)
+    if (descriptor && !stopped && !connection.closed) options.onLink?.(connection, descriptor)
+  }
   let stopped = false
   let running: Promise<void> | null = null
   let again = false
@@ -272,6 +279,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     const connection = state.connection
     state.connection = null
     state.link = null
+    if (connection) options.onLink?.(connection, null)
     connection?.close()
   }
   const holdsFrom = (key: string) => (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
@@ -316,8 +324,13 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       memberKey: state.key,
       offered: options.offered(),
       rpc: (method, payload) => connection.rpc(method, payload),
-      descriptor: () => connection.rpc<Pick<ExecutionEnvironmentDescriptor, 'members'>>('environment.descriptor'),
+      descriptor: async () => {
+        const descriptor = await connection.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor')
+        if (options.onLink) descriptors.set(connection, descriptor)
+        return descriptor
+      },
     })
+    if (state.connection === connection) publishLink(connection)
     state.announced = offers
     state.announcedAt = Date.now()
   }
@@ -373,6 +386,8 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       },
       follow: () => Promise.reject(unavailable('Streams are not served over a link this device dialed')),
     }
+    if (replaced) options.onLink?.(replaced, null)
+    publishLink(connection)
     const lost = () => { if (state.connection === connection) drop(state) }
     const adoptedAt = Date.now()
     connection.onOffersChanged(() => {
@@ -383,6 +398,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       if (state.connection !== connection) return
       state.connection = null
       state.link = null
+      options.onLink?.(connection, null)
       if (stopped) return
       // A link that stayed up ends a run of closes. One that was taken and closed again does not: a dial that is
       // answered clears nothing, so a member that keeps closing its link is dialed later each time.
@@ -431,6 +447,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
           if (!upgrading) failed(state, err)
           return
         }
+        if (stopped || connection.closed) return connection.close()
         state.retryAt = 0
         state.refusedAt = null
         if (!holdsFrom(state.key)) {

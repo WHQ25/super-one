@@ -8,6 +8,7 @@ export interface MeshDomainRef {
   inMesh(): boolean
   /** Capability ids this desktop offers now, as its descriptor lists them. */
   offered?(): string[]
+  isHeld?(key: string): boolean
 }
 
 let active: MeshDomainRef | null = null

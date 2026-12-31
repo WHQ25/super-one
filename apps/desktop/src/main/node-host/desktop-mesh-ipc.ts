@@ -79,9 +79,14 @@ function desktopMeshNodeHome(): string {
 }
 
 /** Tell connected members what this desktop now offers and grants them. */
-function resyncMeshPeers(): void {
+function resyncMeshPeers(restart = false): void {
   void import('../environment/environment-host')
-    .then(({ getEnvironmentHost }) => getEnvironmentHost().syncMeshPeers())
+    .then(({ getEnvironmentHost }) => {
+      const host = getEnvironmentHost()
+      // Profiles share a node home, but never a member channel.
+      if (restart) host.memberLinks.stop()
+      host.syncMeshPeers()
+    })
     .catch(() => {})
 }
 
@@ -197,6 +202,7 @@ export async function leaveDesktopMesh(mode: MeshLeaveMode = 'alone'): Promise<M
     notMoved = moved.failed
   }
   leaveMesh(nodeHome)
+  resyncMeshPeers(true)
   await reconcileNodeHost().catch(() => {})
   return { ...readMeshDevicesView(nodeHome, name), ...(notMoved.length ? { notMoved } : {}) }
 }
@@ -215,6 +221,7 @@ export async function runInstructedDesktopJoin(instruction: MeshMoveInstruction)
   cancelActiveMeshAdmit()
   const nodeHome = desktopMeshNodeHome()
   await runInstructedJoin(nodeHome, instruction, desktopJoinOptions(localDesktopName()))
+  resyncMeshPeers(true)
   await ensureNodeHost().catch(() => {})
 }
 
@@ -302,6 +309,7 @@ export async function removeDesktopMeshMember(memberFingerprint: string): Promis
   if (!target) throw new Error('Member not found in mesh')
   removeMeshMember(nodeHome, { key, epoch: target.epoch })
   currentDesktopDomain()?.auth.revokeClientSession(`mesh:${key}`)
+  resyncMeshPeers()
   await reconcileNodeHost().catch(() => {})
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
@@ -330,6 +338,7 @@ export function setDesktopMeshMemberSuspended(memberFingerprint: string, suspend
       db.close()
     }
   }
+  resyncMeshPeers()
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 
@@ -352,6 +361,7 @@ export async function switchDesktopMeshProfile(meshId: string): Promise<MeshDevi
   cancelActiveMeshAdmit()
   const nodeHome = desktopMeshNodeHome()
   switchMeshProfile(nodeHome, meshId)
+  resyncMeshPeers(true)
   await reconcileNodeHost().catch(() => {})
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
@@ -385,6 +395,7 @@ async function openAdmitRoom(opts: {
     } : {}),
     onEvent: opts.onEvent,
     onAdmitted: () => {
+      resyncMeshPeers()
       void ensureNodeHost().catch(() => {})
     },
   })
@@ -480,6 +491,7 @@ export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevices
     },
   })
   if (committed.length > 0) writeActiveMeshMeta(nodeHome, { brought: committed })
+  resyncMeshPeers(true)
   await ensureNodeHost().catch(() => {})
   return { ...readMeshDevicesView(nodeHome, name), ...(notMoved.length ? { notMoved } : {}) }
 }

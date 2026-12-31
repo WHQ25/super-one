@@ -175,11 +175,14 @@ export interface HarnessCapabilities {
    */
   supportsPersistentEffort?: boolean
   promptKeywords: readonly PromptKeyword[]
+  /** CLI recovery shown on deletion. Append the session id to the prefix, or show app guidance when null. */
+  cliResume: { displayName: string; commandPrefix: string } | null
   /** User-facing display name for this harness. */
   displayName: string
 }
 
 const ACP_PROTOCOL_CAPABILITIES = {
+  cliResume: null,
   supportsMcp: true,
   supportsPlanMode: true,
   supportsTodos: true,
@@ -241,6 +244,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // untouched); `ultracode` opts it into the Workflow tool, on messages stamped
     // human — see `claudeMessageOrigin`.
     promptKeywords: ['ultrathink', 'ultracode'],
+    cliResume: { displayName: 'Claude Code CLI', commandPrefix: 'claude --resume' },
     displayName: 'Claude',
   },
   codex: {
@@ -277,6 +281,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsUiPlugins: false,
     supportsPersistentEffort: true,
     promptKeywords: [],
+    cliResume: { displayName: 'Codex CLI', commandPrefix: 'codex resume' },
     displayName: 'Codex',
   },
   'acp-grok': {
@@ -335,6 +340,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsMcpToolPermissionRules: false,
     supportsUiPlugins: false,
     promptKeywords: [],
+    cliResume: { displayName: 'OpenCode CLI', commandPrefix: 'opencode -s' },
     displayName: 'OpenCode',
   },
   cursor: {
@@ -372,6 +378,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsMcpToolPermissionRules: false,
     supportsUiPlugins: false,
     promptKeywords: [],
+    cliResume: null,
     displayName: 'Cursor',
   },
   dsh: {
@@ -418,6 +425,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsMcpToolPermissionRules: false,
     supportsUiPlugins: true,
     promptKeywords: [],
+    cliResume: null,
     displayName: 'DeepSeek',
   },
 }

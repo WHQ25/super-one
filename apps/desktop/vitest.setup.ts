@@ -1,5 +1,11 @@
+import { mkdirSync } from 'node:fs'
 import { vi } from 'vitest'
 import { MOD_UI_UNAVAILABLE } from '@superone/shared/mod-ui'
+
+// Home events open the app database through this stub path. A fresh machine
+// does not have the directory, and better-sqlite3 will not create it.
+const testUserData = '/tmp/superone-test-userData'
+mkdirSync(testUserData, { recursive: true })
 
 // A SuperOne-launched shell (e.g. a chat session inside the alpha app) exports
 // SUPERONE_HOME / SUPERONE_VARIANT, and resolveSuperoneHome honours them ahead of
@@ -11,7 +17,7 @@ delete process.env.SUPERONE_VARIANT
 // (via harness/home.ts) can load under vitest. Per-file vi.mock() still wins.
 vi.mock('electron', () => ({
   app: {
-    getPath: (name: string) => (name === 'userData' ? '/tmp/superone-test-userData' : '/tmp'),
+    getPath: (name: string) => (name === 'userData' ? testUserData : '/tmp'),
     getVersion: () => '0.0.0-test',
   },
   BrowserWindow: class BrowserWindow {},

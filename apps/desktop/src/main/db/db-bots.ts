@@ -764,22 +764,86 @@ export function grantBotParent(grantId: string): string | null {
   return row?.parent_bot_id ?? null
 }
 
+export interface BotListedSession {
+  sessionId: string
+  title: string
+  createdAt: string
+  settled: boolean
+  projectPath?: string
+  /** Home session that started this work session, when a spawn grant records one. */
+  parentSessionId?: string
+}
+
+type DbListedBotSession = {
+  id: string
+  title: string | null
+  created_at: string
+  is_settled: number
+  project_path: string | null
+  parent_session_id?: string | null
+}
+
+function mapListedBotSession(row: DbListedBotSession): BotListedSession {
+  return {
+    sessionId: row.id,
+    title: row.title || 'Untitled',
+    createdAt: row.created_at,
+    settled: row.is_settled === 1,
+    ...(row.project_path ? { projectPath: row.project_path } : {}),
+    ...(row.parent_session_id ? { parentSessionId: row.parent_session_id } : {}),
+  }
+}
+
+export function listBotHomeSessions(botId: string): BotListedSession[] {
+  const db = getDb()
+  const fallback = () => {
+    const rows = db.prepare(`
+      SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path
+      FROM sessions s
+      LEFT JOIN projects p ON p.id = s.project_id
+      WHERE s.bot_id = ? AND s.bot_role = 'home' AND COALESCE(s.is_hidden, 0) = 0
+      ORDER BY COALESCE(s.last_user_message_at, s.created_at) DESC, s.rowid DESC
+    `).all(botId) as DbListedBotSession[]
+    return rows.map(mapListedBotSession)
+  }
+  const hasRoleTable = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_session_roles'").get())
+  if (!hasRoleTable) return fallback()
+  try {
+    const rows = db.prepare(`
+      SELECT s.id, COALESCE(NULLIF(TRIM(s.title), ''), NULLIF(TRIM(r.title), '')) AS title,
+             s.created_at,
+             CASE WHEN COALESCE(s.is_settled, 0) = 1 OR r.settled_at IS NOT NULL THEN 1 ELSE 0 END AS is_settled,
+             p.path AS project_path
+      FROM sessions s
+      LEFT JOIN projects p ON p.id = s.project_id
+      LEFT JOIN bot_session_roles r ON r.session_id = s.id
+      WHERE ((s.bot_id = ? AND s.bot_role = 'home') OR (r.bot_id = ? AND r.role = 'home'))
+        AND COALESCE(s.is_hidden, 0) = 0
+      ORDER BY COALESCE(r.last_user_activity_at, s.last_user_message_at, s.created_at) DESC, s.rowid DESC
+    `).all(botId, botId) as DbListedBotSession[]
+    return rows.map(mapListedBotSession)
+  } catch {
+    return fallback()
+  }
+}
+
 /** The bot's recent work sessions, newest first, for its sidebar row. */
-export function listBotWorkSessions(botId: string, limit = 8): Array<{ sessionId: string; title: string; createdAt: string; settled: boolean; projectPath?: string }> {
+export function listBotWorkSessions(botId: string, limit = 8): BotListedSession[] {
   const rows = getDb().prepare(`
-    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path
+    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path,
+      (
+        SELECT g.parent_session_id
+        FROM session_collaboration_grants g
+        WHERE g.child_session_id = s.id AND COALESCE(g.kind, 'spawn') = 'spawn'
+        ORDER BY g.rowid DESC
+        LIMIT 1
+      ) AS parent_session_id
     FROM sessions s
     LEFT JOIN projects p ON p.id = s.project_id
     WHERE s.bot_id = ? AND s.bot_role = 'work' AND COALESCE(s.is_hidden, 0) = 0
     ORDER BY COALESCE(s.last_user_message_at, s.created_at) DESC LIMIT ?
-  `).all(botId, limit) as Array<{ id: string; title: string | null; created_at: string; is_settled: number; project_path: string | null }>
-  return rows.map((row) => ({
-    sessionId: row.id,
-    title: row.title ?? 'Untitled',
-    createdAt: row.created_at,
-    settled: row.is_settled === 1,
-    ...(row.project_path ? { projectPath: row.project_path } : {}),
-  }))
+  `).all(botId, limit) as DbListedBotSession[]
+  return rows.map(mapListedBotSession)
 }
 
 /** Every work session of the bot, hidden and settled ones included. */

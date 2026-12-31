@@ -117,13 +117,28 @@ export function isOpenBotRow(
   return view.folder === bot.homePath && Boolean(view.sessionId)
 }
 
+export function isBotListedHomeSession(
+  bot: Pick<BotSummary, 'homeSessionId' | 'homeSessions'> | null | undefined,
+  sessionId: string | null | undefined,
+): boolean {
+  if (!bot || !sessionId) return false
+  return bot.homeSessionId === sessionId || Boolean(bot.homeSessions?.some((h) => h.sessionId === sessionId))
+}
+
 export function isBotDmSession(
   bot: BotSummary | null | undefined,
   sessionId: string | null | undefined,
   scope?: Pick<SessionScope, 'plainSession'> | null,
 ): boolean {
   if (scope?.plainSession) return false
-  return Boolean(bot && (!sessionId || sessionId === botHomeIdFor(bot.id) || !bot.homeSessionId || sessionId === bot.homeSessionId))
+  return Boolean(
+    bot && (
+      !sessionId
+      || sessionId === botHomeIdFor(bot.id)
+      || !bot.homeSessionId
+      || isBotListedHomeSession(bot, sessionId)
+    ),
+  )
 }
 
 export function useBotForProject(projectPath: string | null | undefined): BotSummary | null {

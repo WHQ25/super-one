@@ -608,10 +608,8 @@ export const zh: Messages = {
     },
     home: {
       intro: '简介',
-      tasksTitle: '当前任务',
-      tasksEmpty: '当前没有进行中的任务。',
-      sessionsTitle: '协作会话',
-      sessionsEmpty: '当前没有运行中的协作会话。',
+      sessionsTitle: '会话',
+      sessionsEmpty: '当前没有活跃会话。',
       backToHome: '返回主对话',
       threadStartFailed: '主对话没能开始',
       resetRouter: '重置路由',

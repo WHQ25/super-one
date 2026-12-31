@@ -14,6 +14,7 @@ import {
   botSlug,
   uniqueSlug,
   type BotRuntime,
+  type BotSessionListEntry,
   type BotSpec,
   type BotState,
   type BotSummary,
@@ -43,7 +44,9 @@ import {
   insertBotRow,
   listBotRows,
   listDeletedBotRows,
+  listBotHomeSessions,
   listBotWorkSessions,
+  type BotListedSession,
   newestBotNodeSession,
   newestBotSessionId,
   purgeDeletedBotRow,
@@ -240,6 +243,7 @@ export class BotService extends BotSessionService {
       unread: published?.unread ?? home?.unread ?? 0,
       ...(lastReplyPreview ? { lastReplyPreview } : {}),
       reviewEnabled: row.reviewEnabled,
+      ...this.homeSessions(row.id),
       ...this.workSessions(row.id),
       ...this.sandbox(row),
       ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),
@@ -253,14 +257,24 @@ export class BotService extends BotSessionService {
     return { sandbox: getSandboxManager()?.view(row) ?? { state: 'stopped' } }
   }
 
-  private workSessions(botId: string): { workSessions?: BotSummary['workSessions'] } {
-    const sessions = listBotWorkSessions(botId)
+  private sessionEntries(sessions: BotListedSession[]): BotSessionListEntry[] {
+    return sessions
       .filter((session) => !session.settled)
-      .map(({ sessionId, title, projectPath }) => ({
+      .map(({ sessionId, title, projectPath, parentSessionId }) => ({
         sessionId,
         title,
         ...(projectPath ? { projectPath } : {}),
+        ...(parentSessionId ? { parentSessionId } : {}),
       }))
+  }
+
+  private homeSessions(botId: string): { homeSessions?: BotSummary['homeSessions'] } {
+    const sessions = this.sessionEntries(listBotHomeSessions(botId))
+    return sessions.length ? { homeSessions: sessions } : {}
+  }
+
+  private workSessions(botId: string): { workSessions?: BotSummary['workSessions'] } {
+    const sessions = this.sessionEntries(listBotWorkSessions(botId))
     return sessions.length ? { workSessions: sessions } : {}
   }
 

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, CalendarClock, ChevronDown, Code2, ListTodo, MessageSquare, Settings, Sparkles, Waypoints } from 'lucide-react'
+import { Bot, CalendarClock, ChevronDown, Code2, MessageSquare, Settings, Sparkles, Waypoints } from 'lucide-react'
 import { toast } from 'sonner'
-import { isTodoFinished } from '@superone/chat-core'
 import { Alert, AlertDescription, AlertTitle } from '@superone/ui/components/ui/alert'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
@@ -10,10 +9,10 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { cn } from '@superone/ui/lib/utils'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
-import type { BotSummary } from '@superone/shared/bot'
+import type { BotSessionListEntry, BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI, BotSessionDebugRow } from '@superone/shared/bot-management'
 import type { BotBehaviorsSummary } from '@superone/shared/bot-program'
-import { openBotActionsTab, openBotBehaviorsTab, openBotSessionTab } from '@/lib/activity/activity-panel-api'
+import { isDockReady, openBotActionsTab, openBotBehaviorsTab, openBotSessionTab } from '@/lib/activity/activity-panel-api'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
@@ -22,8 +21,7 @@ import { withSessionSettlePending } from '@/lib/session-action-pending'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
-import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'
-import { toTodoListPanelItems } from '../chat/todo-panel-items'
+import { ActiveSessionList } from '../sidebar/ActiveSessionList'
 import { SessionRow } from '../sidebar/SessionRow'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { botHomeIdFor } from '@superone/shared/bot-home'
@@ -35,13 +33,46 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 export interface BotHomePanelProps {
   botId: string
   api?: BotManagementAPI
-  todoItems?: TodoListPanelItem[]
   activeSessionId?: string | null
   onOpenSettings?: (bot: BotSummary) => void
   onOpenSession?: (projectPath: string, sessionId: string) => void | Promise<void>
   onTitleChange?: (name: string) => void
   /** Shown in place of the stored Home Thread failure. Stories and tests pass this. */
   threadStartError?: string | null
+}
+
+/** Work sessions nest under the Home session that started them. A worker with no recorded parent hangs under the only Home, or under the bot's current Home when several are listed. */
+export function groupBotHomeSessions(bot: Pick<BotSummary, 'homeSessions' | 'workSessions' | 'homeSessionId'>): {
+  homes: Array<{ home: BotSessionListEntry; workers: BotSessionListEntry[] }>
+  orphans: BotSessionListEntry[]
+} {
+  const homes = bot.homeSessions ?? []
+  const homeIds = new Set(homes.map((session) => session.sessionId))
+  const fallbackParent = homes.length === 1
+    ? homes[0]?.sessionId
+    : bot.homeSessionId && homeIds.has(bot.homeSessionId)
+      ? bot.homeSessionId
+      : undefined
+  const workersByParent = new Map<string, BotSessionListEntry[]>()
+  const orphans: BotSessionListEntry[] = []
+  for (const worker of bot.workSessions ?? []) {
+    const parent = worker.parentSessionId && homeIds.has(worker.parentSessionId)
+      ? worker.parentSessionId
+      : !worker.parentSessionId
+        ? fallbackParent
+        : undefined
+    if (!parent) {
+      orphans.push(worker)
+      continue
+    }
+    const list = workersByParent.get(parent)
+    if (list) list.push(worker)
+    else workersByParent.set(parent, [worker])
+  }
+  return {
+    homes: homes.map((home) => ({ home, workers: workersByParent.get(home.sessionId) ?? [] })),
+    orphans,
+  }
 }
 
 function CollapsibleListSection({
@@ -87,6 +118,120 @@ function CollapsibleListSection({
       </div>
       {open && children}
     </section>
+  )
+}
+
+function sessionEntry(
+  item: BotSessionListEntry,
+  bot: BotSummary,
+  projectSessionsMap: ReturnType<typeof useChatStore.getState>['projectSessions'],
+): { folderPath: string; session: SessionHistoryEntry } {
+  const folderPath = item.projectPath ?? bot.homePath
+  const existing = projectSessionsMap[folderPath]?.sessions?.find((s) => s.sessionId === item.sessionId)
+  return {
+    folderPath,
+    session: existing ?? {
+      sessionId: item.sessionId,
+      title: item.title,
+      provider: bot.harnessId,
+      acpAgentId: bot.acpAgentId,
+      lastActiveAt: '',
+      messageCount: 0,
+    },
+  }
+}
+
+function BotHomeSessionTree({
+  bot,
+  projectSessionsMap,
+  onOpenHomeSession,
+  onOpenSession,
+  onSettleSession,
+}: {
+  bot: BotSummary
+  projectSessionsMap: ReturnType<typeof useChatStore.getState>['projectSessions']
+  onOpenHomeSession: (projectPath: string, sessionId: string) => void
+  onOpenSession?: (projectPath: string, sessionId: string) => void | Promise<void>
+  onSettleSession: (sessionId: string, settled: boolean, folderPath: string) => void
+}) {
+  const grouped = groupBotHomeSessions(bot)
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const toggle = (sessionId: string) => {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(sessionId)) next.delete(sessionId)
+      else next.add(sessionId)
+      return next
+    })
+  }
+  if (grouped.homes.length === 0 && grouped.orphans.length === 0) return null
+  const openWorker = (folderPath: string, sessionId: string) => {
+    void onOpenSession?.(folderPath, sessionId)
+  }
+  return (
+    <div className="space-y-0.5" data-bot-home-session-tree="">
+      {grouped.homes.map(({ home, workers }) => {
+        const { folderPath, session } = sessionEntry(home, bot, projectSessionsMap)
+        const childrenCollapsed = workers.length > 0 && collapsed.has(home.sessionId)
+        return (
+          <div key={home.sessionId}>
+            <SessionRow
+              session={session}
+              folderPath={folderPath}
+              animateTitle={false}
+              showHarnessIcon
+              hasChildren={workers.length > 0}
+              childrenCollapsed={childrenCollapsed}
+              onToggleChildren={workers.length > 0 ? () => toggle(home.sessionId) : undefined}
+              onSwitchSession={onOpenHomeSession}
+              onPinSession={() => {}}
+              onSettleSession={onSettleSession}
+              onRenameSession={() => {}}
+              onDeleteSession={() => {}}
+            />
+            {workers.length > 0 && !childrenCollapsed && (
+              <ActiveSessionList kind="child">
+                {workers.map((worker) => {
+                  const row = sessionEntry(worker, bot, projectSessionsMap)
+                  return (
+                    <SessionRow
+                      key={worker.sessionId}
+                      session={row.session}
+                      folderPath={row.folderPath}
+                      animateTitle={false}
+                      showHarnessIcon
+                      childSession
+                      onSwitchSession={openWorker}
+                      onPinSession={() => {}}
+                      onSettleSession={onSettleSession}
+                      onRenameSession={() => {}}
+                      onDeleteSession={() => {}}
+                    />
+                  )
+                })}
+              </ActiveSessionList>
+            )}
+          </div>
+        )
+      })}
+      {grouped.orphans.map((worker) => {
+        const row = sessionEntry(worker, bot, projectSessionsMap)
+        return (
+          <SessionRow
+            key={worker.sessionId}
+            session={row.session}
+            folderPath={row.folderPath}
+            animateTitle={false}
+            showHarnessIcon
+            onSwitchSession={openWorker}
+            onPinSession={() => {}}
+            onSettleSession={onSettleSession}
+            onRenameSession={() => {}}
+            onDeleteSession={() => {}}
+          />
+        )
+      })}
+    </div>
   )
 }
 
@@ -161,7 +306,6 @@ function DevBotSessionsSection({
 export function BotHomePanel({
   botId,
   api = window.app.bots,
-  todoItems: providedTodoItems,
   activeSessionId: providedActiveSessionId,
   onOpenSettings,
   onOpenSession,
@@ -229,34 +373,7 @@ export function BotHomePanel({
   const resolvedActiveSessionId = providedActiveSessionId !== undefined
     ? providedActiveSessionId
     : storeActiveSessionId
-  const todosRecord = useChatStore((s) => {
-    if (!bot) return undefined
-    const project = s.projectSessions[bot.homePath]
-    const sid = resolvedActiveSessionId ?? bot.homeSessionId
-    return sid ? project?._sessions[sid]?.todos : undefined
-  })
-  const todoItems = useMemo(
-    () => providedTodoItems ?? (todosRecord ? toTodoListPanelItems(todosRecord) : []),
-    [providedTodoItems, todosRecord],
-  )
-  const completedTodos = useMemo(
-    () => todoItems.filter((item) => isTodoFinished(item.status)).length,
-    [todoItems],
-  )
-  const hasIncompleteTodos = useMemo(
-    () => todoItems.some((item) => item.status !== 'completed'),
-    [todoItems],
-  )
-  const defaultTodosOpen = todoItems.length === 0 || hasIncompleteTodos
-  const [todosOpen, setTodosOpen] = useState(defaultTodosOpen)
   const [behaviorsSummary, setBehaviorsSummary] = useState<BotBehaviorsSummary | null>(null)
-  const prevDefaultTodosOpen = useRef(defaultTodosOpen)
-  useEffect(() => {
-    if (prevDefaultTodosOpen.current !== defaultTodosOpen) {
-      prevDefaultTodosOpen.current = defaultTodosOpen
-      setTodosOpen(defaultTodosOpen)
-    }
-  }, [defaultTodosOpen])
   useEffect(() => {
     if (!api.behaviorsSummary) return
     let alive = true
@@ -286,6 +403,16 @@ export function BotHomePanel({
     && resolvedActiveSessionId !== botHomeSessionId
     && resolvedActiveSessionId !== bot.homeSessionId,
   )
+
+  const handleOpenHomeSession = useCallback((folderPath: string, sessionId: string) => {
+    if (isDockReady()) {
+      const item = bot?.homeSessions?.find((s) => s.sessionId === sessionId)
+      const liveTitle = projectSessionsMap[folderPath]?.sessions?.find((s) => s.sessionId === sessionId)?.title
+      openBotSessionTab(folderPath, sessionId, liveTitle || item?.title || sessionId)
+      return
+    }
+    void onOpenSession?.(folderPath, sessionId)
+  }, [bot?.homeSessions, onOpenSession, projectSessionsMap])
 
   const handleSettleSession = useCallback((sessionId: string, settled: boolean, folderPath: string) => {
     void withSessionSettlePending(folderPath, sessionId, async () => {
@@ -413,20 +540,6 @@ export function BotHomePanel({
             </header>
 
             <CollapsibleListSection
-              icon={<ListTodo className="size-3.5 shrink-0" />}
-              title={todoItems.length > 0 ? `${t('bots.home.tasksTitle')} (${completedTodos}/${todoItems.length})` : t('bots.home.tasksTitle')}
-              dataAttr={{ 'data-bot-home-todos': '' }}
-              open={todosOpen}
-              onOpenChange={setTodosOpen}
-            >
-              {todoItems.length > 0 ? (
-                <TodoListPanel items={todoItems} expanded hideHeader listClassName="max-h-64 border-t-0 px-2" />
-              ) : (
-                <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.tasksEmpty')}</p>
-              )}
-            </CollapsibleListSection>
-
-            <CollapsibleListSection
               icon={<MessageSquare className="size-3.5 shrink-0" />}
               title={t('bots.home.sessionsTitle')}
               dataAttr={{ 'data-bot-home-sessions': '' }}
@@ -442,38 +555,15 @@ export function BotHomePanel({
                 </Button>
               ) : undefined}
             >
-              {bot.workSessions?.length ? (
-                <ul className="space-y-0.5">
-                  {bot.workSessions.map((work) => {
-                    const workFolderPath = work.projectPath ?? bot.homePath
-                    const existing = projectSessionsMap[workFolderPath]?.sessions?.find((s) => s.sessionId === work.sessionId)
-                    const session: SessionHistoryEntry = existing ?? {
-                      sessionId: work.sessionId,
-                      title: work.title,
-                      provider: bot.harnessId,
-                      acpAgentId: bot.acpAgentId,
-                      lastActiveAt: '',
-                      messageCount: 0,
-                    }
-                    return (
-                      <li key={work.sessionId}>
-                        <SessionRow
-                          session={session}
-                          folderPath={workFolderPath}
-                          animateTitle={false}
-                          showHarnessIcon
-                          onSwitchSession={(folderPath, sessionId) => {
-                            void onOpenSession?.(folderPath, sessionId)
-                          }}
-                          onPinSession={() => {}}
-                          onSettleSession={handleSettleSession}
-                          onRenameSession={() => {}}
-                          onDeleteSession={() => {}}
-                        />
-                      </li>
-                    )
-                  })}
-                </ul>
+              {bot.homeSessions?.length || bot.workSessions?.length ? (
+                <BotHomeSessionTree
+                  key={bot.id}
+                  bot={bot}
+                  projectSessionsMap={projectSessionsMap}
+                  onOpenHomeSession={handleOpenHomeSession}
+                  onOpenSession={onOpenSession}
+                  onSettleSession={handleSettleSession}
+                />
               ) : (
                 <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.sessionsEmpty')}</p>
               )}

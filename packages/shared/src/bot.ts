@@ -95,6 +95,14 @@ export const BOT_ROLES: readonly BotRole[] = ['home', 'run', 'room', 'work', 'vo
 /** What the bot's row shows. `waiting` is a pending approval or question in the Home Thread. */
 export type BotState = 'idle' | 'working' | 'waiting' | 'paused'
 
+export interface BotSessionListEntry {
+  sessionId: string
+  title: string
+  projectPath?: string
+  /** Home session that started this work session. */
+  parentSessionId?: string
+}
+
 export interface BotSummary {
   id: string
   slug: string
@@ -111,8 +119,9 @@ export interface BotSummary {
   unread: number
   lastReplyPreview?: string
   reviewEnabled: boolean
-  /** Work sessions the bot started that are not settled, newest first (nested under its row). */
-  workSessions?: Array<{ sessionId: string; title: string; projectPath?: string }>
+  homeSessions?: BotSessionListEntry[]
+  /** Work sessions the bot started that are not settled, newest first. Each nests under the Home session in `parentSessionId`. */
+  workSessions?: BotSessionListEntry[]
   /** A sandbox bot's sandbox: whether it runs and on which backend. */
   sandbox?: BotSandboxView
   pausedAt?: string

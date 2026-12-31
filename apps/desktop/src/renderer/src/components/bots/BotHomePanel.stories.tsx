@@ -22,9 +22,13 @@ export const Active: Story = {
       botFixture({
         state: 'working',
         homeSessionId: 'home-bot-ci',
+        homeSessions: [
+          { sessionId: 'home-bot-ci', title: 'CI Watcher' },
+          { sessionId: 'home-bot-ci-2', title: 'Release triage' },
+        ],
         workSessions: [
-          { sessionId: 'work-1', title: 'Investigate macOS build timeout' },
-          { sessionId: 'work-2', title: 'Check flaky e2e tests on main' },
+          { sessionId: 'work-1', title: 'Investigate macOS build timeout', parentSessionId: 'home-bot-ci' },
+          { sessionId: 'work-2', title: 'Check flaky e2e tests on main', parentSessionId: 'home-bot-ci-2' },
         ],
       }),
     ], {
@@ -33,11 +37,6 @@ export const Active: Story = {
         { id: 'r2', name: 'Heartbeat Check', scheduleSummary: 'Every 30 min', runTarget: 'home', enabled: false },
       ],
     }),
-    todoItems: [
-      { id: '1', text: 'Inspect failing workflow logs', status: 'completed' },
-      { id: '2', text: 'Reproducing timeout locally', status: 'in_progress', description: 'Running desktop test suite against Node 22.' },
-      { id: '3', text: 'Post summary to Home Thread', status: 'pending', blockedBy: ['2'] },
-    ],
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
@@ -58,7 +57,6 @@ export const Empty: Story = {
   args: {
     botId: MAIN_BOT_FIXTURE.id,
     api: api([MAIN_BOT_FIXTURE]),
-    todoItems: [],
   },
 }
 
@@ -71,7 +69,6 @@ export const LongIntro: Story = {
         description: 'Watches CI across main and release branches, triages flaky tests, summarizes root causes with logs, and opens follow-up tasks whenever a build regresses.',
       }),
     ]),
-    todoItems: [],
   },
 }
 
@@ -86,7 +83,6 @@ export const ThreadStartFailed: Story = {
   args: {
     botId: 'bot-ci',
     api: api([MAIN_BOT_FIXTURE, botFixture()]),
-    todoItems: [],
     threadStartError: 'harness not ready: acp-grok. The sandbox has no grok binary, so this bot cannot start a turn until that harness is enabled inside it.',
   },
   play: async ({ canvasElement }) => {

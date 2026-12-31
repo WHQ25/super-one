@@ -461,5 +461,24 @@ describe('BotService', () => {
     home.markRead({ botId, position: 1 }, principal)
     expect(bots.get(botId)).toMatchObject({ unread: 0, lastReplyPreview: 'Public result' })
   })
+
+  it('lists all active unsettled home sessions and excludes settled or hidden ones', () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    const botId = row.id
+    const first = bots.createHomeSession(botId, { title: 'First Home' })
+    const second = bots.createHomeSession(botId, { title: 'Second Home' })
+    const hidden = bots.createHomeSession(botId, { title: 'Hidden Home' })
+    const settledInSession = bots.createHomeSession(botId, { title: 'Settled Session' })
+    const settledInRole = bots.createHomeSession(botId, { title: 'Replaced Home' })
+
+    db.prepare('UPDATE sessions SET is_hidden = 1 WHERE id = ?').run(hidden.sessionId)
+    db.prepare('UPDATE sessions SET is_settled = 1 WHERE id = ?').run(settledInSession.sessionId)
+    db.prepare('UPDATE bot_session_roles SET settled_at = ? WHERE session_id = ?').run(new Date().toISOString(), settledInRole.sessionId)
+
+    const listed = bots.get(botId)?.homeSessions ?? []
+    expect(listed.map((s) => s.sessionId).sort()).toEqual([first.sessionId, second.sessionId].sort())
+    expect(listed.map((s) => s.title).sort()).toEqual(['First Home', 'Second Home'])
+    expect(listed.every((s) => s.projectPath === row.homePath)).toBe(true)
   })
 })

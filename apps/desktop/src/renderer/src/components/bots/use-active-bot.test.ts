@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isOpenBotRow, keepViewingBot, replacementForLeftBot, viewingBotArrived, type BotHomeLanding, type ViewingBotNav } from './use-active-bot'
+import { isBotDmSession, isOpenBotRow, keepViewingBot, replacementForLeftBot, viewingBotArrived, type BotHomeLanding, type ViewingBotNav } from './use-active-bot'
+import { botFixture } from '../sidebar/bot-fixtures'
 
 const viewing: ViewingBotNav = { id: 'bot-b', homePath: '/bots/b', homeSessionId: null }
 const landing: BotHomeLanding = { botId: 'bot-b', projectPath: 'remote:conn:/bots/b', sessionId: 'home-b' }
@@ -97,5 +98,18 @@ describe('isOpenBotRow', () => {
     const view = { ...parked, viewingBotId: null }
     expect(isOpenBotRow(healthy, view)).toBe(true)
     expect(isOpenBotRow(broken, view)).toBe(false)
+  })
+})
+
+describe('isBotDmSession', () => {
+  it('recognizes additional active homeSessions unless rendered as plainSession', () => {
+    const bot = botFixture({
+      homeSessionId: 'home-1',
+      homeSessions: [{ sessionId: 'home-1', title: 'Main' }, { sessionId: 'home-2', title: 'Second' }],
+      workSessions: [{ sessionId: 'work-1', title: 'Work' }],
+    })
+    expect(isBotDmSession(bot, 'home-2')).toBe(true)
+    expect(isBotDmSession(bot, 'home-2', { plainSession: true })).toBe(false)
+    expect(isBotDmSession(bot, 'work-1')).toBe(false)
   })
 })

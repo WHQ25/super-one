@@ -13,6 +13,7 @@ import { DeviceDockPanel } from '@/components/device/DeviceDockPanel'
 import { SideChatPanel } from '@/components/chat/SideChatPanel'
 import { SessionPane } from '@/components/chat/SessionPane'
 import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
+import { botPermissionMode } from '@superone/shared/bot'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { BotBehaviorsPanel } from '@/components/bots/BotBehaviorsPanel'
 import { BotActionsPanel } from '@/components/bots/BotActionsPanel'
@@ -107,12 +108,16 @@ function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; s
   const liveTitle = useChatStore((s) => (
     s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)?.title
   ))
-  const workTitle = useBotForSession(projectPath, sessionId)?.workSessions?.find((w) => w.sessionId === sessionId)?.title
-  const resolvedTitle = liveTitle || workTitle
+  const botForSession = useBotForSession(projectPath, sessionId)
+  const fallbackTitle = botForSession?.workSessions?.find((w) => w.sessionId === sessionId)?.title
+    ?? botForSession?.homeSessions?.find((h) => h.sessionId === sessionId)?.title
+  const resolvedTitle = liveTitle || fallbackTitle
+
+  const botPermission = botForSession ? botPermissionMode(botForSession.spec.runtime) : undefined
 
   useEffect(() => {
-    hydrateScopedSession(projectPath, sessionId)
-  }, [projectPath, sessionId])
+    hydrateScopedSession(projectPath, sessionId, botPermission ? { fallbackPermissionMode: botPermission } : undefined)
+  }, [projectPath, sessionId, botPermission])
 
   useEffect(() => {
     if (resolvedTitle && props.api.title !== resolvedTitle) {

@@ -577,8 +577,6 @@ export type Messages = {
     }
     home: {
       intro: string
-      tasksTitle: string
-      tasksEmpty: string
       sessionsTitle: string
       sessionsEmpty: string
       backToHome: string
@@ -7738,10 +7736,8 @@ export const en: Messages = {
     },
     home: {
       intro: 'Intro',
-      tasksTitle: 'Tasks',
-      tasksEmpty: 'No active tasks.',
-      sessionsTitle: 'Work Sessions',
-      sessionsEmpty: 'No active work sessions.',
+      sessionsTitle: 'Sessions',
+      sessionsEmpty: 'No active sessions.',
       backToHome: 'Home Thread',
       threadStartFailed: 'The Home Thread did not start',
       resetRouter: 'Reset router',

@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotsPage } from './BotsPage'
+import * as activityPanelApi from '@/lib/activity/activity-panel-api'
 import { BotEmptyState } from '../../bots/BotEmptyState'
 import { BotHomePanel } from '../../bots/BotHomePanel'
 import { BotProfilePanel } from '../../bots/BotProfilePanel'
@@ -87,10 +88,14 @@ describe('BotProfilePanel', () => {
 })
 
 describe('BotHomePanel', () => {
-  it('renders header with settings button, todos, work sessions and routines', async () => {
+  it('renders header with settings, home sessions and their workers, and routines', async () => {
     const bot = botFixture({
       homeSessionId: 'home-bot-ci',
-      workSessions: [{ sessionId: 'work-1', title: 'Fix flaky CI' }],
+      homeSessions: [
+        { sessionId: 'home-bot-ci', title: 'Main Home' },
+        { sessionId: 'home-bot-ci-2', title: 'Release Home' },
+      ],
+      workSessions: [{ sessionId: 'work-1', title: 'Fix flaky CI', parentSessionId: 'home-bot-ci' }],
     })
     const api = botApiFixture([MAIN_BOT_FIXTURE, bot], {
       routines: [
@@ -104,7 +109,6 @@ describe('BotHomePanel', () => {
       <BotHomePanel
         botId="bot-ci"
         api={api}
-        todoItems={[{ id: '1', text: 'Inspect logs', status: 'in_progress' }]}
         onOpenSettings={onOpenSettings}
         onOpenSession={onOpenSession}
       />,
@@ -117,53 +121,28 @@ describe('BotHomePanel', () => {
     expect(introButton.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(introButton)
     expect(introButton.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('bots.home.tasksTitle (0/1)')).toBeTruthy()
-    expect(screen.queryByText(/Todos \(/)).toBeNull()
-    expect(screen.getByText('Inspect logs')).toBeTruthy()
-    expect(screen.getByText('Fix flaky CI')).toBeTruthy()
+    expect(screen.queryByText('bots.home.tasksTitle')).toBeNull()
+    expect(screen.queryByText('bots.home.homeSessionsGroup')).toBeNull()
+    expect(screen.queryByText('bots.home.workSessionsGroup')).toBeNull()
+    expect(screen.getByText('bots.home.sessionsTitle')).toBeTruthy()
+    expect(screen.getByText('Main Home')).toBeTruthy()
+    expect(screen.getByText('Release Home')).toBeTruthy()
+    const worker = screen.getByText('Fix flaky CI')
+    expect(worker.closest('[data-child-session-list]')).not.toBeNull()
+    expect(screen.getByText('Main Home').closest('[data-child-session-list]')).toBeNull()
     expect(await screen.findByText('Daily Check')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'bots.panel.settings' }))
     expect(onOpenSettings).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-ci' }))
 
-    fireEvent.click(screen.getByText('Fix flaky CI'))
+    fireEvent.click(screen.getByText('Release Home'))
+    expect(onOpenSession).toHaveBeenCalledWith(bot.homePath, 'home-bot-ci-2')
+
+    fireEvent.click(worker)
     expect(onOpenSession).toHaveBeenCalledWith(bot.homePath, 'work-1')
 
-    const tasksToggle = screen.getByRole('button', { name: /bots\.home\.tasks/ })
-    expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(tasksToggle)
-    expect(tasksToggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('Inspect logs')).toBeNull()
-  })
-
-  it('keeps tasks header collapsed when all todos are completed and allows expanding', async () => {
-    const bot = botFixture({ homeSessionId: 'home-bot-ci' })
-    const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
-
-    const { rerender } = render(
-      <BotHomePanel
-        botId="bot-ci"
-        api={api}
-        todoItems={[{ id: '1', text: 'Done task', status: 'in_progress' }]}
-      />,
-    )
-
-    await screen.findByText('Done task')
-    rerender(
-      <BotHomePanel
-        botId="bot-ci"
-        api={api}
-        todoItems={[{ id: '1', text: 'Done task', status: 'completed' }]}
-      />,
-    )
-
-    const tasksToggle = screen.getByRole('button', { name: /bots\.home\.tasksTitle \(1\/1\)/ })
-    expect(tasksToggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('Done task')).toBeNull()
-
-    fireEvent.click(tasksToggle)
-    expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('Done task')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'sidebar.contextMenu.collapseChildren' }))
+    expect(screen.queryByText('Fix flaky CI')).toBeNull()
   })
 
   it('keeps a Home Thread failure on the page', async () => {
@@ -171,7 +150,7 @@ describe('BotHomePanel', () => {
     const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
     const failure = 'harness not ready: acp-grok'
 
-    render(<BotHomePanel botId="bot-ci" api={api} todoItems={[]} threadStartError={failure} />)
+    render(<BotHomePanel botId="bot-ci" api={api} threadStartError={failure} />)
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('bots.home.threadStartFailed')
@@ -179,15 +158,37 @@ describe('BotHomePanel', () => {
     expect(screen.getByText('CI Watcher')).toBeTruthy()
   })
 
-  it('shows tasks header expanded by default when there are no todos', async () => {
-    const bot = botFixture({ homeSessionId: 'home-bot-ci' })
+  it('opens home sessions in an activity tab when dock is ready without replacing main chat', async () => {
+    const bot = botFixture({
+      homeSessionId: 'home-bot-ci',
+      homeSessions: [{ sessionId: 'home-bot-ci-2', title: 'Release Home' }],
+      workSessions: [{ sessionId: 'work-1', title: 'Fix flaky CI' }],
+    })
     const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
+    const onOpenSession = vi.fn()
+    const readySpy = vi.spyOn(activityPanelApi, 'isDockReady').mockReturnValue(true)
+    const openTabSpy = vi.spyOn(activityPanelApi, 'openBotSessionTab').mockImplementation(() => {})
 
-    render(<BotHomePanel botId="bot-ci" api={api} todoItems={[]} />)
+    try {
+      render(
+        <BotHomePanel
+          botId="bot-ci"
+          api={api}
+          onOpenSession={onOpenSession}
+        />,
+      )
 
-    const tasksToggle = await screen.findByRole('button', { name: 'bots.home.tasksTitle' })
-    expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('bots.home.tasksEmpty')).toBeTruthy()
+      await screen.findByText('Release Home')
+      fireEvent.click(screen.getByText('Release Home'))
+      expect(openTabSpy).toHaveBeenCalledWith(bot.homePath, 'home-bot-ci-2', 'Release Home')
+      expect(onOpenSession).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByText('Fix flaky CI'))
+      expect(onOpenSession).toHaveBeenCalledWith(bot.homePath, 'work-1')
+    } finally {
+      readySpy.mockRestore()
+      openTabSpy.mockRestore()
+    }
   })
 
   it('settles a work session from the bot home list', async () => {
@@ -207,7 +208,7 @@ describe('BotHomePanel', () => {
       },
     })
 
-    render(<BotHomePanel botId="bot-ci" api={api} todoItems={[]} />)
+    render(<BotHomePanel botId="bot-ci" api={api} />)
 
     await screen.findByText('Fix flaky CI')
     const settleBtn = screen.getByRole('button', { name: 'sidebar.contextMenu.settle' })

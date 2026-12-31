@@ -5901,6 +5901,7 @@ function registerIpcHandlers(): void {
     onResume: () => {
       log.info('[RemoteControl] System resumed, restarting channel')
       remoteControlService.resume()
+      automationService.poke()
       // Remote node supervisors: probe live sockets / re-dial desired connections.
       void import('./environment')
         .then(({ getEnvironmentHost }) => getEnvironmentHost().wakeDesiredConnections('app-resume'))

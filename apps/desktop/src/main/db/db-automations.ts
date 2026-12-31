@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto'
 import { getDb } from './database'
 import { pruneAutomationFromWebhookTargets } from './db-webhooks'
 import { getProjectId } from '../recent-folders'
-import { computeNextRunAt } from '@superone/runtime/automations'
+import { computeNextRunAt, createChangeSignal } from '@superone/runtime/automations'
 import type {
   Automation,
   AutomationRunStatus,
@@ -13,6 +13,9 @@ import type {
 } from '@superone/shared/agent-types'
 
 export { computeNextRunAt }
+
+const changes = createChangeSignal()
+export const onAutomationsChanged = changes.subscribe
 
 interface DbAutomation {
   id: string
@@ -108,6 +111,7 @@ export function createAutomation(projectPath: string, data: CreateAutomationRequ
     data.botId ?? null,
     data.botId ? data.runTarget ?? 'isolated' : null,
   )
+  changes.emit()
 
   return getAutomation(id)! as Automation
 }
@@ -148,6 +152,7 @@ export function updateAutomation(id: string, data: UpdateAutomationRequest): Aut
     enabled ? 1 : 0,
     id,
   )
+  changes.emit()
 
   return getAutomation(id) as Automation
 }
@@ -155,6 +160,7 @@ export function updateAutomation(id: string, data: UpdateAutomationRequest): Aut
 export function deleteAutomation(id: string): boolean {
   const deleted = getDb().prepare('DELETE FROM automations WHERE id = ?').run(id).changes > 0
   if (deleted) {
+    changes.emit()
     try {
       pruneAutomationFromWebhookTargets(id)
     } catch (err) {
@@ -199,6 +205,7 @@ export function updateAutomationRunStatus(
         next_run_at = ?, updated_at = ?
       WHERE id = ?
     `).run(now, status, sessionId ?? null, nextRunAt ?? null, now, id)
+    changes.emit()
   }
 }
 
@@ -229,18 +236,9 @@ export function clearStaleRunningAutomations(): number {
     .run(now).changes
 }
 
-export function refreshAllNextRunAt(): void {
-  const db = getDb()
-  const rows = db
-    .prepare('SELECT id, schedule_json FROM automations WHERE enabled = 1')
-    .all() as Array<{ id: string; schedule_json: string }>
-
-  const stmt = db.prepare('UPDATE automations SET next_run_at = ? WHERE id = ?')
-  db.transaction(() => {
-    for (const row of rows) {
-      const schedule = JSON.parse(row.schedule_json) as AutomationSchedule
-      const nextRunAt = computeNextRunAt(schedule)
-      stmt.run(nextRunAt ?? null, row.id)
-    }
-  })()
+export function nextAutomationRunAfter(after: string): string | undefined {
+  const row = getDb()
+    .prepare('SELECT MIN(next_run_at) AS next FROM automations WHERE enabled = 1 AND next_run_at > ?')
+    .get(after) as { next: string | null } | undefined
+  return row?.next ?? undefined
 }

@@ -229,7 +229,7 @@ describe('automation RPC + scheduler', () => {
   it('due row fires session turn without client-driven runNow', async () => {
     const { client, project, rt } = await boot()
 
-    const past = new Date(Date.now() - 60_000).toISOString()
+    const runAt = new Date(Date.now() + 500).toISOString()
     const created = (await client.rpc(
       'automation.create',
       {
@@ -237,12 +237,12 @@ describe('automation RPC + scheduler', () => {
         name: 'Due Job',
         prompt: 'Scheduled prompt',
         agentConfig: { type: 'claude', permissionMode: 'bypassPermissions' },
-        schedule: { type: 'one-time', runAt: past },
+        schedule: { type: 'one-time', runAt },
       },
       crypto.randomUUID(),
     )) as { automation: { id: string } }
 
-    // Scheduler poll is 200ms under simulatedHarness; wait for completion.
+    // Wait for the scheduled session to finish.
     const deadline = Date.now() + 10_000
     let lastStatus: string | undefined
     while (Date.now() < deadline) {
@@ -259,5 +259,30 @@ describe('automation RPC + scheduler', () => {
     const autoSessions = rt.sessions.list(project.projectId).filter((s) => s.isAutomation === true)
     expect(autoSessions.length).toBeGreaterThanOrEqual(1)
     expect(autoSessions.some((s) => s.automationId === created.automation.id)).toBe(true)
+  })
+
+  it('records persisted occurrences missed before the scheduler starts', async () => {
+    const { client, project, rt } = await boot()
+    rt.automationService.stop()
+    const missedAt = new Date(Date.now() - 120_000).toISOString()
+    const create = async (schedule: { type: 'one-time'; runAt: string } | { type: 'recurring'; cron: string }) => {
+      return await client.rpc('automation.create', {
+        projectId: project.projectId,
+        name: 'Missed job',
+        prompt: 'Scheduled prompt',
+        agentConfig: { type: 'claude' },
+        schedule,
+      }, crypto.randomUUID()) as { automation: { id: string } }
+    }
+    const once = (await create({ type: 'one-time', runAt: missedAt })).automation.id
+    const recurring = (await create({ type: 'recurring', cron: '0 * * * *' })).automation.id
+    rt.automations.updateRunStatus(recurring, 'completed', undefined, missedAt)
+
+    rt.automationService.start()
+
+    expect(rt.automations.get(once)).toMatchObject({ lastRunStatus: 'skipped', enabled: false })
+    expect(rt.automations.get(recurring)).toMatchObject({ lastRunStatus: 'skipped', enabled: true })
+    expect(Date.parse(rt.automations.get(recurring)?.nextRunAt ?? '')).toBeGreaterThan(Date.now())
+    expect(rt.sessions.list(project.projectId).filter((s) => s.isAutomation)).toHaveLength(0)
   })
 })

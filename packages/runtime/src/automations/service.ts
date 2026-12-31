@@ -1,7 +1,7 @@
 /**
  * Node automation scheduler + executor.
  *
- * Polls due rows, spawns a session marked automation-owned, sends the prompt
+ * Wakes for due rows (skipping runs missed by over a minute), spawns a session marked automation-owned, sends the prompt
  * via sendWithoutLease (no desktop control lease), awaits turn completion,
  * then updates last_run_* / next_run_at (disables one-time schedules).
  */
@@ -13,11 +13,11 @@ import { baseSessionProviderId } from '@superone/shared/session-provider-definit
 import type { SessionRuntime } from '../session/session-runtime'
 import type { NodeSessionRecord } from '../session/types'
 import { computeNextRunAt } from './schedule'
+import { DueTimer, isMisfire, type TickWindow } from './scheduler'
 import type { AutomationRecord, AutomationStore } from './store'
 import { resolveAutomationWorktree } from './worktree'
 import { buildWebhookTriggerPrompt, type WebhookTriggerInput } from '../webhooks'
 
-const DEFAULT_POLL_INTERVAL_MS = 30_000
 const DEFAULT_TURN_TIMEOUT_MS = 30 * 60_000
 const POLL_STATUS_MS = 100
 /** A bot's turn has no deadline: an approval in it waits however long it takes (desktop parity). */
@@ -87,24 +87,30 @@ export function turnOptionsFromConfig(config: AgentRunConfig): {
 }
 
 export class AutomationService {
-  private pollInterval: ReturnType<typeof setInterval> | null = null
   private stopped = true
+  private unsubscribeStore: (() => void) | null = null
   private readonly runningAutomations = new Set<string>()
   private readonly pendingWebhookTriggers = new Map<string, WebhookTriggerInput>()
-  private readonly pollIntervalMs: number
+  private readonly timer: DueTimer
   private readonly turnTimeoutMs: number
   private readonly log: NonNullable<AutomationServiceDeps['log']>
 
   constructor(private readonly deps: AutomationServiceDeps) {
-    this.pollIntervalMs = deps.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
     this.turnTimeoutMs = deps.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS
     this.log = deps.log ?? {
       info: (...args) => console.info('[AutomationService]', ...args),
       error: (...args) => console.error('[AutomationService]', ...args),
     }
+    this.timer = new DueTimer({
+      tick: (window) => this.checkDueAutomations(window),
+      nextDueAfter: (after) => this.deps.store.nextRunAfter(after),
+      maxWaitMs: deps.pollIntervalMs,
+      onError: (err) => this.log.error('scheduler error:', err),
+    })
   }
 
   start(): void {
+    if (!this.stopped) return
     this.stopped = false
     this.log.info('starting scheduler')
     try {
@@ -112,24 +118,19 @@ export class AutomationService {
       if (cleared > 0) {
         this.log.info(`cleared ${cleared} stale running automation(s)`)
       }
-      this.deps.store.refreshAllNextRunAt()
     } catch (e) {
-      this.log.error('failed to refresh nextRunAt on startup:', e)
+      this.log.error('failed to clear stale running automations:', e)
     }
-    this.pollInterval = setInterval(() => this.checkDueAutomations(), this.pollIntervalMs)
-    if (typeof this.pollInterval === 'object' && this.pollInterval && 'unref' in this.pollInterval) {
-      this.pollInterval.unref()
-    }
-    this.checkDueAutomations()
+    this.unsubscribeStore = this.deps.store.onChange(() => this.timer.poke())
+    this.timer.start()
   }
 
   stop(): void {
     this.stopped = true
     this.log.info('stopping scheduler')
-    if (this.pollInterval) {
-      clearInterval(this.pollInterval)
-      this.pollInterval = null
-    }
+    this.timer.stop()
+    this.unsubscribeStore?.()
+    this.unsubscribeStore = null
     this.runningAutomations.clear()
     this.pendingWebhookTriggers.clear()
   }
@@ -209,14 +210,18 @@ export class AutomationService {
     return this.executeAutomation(automation)
   }
 
-  private checkDueAutomations(): void {
+  private checkDueAutomations(window: TickWindow): void {
     if (this.stopped) return
     try {
-      const now = new Date().toISOString()
-      const due = this.deps.store.listDue(now)
+      const due = this.deps.store.listDue(new Date(window.now).toISOString())
       for (const automation of due) {
         if (this.stopped) return
         if (this.runningAutomations.has(automation.id)) continue
+        if (isMisfire(automation.nextRunAt, window)) {
+          this.log.info(`skipping missed run of automation ${automation.id} (due ${automation.nextRunAt})`)
+          this.settleRun(automation, 'skipped')
+          continue
+        }
         // Skip rows whose project no longer exists on this node.
         if (!this.deps.resolveProjectPath(automation.projectId)) continue
         this.executeAutomation(automation).catch((err) => {
@@ -274,9 +279,7 @@ export class AutomationService {
         )
         sessionId = ran.sessionId
         if (this.stopped) return { sessionId, status: 'error' }
-        const nextRunAt = computeNextRunAt(automation.schedule, new Date())
-        this.deps.store.updateRunStatus(automation.id, ran.status, sessionId, nextRunAt ?? null)
-        if (automation.schedule.type === 'one-time' && !nextRunAt) this.deps.store.update(automation.id, { enabled: false })
+        this.settleRun(automation, ran.status, sessionId)
         return { sessionId, status: ran.status }
       }
 
@@ -331,11 +334,7 @@ export class AutomationService {
 
       if (this.stopped) return { sessionId, status: 'error' }
 
-      const nextRunAt = computeNextRunAt(automation.schedule, new Date())
-      this.deps.store.updateRunStatus(automation.id, 'completed', sessionId, nextRunAt ?? null)
-      if (automation.schedule.type === 'one-time' && !nextRunAt) {
-        this.deps.store.update(automation.id, { enabled: false })
-      }
+      this.settleRun(automation, 'completed', sessionId)
       this.log.info(`completed automation: ${automation.name} (session: ${sessionId})`)
       return { sessionId, status: 'completed' }
     } catch (err) {
@@ -343,8 +342,7 @@ export class AutomationService {
       if (!this.stopped) {
         this.log.error(`error in automation ${automation.id}:`, errorMsg)
         try {
-          const nextRunAt = computeNextRunAt(automation.schedule)
-          this.deps.store.updateRunStatus(automation.id, 'error', sessionId, nextRunAt ?? null)
+          this.settleRun(automation, 'error', sessionId)
         } catch {
           /* db may already be closed during shutdown */
         }
@@ -358,6 +356,12 @@ export class AutomationService {
         void this.triggerFromWebhook(queued)
       }
     }
+  }
+
+  private settleRun(automation: AutomationRecord, status: 'completed' | 'error' | 'skipped', sessionId?: string): void {
+    const nextRunAt = computeNextRunAt(automation.schedule, new Date())
+    this.deps.store.updateRunStatus(automation.id, status, sessionId, nextRunAt ?? null)
+    if (automation.schedule.type === 'one-time' && !nextRunAt) this.deps.store.update(automation.id, { enabled: false })
   }
 
   /** The bot's Home Thread on this node: its newest `home` session in the bot's home project. */

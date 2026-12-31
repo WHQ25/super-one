@@ -80,6 +80,12 @@ repository origin, shows the selected host's project path, and keeps an existing
 automation on its owning host when editing. Legacy `window.app` automation IPC
 remains available for older callers.
 
+Each host schedules against its persisted `next_run_at` values. A shared timer
+wakes at the next due time, with a 60-second maximum wait. Store changes and
+desktop resume trigger a fresh scan. A scheduled occurrence first seen more
+than 60 seconds late is marked skipped. Completed, failed, and skipped runs
+advance to the next occurrence, and exhausted one-time schedules are disabled.
+
 Project focus offers environment-scoped search, automation creation, and session
 creation on each host heading. The resident project search covers all matching
 checkouts; history results keep `(project path, session id)` identity across

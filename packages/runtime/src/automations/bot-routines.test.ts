@@ -39,7 +39,6 @@ function harness(home: Partial<FakeSession> | null) {
     get: (id: string) => (id === 'r1' ? current : undefined),
     updateRunStatus: (_id: string, status: string) => { statuses.push([_id, status]) },
     update: vi.fn(),
-    refreshAllNextRunAt: vi.fn(),
     listDue: () => [],
   } as unknown as AutomationStore
   let current = routine()

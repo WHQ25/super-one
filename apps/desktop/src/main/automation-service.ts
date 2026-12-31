@@ -7,9 +7,10 @@ import {
   updateAutomation as dbUpdateAutomation,
   computeNextRunAt,
   clearStaleRunningAutomations,
-  refreshAllNextRunAt,
   recordAutomationFailure,
   resetAutomationFailures,
+  nextAutomationRunAfter,
+  onAutomationsChanged,
 } from './db/db-automations'
 import type { AwakeClock } from './awake-clock'
 import type { BotRoutineRunner } from './bots/bot-routines'
@@ -17,8 +18,8 @@ import type { BrowserWindow } from 'electron'
 import type { Automation, AgentEvent, AutomationRunStatus } from '@superone/shared/agent-types'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 import { buildWebhookTriggerPrompt, type WebhookTriggerInput } from '@superone/runtime/webhooks'
+import { DueTimer, isMisfire, type TickWindow } from '@superone/runtime/automations'
 
-const POLL_INTERVAL_MS = 30_000
 /** A bot routine is switched off after this many failed runs in a row. */
 export const BOT_ROUTINE_MAX_FAILURES = 10
 /** A run cut short by sleep is tried again this long after the machine settles. */
@@ -71,7 +72,12 @@ export function triggerAutomationFromWebhook(
 }
 
 export class AutomationService {
-  private pollInterval: ReturnType<typeof setInterval> | null = null
+  private readonly timer = new DueTimer({
+    tick: (window) => this.checkDue(window),
+    nextDueAfter: (after) => nextAutomationRunAfter(after),
+    onError: (err) => log.error('[AutomationService] scheduler error:', err),
+  })
+  private unsubscribeStore: (() => void) | null = null
   private runningAutomations = new Set<string>()
   private pendingWebhookTriggers = new Map<string, WebhookTriggerInput>()
   private mainWindow: BrowserWindow | null = null
@@ -102,26 +108,30 @@ export class AutomationService {
   }
 
   start(): void {
+    if (this.unsubscribeStore) return
     log.info('[AutomationService] starting scheduler')
     try {
       const cleared = clearStaleRunningAutomations()
       if (cleared > 0) {
         log.warn(`[AutomationService] cleared ${cleared} stale running automation(s)`)
       }
-      refreshAllNextRunAt()
     } catch (e) {
-      log.error('[AutomationService] failed to refresh nextRunAt on startup:', e)
+      log.error('[AutomationService] failed to clear stale running automations:', e)
     }
-    this.pollInterval = setInterval(() => this.checkDueAutomations(), POLL_INTERVAL_MS)
-    this.checkDueAutomations()
+    this.unsubscribeStore = onAutomationsChanged(() => this.timer.poke())
+    this.timer.start()
+  }
+
+  /** Re-arm after the machine wakes: timers do not advance while it sleeps. */
+  poke(): void {
+    this.timer.poke()
   }
 
   stop(): void {
     log.info('[AutomationService] stopping scheduler')
-    if (this.pollInterval) {
-      clearInterval(this.pollInterval)
-      this.pollInterval = null
-    }
+    this.timer.stop()
+    this.unsubscribeStore?.()
+    this.unsubscribeStore = null
     this.runningAutomations.clear()
     this.pendingWebhookTriggers.clear()
   }
@@ -189,17 +199,18 @@ export class AutomationService {
     return this.executeAutomation(automation)
   }
 
-  private checkDueAutomations(): void {
-    void this.checkDue().catch((e) => log.error('[AutomationService] checkDueAutomations error:', e))
-  }
-
-  /** One poll. Exposed for tests. */
-  async checkDue(): Promise<void> {
-    const now = new Date().toISOString()
-    const dueAutomations = listDueAutomations(now)
+  /** One scheduler tick. Exposed for tests. */
+  async checkDue(window: TickWindow = { now: Date.now(), previous: Number.NEGATIVE_INFINITY }): Promise<void> {
+    const dueAutomations = listDueAutomations(new Date(window.now).toISOString())
     let awake: boolean | undefined
     for (const automation of dueAutomations) {
       if (this.runningAutomations.has(automation.id)) continue
+      if (isMisfire(automation.nextRunAt, window)) {
+        log.info(`[AutomationService] skipping missed run: ${automation.id} (${automation.name}) nextRunAt=${automation.nextRunAt}`)
+        this.settleRun(automation, 'skipped')
+        this.broadcastEvent({ automationId: automation.id, status: 'skipped', projectPath: automation.projectPath })
+        continue
+      }
       if (automation.botId) {
         // Off, paused, or the bot is gone: the routine waits, it is not run.
         if (!this.botRoutines?.mayStart(automation)) continue
@@ -304,12 +315,7 @@ export class AutomationService {
     let sessionId: string | undefined
     try {
       sessionId = await runner()
-      const nextRunAt = computeNextRunAt(automation.schedule, new Date())
-      updateAutomationRunStatus(automation.id, 'completed', sessionId, nextRunAt ?? null)
-      if (automation.schedule.type === 'one-time' && !nextRunAt) {
-        dbUpdateAutomation(automation.id, { enabled: false })
-        this.notifyListChanged(automation.projectPath)
-      }
+      this.settleRun(automation, 'completed', sessionId)
       this.broadcastEvent({
         automationId: automation.id,
         status: 'completed',
@@ -322,8 +328,7 @@ export class AutomationService {
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err)
       log.error(`[AutomationService] error in automation ${automation.id}:`, errorMsg)
-      const nextRunAt = computeNextRunAt(automation.schedule)
-      updateAutomationRunStatus(automation.id, 'error', sessionId, nextRunAt ?? null)
+      this.settleRun(automation, 'error', sessionId)
       this.broadcastEvent({
         automationId: automation.id,
         status: 'error',
@@ -353,23 +358,17 @@ export class AutomationService {
     updateAutomationRunStatus(automation.id, 'running')
     this.broadcastEvent({ automationId: automation.id, status: 'running', projectPath: automation.projectPath })
     const startedAt = Date.now()
-    const nextRunAt = () => computeNextRunAt(automation.schedule) ?? null
     try {
       const outcome = await runner.run(automation)
       if (outcome.status === 'skipped') {
         log.info('[AutomationService] skipped bot routine %s: %s', automation.name, outcome.reason)
-        updateAutomationRunStatus(automation.id, 'skipped', undefined, nextRunAt())
+        this.settleRun(automation, 'skipped')
         this.broadcastEvent({ automationId: automation.id, status: 'skipped', projectPath: automation.projectPath })
         return { status: 'skipped' }
       }
       if (outcome.status === 'completed') {
         resetAutomationFailures(automation.id)
-        const nextAfterRun = computeNextRunAt(automation.schedule, new Date()) ?? null
-        updateAutomationRunStatus(automation.id, 'completed', outcome.sessionId, nextAfterRun)
-        if (automation.schedule.type === 'one-time' && !nextAfterRun) {
-          dbUpdateAutomation(automation.id, { enabled: false })
-          this.notifyListChanged(automation.projectPath)
-        }
+        this.settleRun(automation, 'completed', outcome.sessionId)
         this.broadcastEvent({ automationId: automation.id, status: 'completed', sessionId: outcome.sessionId, projectPath: automation.projectPath })
         this.notifySessionsChanged()
         return { status: 'completed', sessionId: outcome.sessionId }
@@ -396,7 +395,7 @@ export class AutomationService {
       return { status: 'error', sessionId }
     }
     const failures = recordAutomationFailure(automation.id)
-    updateAutomationRunStatus(automation.id, 'error', sessionId, computeNextRunAt(automation.schedule) ?? null)
+    this.settleRun(automation, 'error', sessionId)
     if (failures >= BOT_ROUTINE_MAX_FAILURES) {
       log.warn('[AutomationService] switching off bot routine %s after %d failures', automation.name, failures)
       dbUpdateAutomation(automation.id, { enabled: false })
@@ -404,6 +403,15 @@ export class AutomationService {
     }
     this.broadcastEvent({ automationId: automation.id, status: 'error', error, projectPath: automation.projectPath })
     return { status: 'error', sessionId }
+  }
+
+  private settleRun(automation: Automation, status: AutomationRunResult['status'], sessionId?: string): void {
+    const nextRunAt = computeNextRunAt(automation.schedule, new Date())
+    updateAutomationRunStatus(automation.id, status, sessionId, nextRunAt ?? null)
+    if (automation.schedule.type === 'one-time' && !nextRunAt) {
+      dbUpdateAutomation(automation.id, { enabled: false })
+      this.notifyListChanged(automation.projectPath)
+    }
   }
 
   private broadcastEvent(event: AutomationRunEvent): void {

@@ -228,7 +228,6 @@ describe('AutomationService worktree execution', () => {
     const store = {
       get: () => record,
       listDue: () => [],
-      refreshAllNextRunAt: () => {},
       updateRunStatus: vi.fn(),
       update: vi.fn(),
     } as unknown as AutomationStore

@@ -30,7 +30,6 @@ import {
   listDueAutomations,
   updateAutomation,
   updateAutomationRunStatus,
-  refreshAllNextRunAt,
 } from './db-automations'
 import type { AutomationSchedule, CreateAutomationRequest } from '@superone/shared/agent-types'
 
@@ -312,28 +311,5 @@ describe('updateAutomationRunStatus', () => {
     expect(sql).toContain('next_run_at')
     expect(runMock.mock.calls[0][1]).toBe('completed')
     expect(runMock.mock.calls[0][2]).toBe('session-123')
-  })
-})
-
-describe('refreshAllNextRunAt', () => {
-  it('updates nextRunAt for all enabled automations', () => {
-    const rows = [
-      { id: 'a1', schedule_json: '{"type":"recurring","cron":"0 9 * * *"}' },
-      { id: 'a2', schedule_json: '{"type":"one-time","runAt":"2026-05-01T09:00:00.000Z"}' },
-    ]
-    const allMock = vi.fn().mockReturnValue(rows)
-    const runMock = vi.fn()
-    const transactionMock = vi.fn((fn: () => void) => () => fn())
-    getDbMock.mockReturnValue({
-      prepare: vi.fn().mockReturnValue({ all: allMock, run: runMock }),
-      transaction: transactionMock,
-    })
-
-    refreshAllNextRunAt()
-
-    expect(transactionMock).toHaveBeenCalled()
-    expect(runMock).toHaveBeenCalledTimes(2)
-    expect(runMock).toHaveBeenCalledWith('2026-05-01T09:00:00.000Z', 'a1')
-    expect(runMock).toHaveBeenCalledWith('2026-05-01T09:00:00.000Z', 'a2')
   })
 })

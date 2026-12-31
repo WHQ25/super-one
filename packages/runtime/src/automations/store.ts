@@ -13,6 +13,7 @@ import type {
 } from '@superone/shared/agent-types'
 import type { SqliteDatabase } from '../sqlite'
 import { computeNextRunAt } from './schedule'
+import { createChangeSignal } from './scheduler'
 
 export interface AutomationRecord {
   id: string
@@ -138,7 +139,8 @@ export interface AutomationStore {
     nextRunAt?: string | null,
   ): void
   clearStaleRunning?(): number
-  refreshAllNextRunAt(): void
+  nextRunAfter(afterIso: string): string | undefined
+  onChange(listener: () => void): () => void
 }
 
 /**
@@ -149,6 +151,7 @@ export function createAutomationStore(
   db: SqliteDatabase,
   resolveProjectPath: (projectId: string) => string | null,
 ): AutomationStore {
+  const changes = createChangeSignal()
   return {
     listForProject(projectId, projectPath) {
       const rows = db
@@ -188,6 +191,7 @@ export function createAutomationStore(
         bot ? bot.runTarget : null,
         bot?.botPrompt ?? null,
       )
+      changes.emit()
       return this.get(id)! as AutomationRecord
     },
 
@@ -221,11 +225,14 @@ export function createAutomationStore(
         now,
         id,
       )
+      changes.emit()
       return this.get(id)
     },
 
     delete(id) {
-      return db.prepare('DELETE FROM automations WHERE id = ?').run(id).changes > 0
+      const deleted = db.prepare('DELETE FROM automations WHERE id = ?').run(id).changes > 0
+      if (deleted) changes.emit()
+      return deleted
     },
 
     listDue(nowIso) {
@@ -267,6 +274,7 @@ export function createAutomationStore(
             next_run_at = ?, updated_at = ?
            WHERE id = ?`,
         ).run(now, status, sessionId ?? null, nextRunAt ?? null, now, id)
+        changes.emit()
       }
     },
 
@@ -277,16 +285,13 @@ export function createAutomationStore(
         .run(now).changes
     },
 
-    refreshAllNextRunAt() {
-      const rows = db
-        .prepare('SELECT id, schedule_json FROM automations WHERE enabled = 1')
-        .all() as Array<{ id: string; schedule_json: string }>
-      const stmt = db.prepare('UPDATE automations SET next_run_at = ? WHERE id = ?')
-      for (const row of rows) {
-        const schedule = JSON.parse(row.schedule_json) as AutomationSchedule
-        const nextRunAt = computeNextRunAt(schedule)
-        stmt.run(nextRunAt ?? null, row.id)
-      }
+    nextRunAfter(afterIso) {
+      const row = db
+        .prepare('SELECT MIN(next_run_at) AS next FROM automations WHERE enabled = 1 AND next_run_at > ?')
+        .get(afterIso) as { next: string | null } | undefined
+      return row?.next ?? undefined
     },
+
+    onChange: changes.subscribe,
   }
 }

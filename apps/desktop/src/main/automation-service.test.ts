@@ -11,7 +11,6 @@ const db = vi.hoisted(() => ({
   getAutomation: vi.fn(),
   computeNextRunAt: vi.fn(() => '2099-01-01T00:00:00.000Z'),
   clearStaleRunningAutomations: vi.fn(() => 0),
-  refreshAllNextRunAt: vi.fn(),
 }))
 vi.mock('./db/db-automations', () => db)
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -134,5 +133,35 @@ describe('bot routines in the scheduler', () => {
     expect(result).toEqual({ status: 'completed', sessionId: 'sid-once-1' })
     expect(db.updateAutomationRunStatus).toHaveBeenCalledWith('once-1', 'completed', 'sid-once-1', null)
     expect(db.updateAutomation).toHaveBeenCalledWith('once-1', { enabled: false })
+  })
+
+  const failingOneTime: Automation = {
+    id: 'once-2', name: 'Quota check', prompt: 'Check quota', agentConfig: { type: 'claude' },
+    schedule: { type: 'one-time', runAt: '2026-12-31T00:27:00.000Z' }, projectPath: '/proj', enabled: true, createdAt: '', updatedAt: '',
+  }
+
+  it('switches a failed one-time automation off instead of retrying it (#511)', async () => {
+    db.getAutomation.mockReturnValue(failingOneTime)
+    db.computeNextRunAt.mockImplementation(((_schedule: unknown, after?: Date) => (after ? undefined : failingOneTime.schedule.runAt)) as never)
+    const service = new AutomationService()
+    service.setAgentService({
+      addEventSubscriber: () => () => {},
+      runAutomationSession: vi.fn(async () => { throw new Error('usage limit reached') }),
+    } as never)
+    expect(await service.runNow('once-2')).toEqual({ status: 'error', sessionId: undefined })
+    expect(db.updateAutomationRunStatus).toHaveBeenLastCalledWith('once-2', 'error', undefined, null)
+    expect(db.updateAutomation).toHaveBeenCalledWith('once-2', { enabled: false })
+  })
+
+  it('skips a run missed while the app was closed or asleep', async () => {
+    const run = vi.fn()
+    const service = new AutomationService()
+    service.setAgentService({ runAutomationSession: run } as never)
+    db.due = [{ ...failingOneTime, nextRunAt: new Date(Date.now() - 10 * 60_000).toISOString() }]
+    db.computeNextRunAt.mockReturnValue(undefined as never)
+    await service.checkDue()
+    expect(run).not.toHaveBeenCalled()
+    expect(db.updateAutomationRunStatus).toHaveBeenCalledWith('once-2', 'skipped', undefined, null)
+    expect(db.updateAutomation).toHaveBeenCalledWith('once-2', { enabled: false })
   })
 })

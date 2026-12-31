@@ -6,6 +6,15 @@ export {
   type AutomationStore,
 } from './store'
 export { AutomationService, type AutomationServiceDeps } from './service'
+export {
+  AUTOMATION_MAX_WAIT_MS,
+  AUTOMATION_MISFIRE_MS,
+  DueTimer,
+  createChangeSignal,
+  isMisfire,
+  type DueTimerOptions,
+  type TickWindow,
+} from './scheduler'
 export { resolveAutomationWorktree, type ResolvedAutomationWorktree } from './worktree'
 export {
   AUTOMATION_DELETE_MAX,

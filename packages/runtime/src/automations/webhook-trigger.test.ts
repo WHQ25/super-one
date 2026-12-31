@@ -22,7 +22,8 @@ describe('AutomationService.triggerFromWebhook', () => {
       listDue: () => [],
       updateRunStatus: vi.fn(() => {}),
       update: vi.fn(() => automation),
-      refreshAllNextRunAt: () => {},
+      nextRunAfter: () => undefined,
+      onChange: () => () => {},
     } as unknown as AutomationStore
 
     const sentInputs: Array<Record<string, unknown>> = []

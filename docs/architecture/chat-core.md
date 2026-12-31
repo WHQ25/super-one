@@ -414,6 +414,18 @@ Frame handling is `handleInboundFrame` in `packages/relay-client/src/frames.ts`:
 
 Bot Home timelines use stable entry positions and a monotonic `changeSeq`
 cursor (`packages/shared/src/bot-home.ts`) so edits to earlier entries reach
-reconnecting clients without rewriting display order. Shared tool presentation
-in `packages/chat-view/src/presenters/BotToolBlock.tsx` renders `bot_program`
-alongside the existing bot tools.
+reconnecting clients without rewriting display order. Both desktop
+(`apps/desktop/src/renderer/src/stores/chat-store/helpers/bot-home-session.ts`)
+and mobile (`apps/mobile/src/runtime.ts`) convert durable `BotHomeEntry` and
+`BotHomeInteraction` records into `ChatMessage` and interaction state through
+one shared projection (`packages/shared/src/bot-home-projection.ts`), covering
+Markdown, single rich Widgets, `@native/ui/task-suggestion` cards with
+host-owned launch state (`packages/chat-view/src/presenters/BotTaskSuggestionCard.tsx`),
+artifacts, authorized MCP `appView` attachments bound to their source
+environment, user attachments, and quotes. Automatic turn-end media galleries
+are skipped for `metadata.botHome` rows. `markLiveRevealingEntries` and
+`useLiveRevealText` (`packages/chat-view/src/presenters/use-live-reveal.ts`)
+animate progressive text reveal solely for newly arrived live revision-1 Bot
+posts and never for history, reload, reconnect, revisions, or cards. Shared
+tool presentation in `packages/chat-view/src/presenters/BotToolBlock.tsx`
+renders bot tools alongside the existing SuperOne tool rows.

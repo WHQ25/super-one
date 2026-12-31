@@ -79,13 +79,13 @@ machine into a prompt, and a write cannot land outside the home.
 No `CLAUDE.md` or `AGENTS.md` is written there: harnesses load those from the
 cwd and its parents, and the host already puts these files in the prompt.
 
-The Home Thread is not a stored pointer. It is the bot's newest `home` session,
-created when there is none (`BotService.ensureHomeThread`), so a deleted or
-cleaned-up session cannot leave a bot without one. `/new`, or a new session in
-the bot's home, starts the next one; a harness change rotates it too.
-Rotation moves the old thread's work sessions, their messages and read
-positions to the new thread (`CollaborationStore.continueSession`) after a
-self-learning review of the old one.
+The visible conversation has a stable ID (`bot-home:<botId>`). The current
+Home Thread is a default for operations that still need a single session.
+The router can address another Home session without replacing the current
+one. An explicit `/new` or a fork creates a peer with its own work sessions.
+Forks reuse conversation context and leave supervision with the parent.
+Only a replacement that continues an existing thread moves its collaboration
+grants, messages and read positions (`CollaborationStore.continueSession`).
 
 ## What a bot session starts with
 
@@ -108,11 +108,11 @@ with no soul, user file or index.
 
 | Session | Soul, `USER.md`, index | Bot's memory and tools | Bot-only tools | May start work sessions |
 |---|---|---|---|---|
-| Home | yes | yes | `bot_*` (main bot), `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
+| Home | yes | yes | `bot_home_read`, `bot_home_post`, `bot_session_list`, `bot_session_read`, `bot_session_handoff`, `bot_*` (main bot), `notify_user`, `room_send`, `room_read`, `work_session_answer`, `bot_action`, `bot_behavior` (omits `widget_show` and `session_suggest_task`) | yes |
 | Run (a routine) | yes | yes | `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
 | Room (a seat) | yes | yes | `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
 | Evolution review (work session in Bot Home) | yes | yes | `bot_behavior`, `bot_action` | no |
-| Work | no | yes | none | no |
+| Work | no | yes | none (`bot_action`/`bot_behavior` only when cwd is `BOT_HOME`) | no |
 
 ## Memory
 
@@ -198,20 +198,20 @@ page lists a bot's routines with a switch.
 
 ## Reaching the user
 
-Bot turns raise no completion banner; the bot's row shows an unread count, the
-number of its replies, result cards and `notify_user` messages the user has not
-seen. Every reply that finishes off screen adds one and any read clears it, on
-desktop and phone alike, because both happen where the read receipt is written
-(`setSessionSeenReceipt`).
+Bot turns raise no completion banner. Desktop sidebar and contact previews
+use the latest completed public Bot post. `botHomeSummaries` counts non-user
+entries after the most recent user entry or read position across devices,
+whichever is later. The Home API also retains individual read positions.
+Session unread counts apply only to legacy bots without a Home record.
+`searchBotMessages` searches the public Home log and returns a stable Home
+ID and entry ID. Private session output stays out of previews and search.
 
-`notify_user` is for when the bot cannot continue without the user. The host
-routes it under the `agent` notification kind (`NotificationService.notifyAgent`)
-with the bot's name as the sender and a link to its Home Thread; it is not
-dropped when the app is focused or a phone is connected, a bot may send only a
-few per half hour, and the message stays in the Home Thread. A bot's pending
-approval goes out the same way, and host confirm cards opened in a bot's
-session never time out (`setHostConfirmWaitsForever`). A restart ends a
-waiting turn as for any session.
+`notify_user` sends a separate external alert through
+`NotificationService.notifyAgent` with the bot's name and a link to Home.
+Use it when progress requires the user's attention. It is rate limited and
+creates no Home entry or unread count. A pending approval uses the same
+notification channel. Host confirm cards in bot sessions wait indefinitely
+(`setHostConfirmWaitsForever`). A restart ends a waiting turn.
 
 Channels sit behind `NotificationChannel`, one dispatch path with a switch per
 channel (Settings → General → Notifications). Besides the desktop banner,
@@ -899,25 +899,15 @@ credentials (`bots/bot-node.ts`):
   gets fresh copies of the three files in the node's home, so edits to `SOUL.md`
   go through the bot's Activity Panel Bot Info tab and edits to shared `USER.md`
   and `MACHINE.md` go through Settings → Agent → Bots.
-- **Home Thread.** Opening the bot (`BotService.openHome`) creates the session
-  on the node through the environment gateway with the bot's launch prompt as
-  `systemPromptAppend` and `bot: { botId, role }`. The node keeps both on the
-  session (`NodeSessionRecord.botOwner`), so its prompt survives a node restart.
-  This desktop records the session in `bot_node_sessions`, keyed by node and
-  harness: a harness change or another node starts a new Home Thread when the
-  bot is next opened. Opening the bot shows its panel whether or not that
-  harness is enabled. A Home Thread that starts is the chat. When it cannot
-  start, Bot Home is the whole window, the reason stays on that page, and the
-  session that was open before it is not left on screen. The node must be
-  connected to start the Home Thread; it records the session even when the
-  harness is not ready, and refuses a turn until
-  `superone harness enable` has made it ready.
-- **Reaching the user.** The node offers `notify_user` to a bot's own sessions
-  and nothing else. The call comes back as a Host Action and is answered by
-  `notifyUserFromNode`, only for a session this desktop started there for that
-  bot, from the node it is bound to; the allowance and channels are the same.
-  It adds to the bot's unread count, and opening the Home Thread clears it. The
-  message is not written into the node's transcript.
+- **Home.** The desktop keeps the visible log. Node sessions store the
+  launch prompt and `botOwner` across restarts. The desktop tracks them in
+  `bot_node_sessions` and checks the node's `botExplicitHome` capability
+  before using the Home tool profile. Dispatch validates the selected
+  session's bot, environment, harness and role. Commands address the active
+  connection to that environment. Only explicit posts enter the Home log.
+  Saved templates resolve against the originating node's template store.
+  Remote native galleries that would require reading a node path on the
+  desktop are unsupported. External alerts link to the stable Home.
 - **Routines.** They live and run on the node
   (`packages/runtime/src/automations/service.ts`), so they fire while this
   desktop sleeps. The main bot creates one with `automation_apply` naming the
@@ -967,9 +957,8 @@ credentials (`bots/bot-node.ts`):
   routine's result row stays in the Home Thread either way. The desktop
   accepts it from a run session the node started when the node's record names
   a bot bound to that node.
-- **Unread.** A reply that finishes in the Home Thread counts one unread from
-  the node's session activity, and the node recording it as seen, on this
-  desktop or a phone, clears it (`observeNodeBotActivity`).
+- **Unread.** Home badges use public entries and shared read progress.
+  Legacy session receipts apply only until the Home log exists.
 - **Work sessions.** The node holds them to the bot's home
   (`apps/cli/src/session/bot-launch-policy.ts`): spawns only, a cwd inside
   the home and no host-made worktree, the bot's permission mode as the
@@ -1071,9 +1060,8 @@ same limits.
 - **Its own credentials.** The user signs in to the harness and the forge
   inside the sandbox, from a terminal on its node under Remote Control, and runs
   `superone harness enable <harness>` there. The bot's panel opens before that.
-  A Home Thread that starts is the chat; one that cannot start leaves only Bot
-  Home on screen, with the reason kept there. Its Home Thread is recorded, and
-  a turn waits until the harness is ready.
+  Home remains visible while the sandbox starts. Execution requires a
+  ready harness and the same explicit Home capability as a paired node.
 - **Lifecycle.** Creating a sandbox bot builds its image first
   (`SandboxManager.ensureImage`). The bot is recorded only after that build
   succeeds, and its container is started before the bot is shown. A start that
@@ -1120,36 +1108,129 @@ same limits.
 ## On the phone
 
 The desktop serves `bots.list`, `bots.openHome`, and the stable Home RPC family
-(`bot.home.open`, `bot.home.read`, `bot.home.subscribe`, `bot.home.send`,
+(`bot.home.open`, `bot.home.read`, `bot.home.subscribe`,
+`bot.home.attachment`, `bot.home.stageAttachment`, `bot.home.send`, `bot.home.launchSuggestion`,
 `bot.home.reply`, `bot.home.markRead`, `bot.home.cancel`) to authenticated
 paired clients (`node-host/desktop-bot-methods.ts`). Caller identity is derived
 solely from the authenticated RPC client context, never from request payloads.
-Mobile clients (`apps/mobile/src/bot-home-client.ts`) negotiate `bot.home.open`
-via the environment descriptor and fall back cleanly to `bots.openHome` on
-older hosts.
+The host stages images and documents under opaque `refId`s and deduplicates
+retries using `stagingKey`. RPC callers cannot supply a local path. The limit
+per attachment is 25 MiB locally and 10 MiB for a node. Reads check the
+principal, Bot, user entry, attachment identity, destination environment,
+revocation, file size and content hash. A missing or changed file is reported
+as unavailable. The router sees metadata only. The selected session receives
+inline images within its input limits and references to staged files for
+other attachments. Node file delivery uses `workspace.writeFile` and keeps
+desktop paths out of the node prompt.
 
-## Programmable Home and System One runtime
+Mobile clients (`apps/mobile/src/bot-home-client.ts`) negotiate
+`bot.home.open` via the environment descriptor and fall back cleanly to
+`bots.openHome` on older hosts.
 
-A bot's Home is independent of individual harness sessions. The default
-message pipeline runs `evolution`, `topic` and `send-to-home-session` in
-order. A Behavior may reply directly and stop. When a pipeline fails before
-any observed side effect or leaves a message unhandled, the router tries
-the default agent. After a reply, Action, KV write or handoff, a failure
-ends that branch and surfaces an error. Invocations and behavior logs name
-the loaded revision. Logs persist operation kinds without request bodies,
-session transcripts, decision inputs or KV values.
+## Programmable Home, concurrent sessions, and explicit posts
+
+A bot's Home is one durable conversation (`bot_home_entries`,
+`bot_home_requests`, `bot_home_invocations`, `bot_home_attachments`,
+`bot_home_suggestions`) decoupled from individual underlying Home sessions.
+Multiple concurrent Home sessions may run side by side without auto-publishing
+raw session transcripts to Home:
+
+- **Explicit publishing (`bot_home_post` and `ctx.home.post`).** Every visible
+  Bot entry in Home passes through a single shared host validation and
+  preparation path (`bot-home-post-prep.ts` — resolving saved templates,
+  preparing native widget payloads, checking authorized file roots, and
+  verifying `appView` references against the real owned MCP App instance on the
+  originating session/environment, failing closed on forged or foreign
+  references) before committing atomically via `bot-home-posts.ts`. Bot Home
+  sessions expose `bot_home_read`, `bot_home_post`, `bot_session_list`,
+  `bot_session_read`, and `bot_session_handoff` while omitting and rejecting
+  `widget_show` and `session_suggest_task` on both local desktop and remote CLI
+  nodes (`botExplicitHome` capability). `bot_home_post` and
+  `bot_session_handoff` are main-thread-only. Silent turns, progress-only
+  updates, combined replies, and multiple distinct posts per request are all
+  valid; there are no post-count checks, automatic reminders, or transcript
+  fallbacks. `notify_user` remains an independent external alert signal and
+  never commits a Home entry. Live clients progressively reveal committed
+  prose and show the card after the text. Reduced motion and history loads
+  show the full post immediately.
+- **Request ownership and handoff.** Each user request has one authoritative
+  owning Home session (`(environmentId, sessionId)` + `ownerGeneration`).
+  `bot_session_handoff` transfers ownership before an irreversible side effect
+  and fences late posts or terminal completions from the prior owner. Posts
+  carry optional `postKey` idempotency keys; for `@native/ui/task-suggestion`
+  cards, the host always ignores caller-supplied IDs, derives or generates a
+  Home-bound `suggestionId`, inserts the entry and `bot_home_suggestions` row
+  in one transaction, and emits change events only after commit.
+- **15-event Behavior pipeline.** `packages/shared/src/bot-events.ts` defines
+  all 15 lifecycle events (`bot_created`, `bot_updated`, `bot_paused`,
+  `bot_resumed`, `bot_archived`, `bot_restored`, `message_received`,
+  `message_routed`, `message_posted`, `session_created`, `session_resumed`,
+  `session_control_changed`, `session_settled`, `turn_started`,
+  `turn_finished`), including local Work session creation (`collaboration-start.ts`)
+  and non-review Work session turns (`sessions.onAny`). Omitted or empty event
+  subscriptions incur zero script or model runs
+  (`BotBehaviorsService.hasEventSubscription`). `BotEventDispatcher` serializes
+  lifecycle events per bot and session events per session, deduplicates
+  overlapping resume/flush deliveries, re-checks pause/archive state across
+  async subscription checks, resumes pending deliveries on host startup,
+  buffers events while paused or archived for ordered replay before
+  `bot_resumed` / `bot_restored`, discards buffered events on permanent purge,
+  and prevents recursive `message_posted` loops. Paired remote nodes and
+  managed sandboxes do not yet run local Behavior pipelines or forward remote
+  Work session lifecycle events to the desktop dispatcher.
+- **Default routing (`session-router` + `dispatch`).** The default
+  `message_received` pipeline runs `evolution`, `session-router`, and
+  `dispatch` (`packages/runtime/src/bot/behavior-templates.ts`).
+  `session-router` writes no pre-dispatch KV, honors explicit `/new`, resolves
+  quoted reply targets by entry identity (including targets outside the recent
+  20-session window via `ctx.sessions.inspect`), preserves quoted `contextIds`
+  across fallback paths, tracks actual accepted destinations (including forks
+  and post-correction handoffs) separately from `router.primaryTaskSessionId`,
+  limits unquoted attachment-only continuity to recently active sessions while
+  routing delayed unrelated uploads through Decision, and otherwise chooses
+  among active Home sessions. The Decision context is capped at 14,000
+  characters. It prioritizes incoming text and the quote, includes up to
+  eight attachment descriptions and keeps space for the most recent
+  public posts. Candidates carry the first and recent user inputs, any
+  existing summary, worker titles and runtime state. No extra model call
+  generates a summary. The host masks recognizable credentials in Decision
+  context and keeps the original inputs for the receiving session.
+  A single routing decision selects a destination. The Home model interprets
+  successive messages together and can hand off before taking action.
+- **User-launched suggestions (`@native/ui/task-suggestion`).** Ordinary
+  sessions may publish `@native/ui/task-suggestion` via `widget_show` with the
+  ordinary agent/settings picker and independent launch (preserving historical
+  `session_suggest_task` rows). In Bot Home, host-bound cards (`homeBound: true`)
+  backed by `bot_home_suggestions` rows invoke `bot.home.launchSuggestion`,
+  deduplicating concurrent clicks across devices and starting a Bot-managed
+  Home request; rendering, reload, or replay never auto-launches.
+
+### Updating custom Behaviors
+
+The new contract preserves Home history and requires updating old custom
+pipelines. Change the manifest key and event guard from `message` to
+`message_received`. Replace `ctx.home.send` with
+`ctx.sessions.send({ event, target, contextIds })` and `ctx.home.reply`
+with `ctx.home.post`. There are no legacy aliases or automatic rewrites.
+List eligible candidates with `ctx.sessions.list({ role: 'home' })`.
+Use `ctx.sessions.inspect` for an individual target and `ctx.sessions.read`
+for a bounded read. Keep `ctx.sessions.spawn` for learning. Run the paired
+tests and a dry run before deploying the updated revision.
+
+### Execution and recovery
 
 Live Behaviors and Actions run in separate Node processes with the local
 bot's operating-system permissions. The host terminates an expired script
 and cancels nested Action calls. The task deadline applies to direct
-Behavior replies and KV writes too. Before starting a review the host
+Behavior posts and KV writes too. Before starting a review the host
 reserves an estimate of the prompt tokens. Before publishing it checks
 current limits and any usage reported so far.
 Waiting for an accepted Home or review turn uses the task's lifecycle.
 Review sessions are associated with the originating invocation before
 sending, so cancellation can interrupt them and a restart does not replay
 the same manual command. A local Home request that may have already run
-an Action or changed KV is stopped for inspection after a crash.
+an Action or changed KV is reconciled to terminal failure after a crash
+without fabricating posts.
 
 Edits under `behaviors/` and `actions/` are drafts. Committing captures
 Action sources and referenced versions in the Behavior revision. Deployment
@@ -1170,9 +1251,10 @@ caches stay on the source machine.
 
 ## Not built yet
 
-Live provider quality benchmarks and physical mobile end-to-end verification
-remain open; see [bot-evolution.md](../plans/bot-evolution.md) for current
-verification scope and limits.
+The offline routing evaluation uses a deterministic scorer to compare
+titles, user history, public posts and summaries. Live provider quality,
+latency, cache savings and cost per resolved request still need measurement.
+Physical mobile and paired-node end-to-end verification remains open.
 
 A room has no way to
 address every member at once: each bot is mentioned by name. A bot on a node

@@ -109,9 +109,13 @@ The host that holds the grant orchestrates.
 
 ## Bot Home context policy
 
-Bot Home conversations separate Home identity from underlying sessions.
-Programmatic routers in `BOT_HOME/system-one/router.ts` can inspect session
-context usage, estimated cache state, bounded archive reads, and recorded task
-alternatives (`packages/runtime/src/bot/context-policy.ts`) to choose between
-continuing a compatible session, starting fresh (`/new`), or handing off
-selected context while keeping pending interactions bound to their owners.
+Bot Home conversations separate durable Home identity from underlying Home
+sessions. The default `dispatch` Behavior (`packages/runtime/src/bot/behavior-templates.ts`)
+and custom Behaviors use `ctx.sessions.list` (metadata-only, without waking
+unloaded sessions), `ctx.sessions.inspect`, `ctx.sessions.read`, and
+`ctx.sessions.send` to route each request to a compatible active session,
+fork a compatible parent session when independent exploration is needed, or
+start a fresh session (`/new` or settled quotes) with selected Home entry
+context (`contextIds`). Active Home sessions can also transfer ownership
+before an irreversible side effect via `bot_session_handoff`, while pending
+interactions stay bound to their owning session or run.

@@ -118,6 +118,10 @@ state.
   without an iframe, using a safe expression evaluator (`{{ expr }}`) and
   `TranscriptStateProvider`-backed state that survives streaming updates without
   control snap-back.
+- **User-launched task suggestions (`@native/ui/task-suggestion`) and Bot Home explicit publishing**:
+  - In ordinary sessions, `widget_show({ template: '@native/ui/task-suggestion', data: { title, tldr, prompt, cwd? } })` issues a host-generated UUID `taskId` (without `homeBound` or `botId`) and renders the ordinary `SuggestedTaskToolBlock` / `SuggestedTaskCard` with the agent/settings picker and independent `session.launchSuggestedTask` flow, preserving historical `session_suggest_task` transcript rows alongside it.
+  - Bot Home sessions omit and reject `widget_show` and `session_suggest_task`, publishing widgets, saved templates (resolved and validated through the shared `bot-home-post-prep.ts` path), native cards, and verified MCP App views explicitly through `bot_home_post` or `ctx.home.post` (automatic turn-end media galleries are disabled in Bot Home while ordinary sessions remain unchanged).
+  - Only host-bound Bot Home suggestion cards (`homeBound: true`, backed by host-generated `suggestionId` rows inserted atomically with the Home entry in `bot_home_suggestions`) render `BotTaskSuggestionCard` and launch a Bot-managed Home request via `bot.home.launchSuggestion`; rendering, reload, or replay never auto-launches.
 
 A subagent's card stays a summary on desktop and phone: a widget call in it is a
 `WidgetToolRow` ("Widget Generated" and the title), Claude and Codex alike. The

@@ -469,12 +469,26 @@ reopens capture. See [mobile voice](../features/mobile-codex-realtime-voice.md).
 ## Bot Home and Node Program RPCs
 
 Authenticated paired phones access a bot's Home through the desktop's
-`bot.home.*` RPC family (`open`, `read`, `subscribe`, `send`, `reply`,
-`markRead`, `cancel`). `desktop-bot-methods.ts` resolves the caller principal
-exclusively from the authenticated RPC connection (`phone:<fingerprint>` or
-`desktop:owner`) and separates Home authorization from session control lease
-checks. Paired nodes and sandboxes expose `bot.program.*` (`start`, `route`,
-`inspect`, `resume`, `stop`, `revisions`, `events`) via `NodeBotProgramService`
-while the desktop remains the single authoritative Home writer; node events
-carry monotonic IDs until acknowledged and deduplicate retries by
-`invocationId`.
+`bot.home.*` RPC family (`open`, `read`, `subscribe`, `attachment`, `stageAttachment`,
+`send`, `launchSuggestion`, `reply`, `markRead`, `cancel`).
+`desktop-bot-methods.ts` resolves the caller principal exclusively from the
+authenticated RPC connection (`phone:<fingerprint>` or `desktop:owner`),
+rejects raw host paths on remote attachment staging/sends in favor of
+server-owned opaque `refId`s (with deterministic `stagingKey` retry reuse for
+images and non-image documents), and separates Home authorization from session
+control lease checks. Home history and change replay carry small image
+previews. Opening an attachment fetches its original via `bot.home.attachment`
+with `session:read`. The host checks the Bot, user entry, attachment ID,
+environment and current grant on every fetch. WebView text quotes forward paired `{ text, messageId }`
+(`replyToEntryId` + `quoteText`) through `native-actions.ts`, and
+`@native/ui/task-suggestion` cards launch via `launchBotHomeSuggestion` →
+`bot.home.launchSuggestion` with cross-device deduplication. Paired nodes and
+sandboxes advertise `botExplicitHome: true` once they expose the explicit Bot
+Home tool profile (`bot_home_read`, `bot_home_post`, `bot_session_list`,
+`bot_session_read`, `bot_session_handoff` without `widget_show` or
+`session_suggest_task`) and route those calls to the authoritative desktop via
+Host Actions. Remote lifecycle limitation: paired remote nodes and managed
+sandboxes do not yet execute local Behavior event pipelines or forward remote
+Work session lifecycle events (`session_created`, `turn_started`,
+`turn_finished`, `session_settled`) back into the desktop
+`BotEventDispatcher`.

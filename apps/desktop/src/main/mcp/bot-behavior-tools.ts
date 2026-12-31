@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type {
-  BotBehaviorMode,
-  BotBehaviorRunLog,
-  BotBehaviorTestResult,
-  BotPipelineEventType,
+import {
+  BOT_BEHAVIOR_EVENT_BY_TYPE,
+  type BotBehaviorMode,
+  type BotBehaviorRunLog,
+  type BotBehaviorTestResult,
+  type BotPipelineEventType,
 } from '@superone/shared/bot-program'
 import { botActionsDir, botBehaviorsDir, listTestFiles } from '@superone/runtime/bot'
 import type { BotBehaviorsService } from '../bots/bot-behaviors-service'
@@ -231,7 +232,7 @@ export async function executeBotBehavior(
       const wantsPipeline = args.scope === 'pipeline' || (!args.target && Boolean(args.eventType))
       if (wantsPipeline) {
         const result = await behaviors.dryRunPipeline(botId, {
-          eventType: args.eventType ?? 'message',
+          eventType: args.eventType ?? 'message_received',
           event: args.event,
           state: args.state,
           initialKv: args.kv,
@@ -253,9 +254,7 @@ export async function executeBotBehavior(
         ? resolveActionDryRunTarget(homePath, args.target)
         : args.target.trim().replace(/\\/g, '/')
       const event = args.event ?? (scope === 'behaviors' && args.eventType
-        ? (args.eventType === 'message'
-            ? { type: 'message', text: 'ping' }
-            : { type: 'session_settled', role: 'work', sessionId: 'dry-run-session', status: 'completed' })
+        ? BOT_BEHAVIOR_EVENT_BY_TYPE[args.eventType].examplePayload
         : undefined)
       const result = await behaviors.dryRun(botId, {
         scope,

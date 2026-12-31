@@ -13,15 +13,21 @@ import type {
   BotPipelineManifest,
   BotPipelineStep,
 } from '@superone/shared/bot-program'
-import { isPipelineParallel, normalizePipelineNode } from '@superone/shared/bot-program'
+import {
+  BOT_BEHAVIOR_EVENT_BY_TYPE,
+  BOT_PIPELINE_EVENT_TYPES,
+  isBotPipelineEventType,
+  isPipelineParallel,
+  normalizePipelineNode,
+} from '@superone/shared/bot-program'
 
 import {
   BOT_BEHAVIORS_DIR,
   BOT_ACTIONS_DIR,
-  INITIAL_TOPIC_BEHAVIOR_SOURCE,
-  INITIAL_TOPIC_TEST_SOURCE,
-  INITIAL_SEND_TO_HOME_SESSION_SOURCE,
-  INITIAL_SEND_TO_HOME_SESSION_TEST_SOURCE,
+  INITIAL_SESSION_ROUTER_BEHAVIOR_SOURCE,
+  INITIAL_SESSION_ROUTER_TEST_SOURCE,
+  INITIAL_DISPATCH_BEHAVIOR_SOURCE,
+  INITIAL_DISPATCH_TEST_SOURCE,
   INITIAL_EVOLUTION_SHARED_SOURCE,
   INITIAL_EVOLUTION_MESSAGE_SOURCE,
   INITIAL_EVOLUTION_SESSION_SETTLED_SOURCE,
@@ -32,20 +38,23 @@ import {
 export * from './behavior-templates'
 
 export const BOT_PIPELINE_FILE = 'pipeline.json'
-export const BOT_TOPIC_BEHAVIOR_ID = 'topic'
-export const BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID = 'send-to-home-session'
+export const BOT_SESSION_ROUTER_BEHAVIOR_ID = 'session-router'
+export const BOT_DISPATCH_BEHAVIOR_ID = 'dispatch'
 export const BOT_EVOLUTION_BEHAVIOR_ID = 'evolution'
 export const BOT_BEHAVIOR_ENTRY_FILE = 'index.ts'
 export const BOT_BEHAVIOR_TEST_FILE = 'index.test.ts'
 export const DEFAULT_BEHAVIOR_TIMEOUT_MS = 30_000
-export const BOT_PIPELINE_EVENTS: readonly BotPipelineEventType[] = ['message', 'session_settled']
+export const BOT_PIPELINE_EVENTS: readonly BotPipelineEventType[] = BOT_PIPELINE_EVENT_TYPES
 
 export const INITIAL_PIPELINE_MANIFEST: BotPipelineManifest = {
-  message: [
+  message_received: [
     BOT_EVOLUTION_BEHAVIOR_ID,
-    BOT_TOPIC_BEHAVIOR_ID,
-    BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID,
+    BOT_SESSION_ROUTER_BEHAVIOR_ID,
+    BOT_DISPATCH_BEHAVIOR_ID,
   ],
+  message_routed: [],
+  message_posted: [],
+  turn_finished: [],
   session_settled: [
     BOT_EVOLUTION_BEHAVIOR_ID,
   ],
@@ -82,14 +91,14 @@ export function behaviorTestPath(behaviorsDir: string, id: string): string {
 export function defaultBehaviorFiles(): Record<string, string> {
   return {
     [BOT_PIPELINE_FILE]: `${JSON.stringify(INITIAL_PIPELINE_MANIFEST, null, 2)}\n`,
-    [behaviorEntryRelPath(BOT_TOPIC_BEHAVIOR_ID)]: INITIAL_TOPIC_BEHAVIOR_SOURCE,
-    [behaviorTestRelPath(BOT_TOPIC_BEHAVIOR_ID)]: INITIAL_TOPIC_TEST_SOURCE,
-    [behaviorEntryRelPath(BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID)]: INITIAL_SEND_TO_HOME_SESSION_SOURCE,
-    [behaviorTestRelPath(BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID)]: INITIAL_SEND_TO_HOME_SESSION_TEST_SOURCE,
+    [behaviorEntryRelPath(BOT_SESSION_ROUTER_BEHAVIOR_ID)]: INITIAL_SESSION_ROUTER_BEHAVIOR_SOURCE,
+    [behaviorTestRelPath(BOT_SESSION_ROUTER_BEHAVIOR_ID)]: INITIAL_SESSION_ROUTER_TEST_SOURCE,
+    [behaviorEntryRelPath(BOT_DISPATCH_BEHAVIOR_ID)]: INITIAL_DISPATCH_BEHAVIOR_SOURCE,
+    [behaviorTestRelPath(BOT_DISPATCH_BEHAVIOR_ID)]: INITIAL_DISPATCH_TEST_SOURCE,
     [behaviorEntryRelPath(BOT_EVOLUTION_BEHAVIOR_ID)]: INITIAL_EVOLUTION_BEHAVIOR_SOURCE,
     [`${BOT_EVOLUTION_BEHAVIOR_ID}/shared.ts`]: INITIAL_EVOLUTION_SHARED_SOURCE,
-    [`${BOT_EVOLUTION_BEHAVIOR_ID}/message.ts`]: INITIAL_EVOLUTION_MESSAGE_SOURCE,
-    [`${BOT_EVOLUTION_BEHAVIOR_ID}/message.test.ts`]: INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE,
+    [`${BOT_EVOLUTION_BEHAVIOR_ID}/message_received.ts`]: INITIAL_EVOLUTION_MESSAGE_SOURCE,
+    [`${BOT_EVOLUTION_BEHAVIOR_ID}/message_received.test.ts`]: INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE,
     [`${BOT_EVOLUTION_BEHAVIOR_ID}/session_settled.ts`]: INITIAL_EVOLUTION_SESSION_SETTLED_SOURCE,
     [`${BOT_EVOLUTION_BEHAVIOR_ID}/session_settled.test.ts`]: INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE,
   }
@@ -171,7 +180,15 @@ function validateSteps(
 
 export function validatePipelineManifest(raw: unknown): { ok: true; value: BotPipelineManifest } | { ok: false; error: string } {
   if (!isPlainRecord(raw)) return { ok: false, error: 'pipeline.json must be a JSON object.' }
-  const manifest: BotPipelineManifest = { message: [], session_settled: [] }
+  for (const key of Object.keys(raw)) {
+    if (key === 'message') {
+      return { ok: false, error: 'pipeline.json uses unsupported legacy event key "message". Replace it with "message_received".' }
+    }
+    if (!isBotPipelineEventType(key)) {
+      return { ok: false, error: `pipeline.json contains unknown event key "${key}".` }
+    }
+  }
+  const manifest: BotPipelineManifest = {}
   for (const eventType of BOT_PIPELINE_EVENTS) {
     const list = raw[eventType]
     if (list === undefined) continue
@@ -184,7 +201,7 @@ export function validatePipelineManifest(raw: unknown): { ok: true; value: BotPi
 
 export function readPipelineManifest(behaviorsDir: string): { ok: true; value: BotPipelineManifest } | { ok: false; error: string } {
   const filePath = join(behaviorsDir, BOT_PIPELINE_FILE)
-  if (!existsSync(filePath)) return { ok: true, value: { message: [], session_settled: [] } }
+  if (!existsSync(filePath)) return { ok: true, value: {} }
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as unknown
     return validatePipelineManifest(parsed)
@@ -494,7 +511,7 @@ export async function dryRunBehaviorFile(input: {
     }
   }
   try {
-    const event = input.event ?? (input.scope === 'behaviors' ? { type: 'message', text: 'ping' } : {})
+    const event = input.event ?? (input.scope === 'behaviors' ? BOT_BEHAVIOR_EVENT_BY_TYPE.message_received.examplePayload : {})
     const checked = await checkBotScript(baseDir, absPath, {
       event, type: input.scope === 'behaviors' && isPlainRecord(event) ? String(event.type) : undefined,
       botInfo: input.botInfo, initialKv: input.initialKv, state: input.state,
@@ -554,11 +571,10 @@ export async function dryRunBehaviorPipeline(input: {
   }
 
   const kvStore = new Map<string, unknown>(Object.entries(input.initialKv ?? {}))
+  const baseExample = BOT_BEHAVIOR_EVENT_BY_TYPE[input.eventType].examplePayload
   const eventPayload = isPlainRecord(input.event)
-    ? { type: input.eventType, ...input.event }
-    : input.eventType === 'message'
-      ? { type: 'message', text: 'ping' }
-      : { type: 'session_settled', role: 'work', sessionId: 'dry-run-session', status: 'completed' }
+    ? { ...baseExample, ...input.event, type: input.eventType }
+    : { ...baseExample }
 
   const runSequence = async (
     steps: BotPipelineStep[],

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
-import { flattenPipelineNodes, type BotBehaviorTestFileResult } from '@superone/shared/bot-program'
+import { BOT_BEHAVIOR_EVENT_BY_TYPE, flattenPipelineNodes, type BotBehaviorTestFileResult } from '@superone/shared/bot-program'
 import {
   BOT_PIPELINE_EVENTS,
   behaviorEntryPath,
@@ -148,7 +148,8 @@ export async function verifyRelease(
   await validateTests('behaviors', dir)
   for (const type of BOT_PIPELINE_EVENTS) {
     const nodes = flattenPipelineNodes(manifest.value[type] ?? []).filter((node) => node.enabled !== false)
-    if (type === 'message' && !nodes.length) throw new Error('Missing message behavior')
+    if (type === 'message_received' && !nodes.length) throw new Error('Missing message_received behavior')
+    if (nodes.length === 0) continue
     const dry = await dryRunBehaviorPipeline({
       botHomePath: home,
       baseDir: dir,
@@ -161,15 +162,11 @@ export async function verifyRelease(
       if (view.source === undefined) throw new Error('Missing behavior file: ' + view.handlerFile)
       if (!view.testFile) throw new Error(`Missing paired test: ${view.handlerFile}`)
       if (view.actionsRevision) releasedActions(dir, view.actionsRevision)
-      // A stop in a previous step can hide an invalid handler from the dry run.
       if (!dry.steps.some((step) => step.behaviorId === node.id)) {
         const checked = await checkBotScript(dir, behaviorEntryPath(dir, node.id), {
           type,
           validateAction: validateCalls(),
-          event:
-            type === 'message'
-              ? { type, text: 'ping' }
-              : { type, role: 'work', sessionId: 'dry-run-session', status: 'completed' },
+          event: BOT_BEHAVIOR_EVENT_BY_TYPE[type].examplePayload,
         })
         if (checked.actionsRevision) releasedActions(dir, checked.actionsRevision)
       }

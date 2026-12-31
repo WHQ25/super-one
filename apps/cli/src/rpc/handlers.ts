@@ -110,6 +110,7 @@ const CLI_CAPABILITY_FLAGS: HostCapabilityFlags = {
   hostActionV1: true,
   botRoomTools: true,
   botPause: true,
+  botExplicitHome: true,
 }
 
 /** Every method only the CLI node serves (`dispatchCliRpc`). */

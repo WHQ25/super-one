@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { runDatabaseMigrations } from '../db/database-migrations'
 import { saveSessionState } from '../db/db-sessions'
 import { getBotSessionRole } from '../db/db-bot-home'
+import { assertAndRecordActiveSessionToolEffect } from './bot-home-side-effects'
 import type { BotRow } from '../db/db-bots'
 import type { SessionManager } from '../session/types'
 import type { BotService } from './bot-service'
@@ -201,22 +202,22 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
     hostTest.db.prepare('DELETE FROM bot_home_entries WHERE bot_id = ?').run('bot-host')
     hostTest.db.prepare('UPDATE bot_homes SET legacy_migrated = 1 WHERE bot_id = ?').run('bot-host')
     const beforeReopen = host.home.sendHome({ botId: 'bot-host', clientMessageId: 'new-before-reopen', text: 'brand new message before reopen' }, desktopPrincipal)
-    await host.router.dispatchHomeSend({
+    const run = await host.router.dispatchHomeSend({
       botId: 'bot-host',
       requestId: beforeReopen.request.requestId,
       invocationId: beforeReopen.invocation.invocationId,
       principal: desktopPrincipal,
     })
+    expect(run?.error).toBeUndefined()
     expect(getBotSessionRole(hostTest.db, 'legacy-home-1')?.role).toBe('home')
+    expect(host.home.readHome({ botId: 'bot-host' }, desktopPrincipal).entries.some((e) => e.text === 'post-takeover reply')).toBe(false)
 
     host.home.openHome('bot-host', desktopPrincipal)
     const afterMisMarkedBackfill = host.home.readHome({ botId: 'bot-host' }, desktopPrincipal)
     const texts = afterMisMarkedBackfill.entries.map((e) => e.text)
     expect(texts).toContain('brand new message before reopen')
-    expect(texts).toContain('post-takeover reply')
     expect(texts).toContain('array content user message')
     expect(texts).toContain('wrapped content assistant reply')
-    expect(texts.filter((t) => t === 'post-takeover reply')).toHaveLength(1)
     expect(texts.some((t) => t.includes('internal hidden') || t.includes('tool_use'))).toBe(false)
     expect(texts.some((t) => t.includes('must not duplicate'))).toBe(false)
   })
@@ -355,12 +356,16 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
       ),
     ).toThrow(/not allowed to write/)
 
+    const stagedImg = host.home.stageAttachment(
+      { botId: 'bot-host', id: 'img-1', name: 'sample.png', sourcePath: imgPath, mimeType: 'image/png' },
+      desktopPrincipal,
+    )
     const sent = host.home.sendHome(
       {
         botId: 'bot-host',
         clientMessageId: 'client-wire-1',
         text: 'hello with image',
-        attachments: [{ id: 'img-1', name: 'sample.png', path: imgPath, mimeType: 'image/png' }],
+        attachments: [stagedImg],
       },
       desktopPrincipal,
     )
@@ -383,7 +388,7 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
       expect(qItem?.questions).toHaveLength(2)
       expect(qItem?.questions?.[1]?.options?.map((o) => o.label)).toEqual(['yes', 'no'])
       expect(planItem?.interactionKind).toBe('plan_approval')
-    })
+    }, { timeout: 5000 })
 
     leaseOwned = false
     await expect(
@@ -445,8 +450,7 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
       principal: desktopPrincipal,
     })
     await vi.waitFor(() => {
-      const entries = host.home.readHome({ botId: 'bot-host' }, desktopPrincipal).entries
-      expect(entries.some((e) => e.invocationId === sentQueued.invocation.invocationId && e.status === 'streaming')).toBe(true)
+      expect(host.home.getInvocationStatus(sentQueued.invocation.invocationId)).toBe('running')
     })
     await host.home.cancelWork({ botId: 'bot-host', taskId: sentQueued.task.taskId }, desktopPrincipal)
     expect(host.home.getInvocationStatus(sentQueued.invocation.invocationId)).toBe('cancelled')
@@ -459,6 +463,7 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
     expect(sentPayloads.map((p) => p.clientMessageId)).toEqual(['client-wire-1'])
     expect((sentPayloads[0]?.images as Array<{ name: string }>)?.[0]?.name).toBe('sample.png')
     expect(host.home.getInvocationStatus(sentQueued.invocation.invocationId)).toBe('cancelled')
+    expect(host.home.readHome({ botId: 'bot-host' }, desktopPrincipal).entries.some((e) => e.text === 'done-after-interactions')).toBe(false)
 
     const sent2 = host.home.sendHome({ botId: 'bot-host', clientMessageId: 'client-cancel-1', text: 'cancel this task' }, desktopPrincipal)
     host.home.linkTaskSession(sent2.task.taskId, { environmentId: 'local', sessionId: 'sess-home-1', projectPath: homePath }, true)
@@ -532,7 +537,7 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
     })
     hostTest.disposers.push(() => host.dispose())
 
-    const res = await host.behaviors.executePipeline('bot-learn-work', 'message', { type: 'message', text: '/learn reply pong to ping' })
+    const res = await host.behaviors.executePipeline('bot-learn-work', 'message_received', { type: 'message_received', text: '/learn reply pong to ping' })
     expect(res.stopped).toBe(true)
     expect(createBotSessionCalls).toEqual([{ role: 'work', title: 'Evolution: reply pong to ping' }])
     expect(createSessionCalls).toHaveLength(1)
@@ -671,5 +676,320 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
     const logsAfterReinit = host2.behaviors.getLogs('bot-evo-1', { eventType: 'session_settled', limit: 50 }).length
     expect(logsAfterReinit).toBe(logsBeforeReinit)
     expect(appendedNotices.length).toBeGreaterThanOrEqual(0)
+  })
+
+  it('M3: reconciles prior-boot accepted turns without fabricating posts and isolates sibling session transcripts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'superone-host-m3-'))
+    hostTest.temps.push(dir)
+    const homePath = join(dir, 'home')
+    mkdirSync(homePath, { recursive: true })
+    hostTest.db = new Database(join(dir, 'm3.db'))
+    runDatabaseMigrations(hostTest.db)
+
+    hostTest.row = {
+      id: 'bot-m3',
+      spec: {
+        version: 1,
+        name: 'M3Bot',
+        description: 'M3 integration test bot',
+        runtime: { harnessId: 'claude', model: 'claude-sonnet-4-6' },
+        computer: { kind: 'host' },
+      },
+      homePath,
+      reviewEnabled: true,
+      pausedAt: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    } as BotRow
+
+    const sentToSessions = new Map<string, string[]>()
+    let sessionSeq = 0
+    const liveSessions = new Map<string, Record<string, unknown>>()
+    const makeFakeSession = (id: string) => {
+      const s = {
+        id,
+        projectPath: homePath,
+        snapshot: { contextTokens: 0, messages: [] },
+        lease: { assertMutation: () => {} },
+        activityStatus: () => 'idle',
+        getPendingInteractions: () => [],
+        interrupt: async () => {},
+        send: async (payload: { content?: string }) => {
+          const list = sentToSessions.get(id) ?? []
+          list.push(payload.content ?? '')
+          sentToSessions.set(id, list)
+        },
+      }
+      liveSessions.set(id, s)
+      return s
+    }
+    const fakeSessions = {
+      getSession: (id: string) => liveSessions.get(id),
+      resumeSession: async (id: string) => liveSessions.get(id) ?? makeFakeSession(id),
+      createSession: (opts: Record<string, unknown>) => makeFakeSession(String(opts.id ?? `m3-sess-${++sessionSeq}`)),
+      disposeSession: async () => {},
+      onAny: () => () => {},
+    } as unknown as SessionManager
+    const fakeBots = {
+      isEnabled: () => true,
+      harnessDisabled: () => false,
+      get: (id: string) => (id === 'bot-m3' ? { id, homeSessionId: 'm3-home-1' } : null),
+      ensureHomeThread: () => {
+        const s = makeFakeSession('m3-home-1')
+        return { sessionId: s.id, projectPath: homePath }
+      },
+      createHomeSession: () => {
+        const s = makeFakeSession(`m3-home-${++sessionSeq}`)
+        return { sessionId: s.id, projectPath: homePath }
+      },
+      sessionBot: (id: string) => (liveSessions.has(id) || id === 'm3-home-1' ? { bot: hostTest.row, role: 'home' } : null),
+      superoneHome: () => dir,
+    } as unknown as BotService
+
+    const host1 = initBotRuntimeHost({ bots: fakeBots, sessions: fakeSessions, sendIpc: () => {} })
+    const ambiguousAccepted = host1.home.sendHome({ botId: 'bot-m3', clientMessageId: 'm3-inflight-ambiguous', text: 'ambiguous crash after acceptance' }, desktopPrincipal)
+    host1.home.claimPendingDispatch(ambiguousAccepted.invocation.invocationId, 'rev-1')
+    host1.home.assignRequestSession(ambiguousAccepted.request.requestId, { environmentId: 'local', sessionId: 'm3-home-1' })
+    host1.home.markInvocationHandoffAccepted(ambiguousAccepted.invocation.invocationId, { environmentId: 'local', sessionId: 'm3-home-1' })
+
+    const claimedUnstarted = host1.home.sendHome({ botId: 'bot-m3', clientMessageId: 'm3-claimed-unstarted', text: 'durably claimed before acceptance' }, desktopPrincipal)
+    host1.home.claimPendingDispatch(claimedUnstarted.invocation.invocationId, 'rev-1')
+    host1.home.assignRequestSession(claimedUnstarted.request.requestId, { environmentId: 'local', sessionId: 'm3-home-1' })
+    host1.dispose()
+
+    liveSessions.clear()
+    const host2 = initBotRuntimeHost({ bots: fakeBots, sessions: fakeSessions, sendIpc: () => {} })
+    hostTest.disposers.push(() => host2.dispose())
+    expect(host2.home.getInvocationStatus(ambiguousAccepted.invocation.invocationId)).toBe('failed')
+    await vi.waitFor(() => {
+      expect(sentToSessions.get('m3-home-1')?.some((c) => c.includes('durably claimed before acceptance'))).toBe(true)
+    }, { timeout: 5000 })
+    expect(sentToSessions.get('m3-home-1')?.some((c) => c.includes('ambiguous crash after acceptance'))).toBe(false)
+    const afterRecoveryEntries = host2.home.readHome({ botId: 'bot-m3' }, desktopPrincipal).entries
+    expect(afterRecoveryEntries.filter((e) => e.authorKind === 'bot')).toHaveLength(0)
+
+    const siblingMsg = host2.home.sendHome({ botId: 'bot-m3', clientMessageId: 'm3-sib', text: 'SECRET_SIBLING_CONTEXT_B' }, desktopPrincipal)
+    host2.home.assignRequestSession(siblingMsg.request.requestId, { environmentId: 'local', sessionId: 'm3-home-b' })
+    host2.home.commitPost({
+      botId: 'bot-m3',
+      homeId: siblingMsg.request.homeId,
+      requestId: siblingMsg.request.requestId,
+      text: 'SECRET_BOT_REPLY_B',
+      sourceRef: { environmentId: 'local', sessionId: 'm3-home-b', projectPath: homePath },
+    })
+    host2.home.completeInvocation(siblingMsg.invocation.invocationId, 'completed', {})
+
+    const reqA = host2.home.sendHome({ botId: 'bot-m3', clientMessageId: 'm3-req-a', text: 'Only A context' }, desktopPrincipal)
+    await host2.router.dispatchHomeSend({
+      botId: 'bot-m3',
+      requestId: reqA.request.requestId,
+      invocationId: reqA.invocation.invocationId,
+      principal: desktopPrincipal,
+    })
+    const allPrompts = [...sentToSessions.values()].flat().join('\n')
+    expect(allPrompts).toContain('Only A context')
+    expect(allPrompts).not.toContain('SECRET_SIBLING_CONTEXT_B')
+    expect(allPrompts).not.toContain('SECRET_BOT_REPLY_B')
+
+    let releaseSideEffectTurn!: () => void
+    const holdSideEffectTurn = new Promise<void>((r) => { releaseSideEffectTurn = r })
+    let toolTurnEntered = false
+    const sideEffectListeners = new Set<(sid: string, event: Record<string, unknown>, replay: boolean) => void>()
+    const sessionWithTools = {
+      id: 'm3-home-tools',
+      projectPath: homePath,
+      snapshot: { contextTokens: 0, messages: [] },
+      lease: { assertMutation: () => {} },
+      activityStatus: () => 'streaming',
+      getPendingInteractions: () => [],
+      interrupt: async () => {},
+      send: async () => {
+        toolTurnEntered = true
+        for (const fn of sideEffectListeners) {
+          fn('m3-home-tools', { type: 'content_delta', messageId: 'm1', delta: { type: 'tool_use', toolUseId: 't1', toolName: 'Read', input: {} } }, false)
+        }
+        await holdSideEffectTurn
+      },
+    }
+    liveSessions.set('m3-home-tools', sessionWithTools)
+    const fakeSessionsWithListeners = {
+      ...fakeSessions,
+      onAny: (cb: (sid: string, event: Record<string, unknown>, replay: boolean) => void) => {
+        sideEffectListeners.add(cb)
+        return () => sideEffectListeners.delete(cb)
+      },
+    } as unknown as SessionManager
+    const host3 = initBotRuntimeHost({ bots: fakeBots, sessions: fakeSessionsWithListeners, sendIpc: () => {} })
+    hostTest.disposers.push(() => host3.dispose())
+    const reqTool = host3.home.sendHome({ botId: 'bot-m3', clientMessageId: 'm3-tool-guard', text: 'check tools' }, desktopPrincipal)
+    host3.home.assignRequestSession(reqTool.request.requestId, { environmentId: 'local', sessionId: 'm3-home-tools' })
+    const toolTurn = host3.router.dispatchHomeSend({
+      botId: 'bot-m3',
+      requestId: reqTool.request.requestId,
+      invocationId: reqTool.invocation.invocationId,
+      principal: desktopPrincipal,
+    })
+    await vi.waitFor(() => {
+      expect(toolTurnEntered).toBe(true)
+    })
+    expect(host3.home.getRequest(reqTool.request.requestId)?.sideEffectRecorded).not.toBe(true)
+    expect(assertAndRecordActiveSessionToolEffect('m3-home-tools', 'session_collab_request', {}).recorded).toBe(true)
+    expect(host3.home.getRequest(reqTool.request.requestId)?.sideEffectRecorded).toBe(true)
+    await expect(
+      host3.router.handoffRequest({
+        botId: 'bot-m3',
+        requestId: reqTool.request.requestId,
+        fromSessionId: 'm3-home-tools',
+        target: { kind: 'new' },
+        reason: 'too late after delegation',
+      }),
+    ).rejects.toMatchObject({ code: 'side_effect_recorded' })
+    releaseSideEffectTurn()
+    await toolTurn
+  })
+
+  it('keeps queued turns in claimed phase until execution starts so crash fails only active turn and replays queued turn cleanly', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'superone-host-queue-boundary-'))
+    hostTest.temps.push(dir)
+    const homePath = join(dir, 'home')
+    mkdirSync(homePath, { recursive: true })
+    hostTest.db = new Database(join(dir, 'queue-boundary.db'))
+    runDatabaseMigrations(hostTest.db)
+
+    hostTest.row = {
+      id: 'bot-qb',
+      spec: {
+        version: 1,
+        name: 'QueueBoundaryBot',
+        description: 'Queue boundary test',
+        runtime: { harnessId: 'claude', model: 'claude-sonnet-4-6' },
+        computer: { kind: 'host' },
+      },
+      homePath,
+      reviewEnabled: false,
+      pausedAt: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    } as BotRow
+
+    let releaseTurn1!: () => void
+    const holdTurn1 = new Promise<void>((r) => { releaseTurn1 = r })
+    let turn1Entered = false
+    const boot1Sends: string[] = []
+    const boot2Sends: string[] = []
+    let currentBoot = 1
+
+    const makeSession = () => ({
+      id: 'qb-sess-a',
+      projectPath: homePath,
+      snapshot: { contextTokens: 0, messages: [] },
+      lease: { assertMutation: () => {} },
+      activityStatus: () => 'idle',
+      getPendingInteractions: () => [],
+      interrupt: async () => {},
+      send: async (payload: { content?: string }) => {
+        const text = payload.content ?? ''
+        if (currentBoot === 1) {
+          boot1Sends.push(text)
+          if (text.includes('FIRST_ACTIVE_TURN')) {
+            turn1Entered = true
+            await holdTurn1
+          }
+        } else {
+          boot2Sends.push(text)
+        }
+      },
+    })
+
+    let liveSession = makeSession()
+    const fakeSessions = {
+      getSession: (id: string) => (id === 'qb-sess-a' ? liveSession : undefined),
+      resumeSession: async (id: string) => (id === 'qb-sess-a' ? liveSession : undefined),
+      createSession: () => liveSession,
+      disposeSession: async () => {},
+      onAny: () => () => {},
+    } as unknown as SessionManager
+    const fakeBots = {
+      isEnabled: () => true,
+      harnessDisabled: () => false,
+      get: (id: string) => (id === 'bot-qb' ? { id, homeSessionId: 'qb-sess-a' } : null),
+      ensureHomeThread: () => ({ sessionId: 'qb-sess-a', projectPath: homePath }),
+      createHomeSession: () => ({ sessionId: 'qb-sess-a', projectPath: homePath }),
+      sessionBot: (id: string) => (id === 'qb-sess-a' ? { bot: hostTest.row, role: 'home' } : null),
+      superoneHome: () => dir,
+    } as unknown as BotService
+
+    const host1 = initBotRuntimeHost({ bots: fakeBots, sessions: fakeSessions, sendIpc: () => {} })
+    const req1 = host1.home.sendHome({ botId: 'bot-qb', clientMessageId: 'qb-1', text: 'FIRST_ACTIVE_TURN' }, desktopPrincipal)
+    host1.home.assignRequestSession(req1.request.requestId, { environmentId: 'local', sessionId: 'qb-sess-a' })
+    const p1 = host1.router.dispatchHomeSend({
+      botId: 'bot-qb',
+      requestId: req1.request.requestId,
+      invocationId: req1.invocation.invocationId,
+      principal: desktopPrincipal,
+    }).catch(() => null)
+
+    await vi.waitFor(() => {
+      expect(turn1Entered).toBe(true)
+    })
+
+    const req2 = host1.home.sendHome({ botId: 'bot-qb', clientMessageId: 'qb-2', text: 'SECOND_QUEUED_TURN' }, desktopPrincipal)
+    host1.home.assignRequestSession(req2.request.requestId, { environmentId: 'local', sessionId: 'qb-sess-a' })
+    const p2 = host1.router.dispatchHomeSend({
+      botId: 'bot-qb',
+      requestId: req2.request.requestId,
+      invocationId: req2.invocation.invocationId,
+      principal: desktopPrincipal,
+    }).catch(() => null)
+
+    await vi.waitFor(() => {
+      const inv2 = hostTest.db
+        .prepare('SELECT status, dispatch_phase FROM bot_home_invocations WHERE invocation_id = ?')
+        .get(req2.invocation.invocationId) as { status: string; dispatch_phase: string } | undefined
+      expect(inv2).toEqual({ status: 'running', dispatch_phase: 'claimed' })
+    })
+
+    const inv1BeforeCrash = hostTest.db
+      .prepare('SELECT status, dispatch_phase FROM bot_home_invocations WHERE invocation_id = ?')
+      .get(req1.invocation.invocationId) as { status: string; dispatch_phase: string }
+    expect(inv1BeforeCrash).toEqual({ status: 'running', dispatch_phase: 'handoff_accepted' })
+
+    host1.dispose()
+    releaseTurn1()
+    await Promise.all([p1, p2])
+
+    hostTest.db.prepare(`
+      UPDATE bot_home_invocations
+      SET status = 'running', dispatch_phase = 'handoff_accepted'
+      WHERE invocation_id = ?
+    `).run(req1.invocation.invocationId)
+    hostTest.db.prepare(`
+      UPDATE bot_home_requests
+      SET state = 'dispatched'
+      WHERE request_id = ?
+    `).run(req1.request.requestId)
+    hostTest.db.prepare(`
+      UPDATE bot_home_invocations
+      SET status = 'running', dispatch_phase = 'claimed'
+      WHERE invocation_id = ?
+    `).run(req2.invocation.invocationId)
+    hostTest.db.prepare(`
+      UPDATE bot_home_requests
+      SET state = 'dispatched'
+      WHERE request_id = ?
+    `).run(req2.request.requestId)
+
+    currentBoot = 2
+    liveSession = makeSession()
+    const host2 = initBotRuntimeHost({ bots: fakeBots, sessions: fakeSessions, sendIpc: () => {} })
+    hostTest.disposers.push(() => host2.dispose())
+
+    expect(host2.home.getInvocationStatus(req1.invocation.invocationId)).toBe('failed')
+    await vi.waitFor(() => {
+      expect(boot2Sends.some((s) => s.includes('SECOND_QUEUED_TURN'))).toBe(true)
+    }, { timeout: 5000 })
+    expect(boot2Sends.some((s) => s.includes('FIRST_ACTIVE_TURN'))).toBe(false)
+    expect(boot1Sends.some((s) => s.includes('SECOND_QUEUED_TURN'))).toBe(false)
+    expect(host2.home.getRequest(req2.request.requestId)?.assignedSessionRef?.sessionId).toBe('qb-sess-a')
   })
 })

@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { BOT_PIPELINE_EVENT_TYPES } from '@superone/shared/bot-program'
 
 export const BOT_BEHAVIORS_DIR = 'behaviors'
 export const BOT_ACTIONS_DIR = 'actions'
@@ -20,99 +21,503 @@ export function buildBotEvolutionGuide(options?: {
     'Review the context below and decide the most appropriate layer (if any) to capture durable improvements. Make no changes if nothing warrants persistence.',
     'Five-layer bot home structure:',
     `1. Behaviors (${behaviorsDir}) — event-driven folders behaviors/<id>/index.ts + index.test.ts, orchestrated by behaviors/pipeline.json.`,
-    '   - pipeline.json maps each event ("message", "session_settled") to a serial array of steps: { "message": ["evolution", "topic", "send-to-home-session"], "session_settled": ["evolution"] }.',
+    `   - Supported events (${BOT_PIPELINE_EVENT_TYPES.length}): ${BOT_PIPELINE_EVENT_TYPES.join(', ')}. Omitted events or empty arrays run no code and incur no model call.`,
+    '   - Default pipeline.json: { "message_received": ["evolution", "session-router", "dispatch"], "message_routed": [], "message_posted": [], "turn_finished": [], "session_settled": ["evolution"] }.',
     '   - Arrays run serially. Forking uses { "parallel": [branch1, branch2] }, where each branch is a serial array. To stay strictly tree-shaped (no fan-in), a parallel block must be the last item of its array.',
-    '   - Example with bypass and parallel tail: { "message": ["auth", { "id": "rate-limit", "enabled": false }, { "parallel": [["topic", "send-to-home-session"], ["audit-log"]] }], "session_settled": ["evolution"] }.',
-    '   - Validation rejects duplicate IDs and non-final parallel blocks. Disable a node via { "id": "<id>", "enabled": false }, which transparently bypasses only that node and forwards state downstream.',
-    '   - Each behavior supports either a single index.ts exporting optional meta = { name, description, descriptions?: { message, session_settled }, actionsRevision?: string, timeoutMs?: number } and async function run(event, ctx), OR multiple per-event files (e.g., message.ts, session_settled.ts) each exporting meta and run(event, ctx), imported and registered in index.ts via export const handlers = { message, session_settled }. Default per-node timeout is 30000ms unless meta.timeoutMs specifies another positive duration.',
-    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (boolean/choose/models), ctx.actions (list/call), ctx.home (send/reply/read), ctx.sessions (read/spawn).',
-    '   - Dispatching to the active home session is explicit via behaviors/send-to-home-session/index.ts calling ctx.home.send(...). Fast deterministic handlers (e.g., ping -> pong) call ctx.home.reply(...) and return { stop: true }.',
-    `2. Actions (${actionsDir}) — reusable TypeScript scripts actions/<name>.ts + <name>.test.ts callable from behaviors via ctx.actions.call(...) or by agents via bot_action. Each action can export optional meta = { name, description } so users can see its purpose in the Actions panel. actions/ is its own plain git repository (commit and tag versions like v1 with normal git commands); unpinned calls run the snapshot published together with behaviors. Pin a tag/commit via export const meta = { actionsRevision: 'v1' } or ctx.actions.call(name, input, { revision: 'v1' }).`,
+    '   - Validation rejects unknown or legacy event keys (including "message"), duplicate IDs, and non-final parallel blocks. Disable a node via { "id": "<id>", "enabled": false }.',
+    '   - Each behavior supports either a single index.ts exporting optional meta = { name, description, descriptions?: Partial<Record<EventType, string>>, actionsRevision?: string, timeoutMs?: number } and async function run(event, ctx), OR multiple per-event files imported and registered in index.ts via export const handlers = { message_received, session_settled, ... }.',
+    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (boolean/choose/models), ctx.actions (list/call), ctx.home (read/post), ctx.sessions (list/inspect/read/send/spawn).',
+    '   - Routing selects a target ({ kind: "existing", sessionId }, { kind: "new" }, or { kind: "fork", sourceSessionId }) and dispatches via ctx.sessions.send({ event, target, contextIds? }). Fast deterministic handlers publish explicitly via ctx.home.post({ text, widget?, artifacts?, replyTo? }) and return { stop: true }.',
+    `2. Actions (${actionsDir}) — reusable TypeScript scripts actions/<name>.ts + <name>.test.ts callable from behaviors via ctx.actions.call(...) or by agents via bot_action. actions/ is its own plain git repository; pin a tag/commit via export const meta = { actionsRevision: 'v1' } or ctx.actions.call(name, input, { revision: 'v1' }).`,
     `3. Agent skills (${join(botHome, '.agents', 'skills')}) — Markdown SKILL.md playbooks read by agents.`,
     `4. Memory notes (${join(botHome, 'memory')}, shared user file ${userFile}, machine file ${machineFile}) — durable facts, user preferences, corrections, and lessons learned.`,
     `5. Bot profile (${join(botHome, 'SOUL.md')}) — lasting persona or behavior principles only.`,
     'Diagnostics, versioning & checks:',
-    '- First inspect behavior health using `bot_behavior({ action: "status" })` and `bot_behavior({ action: "logs", status: "failed" })` to check for runtime errors, timeouts, or broken pipelines. Diagnose and fix failing or timed-out behaviors (or adjust `meta.timeoutMs` when legitimately slow), and roll back if needed.',
+    '- First inspect behavior health using `bot_behavior({ action: "status" })` and `bot_behavior({ action: "logs", status: "failed" })` to check for runtime errors, timeouts, or broken pipelines.',
     '- behaviors/ is a git repository with branches `main` (draft edits) and `deployed` (active runtime snapshot). Edits on disk stay in draft until deployed.',
-    '- Use the `bot_behavior` tool to inspect status (`status`), inspect runtime errors/traces (`logs`), run paired tests (`test`), simulate single behaviors or the full draft pipeline (`dry_run`), commit draft revisions (`commit`), run the test gate and publish (`deploy`), or roll back (`rollback`).',
-    '- Always verify changes with `bot_behavior({ action: "test" })` and `bot_behavior({ action: "dry_run" })` before calling `bot_behavior({ action: "deploy" })`. Never manually edit `.git` refs or `.behaviors-runtime/`.',
+    '- Use `bot_behavior` to inspect status, inspect logs, run paired tests, dry-run behaviors or pipelines, commit, deploy, or roll back. Always run `test` and `dry_run` before `deploy`.',
     '- Checks use mocked host APIs and only support local relative script imports. Live scripts execute in a separate Node process. Await host calls. Never place side effects at module scope.',
-    '- Keep paired tests passing (`<event>.test.ts` for per-event handler files, `index.test.ts` for single-file behaviors, and `<name>.test.ts` for actions).',
     options?.withdrawnRules?.length ? `Respect withdrawn rules (never re-add): ${options.withdrawnRules.join('; ')}` : '',
     '</superone-bot-evolution-guide>',
   ].filter(Boolean).join('\n')
 }
 
-export const INITIAL_TOPIC_BEHAVIOR_SOURCE = `export const meta = {
-  name: 'Topic check',
-  description: 'Start a fresh session when the topic shifts',
+export const INITIAL_SESSION_ROUTER_BEHAVIOR_SOURCE = `export const meta = {
+  name: 'Session router',
+  description: 'Select an existing, forked, or fresh Home session for incoming requests',
+}
+
+const LAST_ACCEPTED_KEY = 'router.lastAcceptedSessionId'
+const LAST_ACCEPTED_AT_KEY = 'router.lastAcceptedAt'
+const LEGACY_LAST_ASSIGNMENT_KEY = 'router.lastUserSessionId'
+const PRIMARY_TASK_KEY = 'router.primaryTaskSessionId'
+const MAX_CANDIDATE_SESSIONS = 5
+const CONTEXT_CHAR_BUDGET = 14000
+const ATTACHMENT_CONTINUITY_WINDOW_MS = 10 * 60 * 1000
+
+function isForkRequest(text) {
+  return /\\b(separate discussion|side discussion|while that runs|without interrupting|fork|branch off|in a separate thread)\\b/i.test(text || '')
+}
+
+function summarizeAttachments(attachments) {
+  if (!Array.isArray(attachments) || attachments.length === 0) return ''
+  const parts = attachments.slice(0, 8).map((a) => {
+    const label = a?.name || a?.kind || a?.mimeType || 'attachment'
+    const type = a?.mimeType || a?.kind || 'file'
+    return String(label).slice(0, 80) + ' (' + String(type).slice(0, 60) + ')'
+  })
+  return '[Attachments x' + attachments.length + ': ' + parts.join(', ') + ']'
+}
+
+function summarizeEntry(entry) {
+  const parts = []
+  if (typeof entry?.text === 'string' && entry.text.trim()) {
+    parts.push(entry.text.trim().slice(0, 320))
+  }
+  const att = summarizeAttachments(entry?.attachments)
+  if (att) parts.push(att)
+  if (Array.isArray(entry?.widgets)) {
+    for (const w of entry.widgets) {
+      parts.push('[Card: ' + (w?.title || w?.template || 'widget') + ']')
+    }
+  }
+  if (Array.isArray(entry?.artifacts)) {
+    for (const a of entry.artifacts) {
+      parts.push('[Artifact: ' + (a?.label || a?.kind || 'file') + ']')
+    }
+  }
+  return parts.join(' ').trim()
+}
+
+function buildDecisionContext(event, sessions, entries) {
+  const lines = []
+  let chars = 0
+  const push = (line) => {
+    if (!line) return false
+    if (chars + line.length + 1 > CONTEXT_CHAR_BUDGET) return false
+    lines.push(line)
+    chars += line.length + 1
+    return true
+  }
+
+  push('Incoming request:')
+  const incomingBody = [
+    typeof event?.text === 'string' ? event.text.trim().slice(0, 1200) : '',
+    summarizeAttachments(event?.attachments),
+  ].filter(Boolean).join(' ')
+  push('  ' + (incomingBody || '(empty)'))
+  if (event?.quote?.replyToEntryId) {
+    push('  Reply target: ' + event.quote.replyToEntryId + ' (eligibility: ' + (event.quote.sessionEligibility || 'none') + ', session: ' + (event.quote.sessionId || 'none') + ')')
+    if (event.quote.excerpt) push('  Quoted excerpt: "' + event.quote.excerpt.slice(0, 400) + '"')
+  }
+
+  push('')
+  push('Candidate Home sessions:')
+  for (const s of sessions) {
+    const bits = [
+      'id=' + s.sessionId,
+      s.title ? 'title="' + s.title.slice(0, 80) + '"' : '',
+      s.firstUserText ? 'first="' + s.firstUserText.slice(0, 140) + '"' : '',
+      Array.isArray(s.recentUserTexts) && s.recentUserTexts.length
+        ? 'recent=' + JSON.stringify(s.recentUserTexts.slice(-3)).slice(0, 760)
+        : '',
+      s.summary ? 'summary="' + s.summary.slice(0, 180) + '"' : '',
+      s.busy ? 'busy=true' : 'busy=false',
+      s.hasPendingInteractions ? 'pending_interaction=true' : '',
+      Array.isArray(s.workerTitles) && s.workerTitles.length ? 'workers=' + JSON.stringify(s.workerTitles.slice(0, 3)).slice(0, 240) : '',
+      s.supportsFork ? 'fork=yes' : 'fork=no',
+      s.lastUserActivityAt ? 'lastUser=' + s.lastUserActivityAt : '',
+    ].filter(Boolean)
+    // Reserve space for the latest visible question or options.
+    const line = '  - ' + bits.join(' | ')
+    if (chars + line.length > CONTEXT_CHAR_BUDGET - 2400 || !push(line)) break
+  }
+
+  push('')
+  push('Recent Home timeline:')
+  const recent = Array.isArray(entries) ? entries.slice(-16) : []
+  const visible = new Map()
+  for (const entry of recent) {
+    if (!entry?.entryId) continue
+    const body = summarizeEntry(entry)
+    if (!body) continue
+    const sid = entry.sourceRef?.sessionId || entry.assignedSessionId || 'home'
+    const reply = entry.replyToEntryId ? ' -> ' + entry.replyToEntryId : ''
+    const line = '  [' + entry.entryId + '] (' + entry.authorKind + '@' + sid + reply + '): ' + body.slice(0, 640)
+    // A duplicate may omit the card. Keep the richer public representation.
+    if ((visible.get(entry.entryId)?.length ?? 0) < line.length) visible.set(entry.entryId, line)
+  }
+  const timeline = []
+  for (const line of [...visible.values()].reverse()) {
+    if (chars + line.length + 1 > CONTEXT_CHAR_BUDGET) break
+    timeline.push(line)
+    chars += line.length + 1
+  }
+  lines.push(...timeline.reverse())
+  return lines.join('\\n')
 }
 
 export async function run(event, ctx) {
-  if (event?.newContext) {
-    return { state: { newSession: true } }
+  if (!event || event.type !== 'message_received') return {}
+  const text = typeof event.text === 'string' ? event.text.trim() : ''
+  const hasAttachments = Array.isArray(event.attachments) && event.attachments.length > 0
+  const wantsFresh = event.newContext === true || text === '/new' || text.startsWith('/new ')
+  const quoteEntryId = event.quote?.replyToEntryId || event.replyToEntryId || null
+  const quoteContext = quoteEntryId ? { contextIds: [quoteEntryId] } : {}
+
+  if (wantsFresh) {
+    return {
+      state: {
+        target: { kind: 'new' },
+        ...quoteContext,
+      },
+    }
   }
-  const currentTopic = await ctx.kv.get('currentTopic')
-  if (typeof currentTopic !== 'string' || !currentTopic.trim() || typeof event?.text !== 'string' || !event.text.trim()) {
-    return {}
+
+  const allSessions = (await ctx.sessions.list({ role: 'home', limit: 20 })) || []
+  const eligible = allSessions.filter((s) => !s.settled)
+  const eligibleById = new Map(eligible.map((s) => [s.sessionId, s]))
+
+  const resolveAuthorizedHomeSession = async (sessionId) => {
+    if (!sessionId || typeof sessionId !== 'string') return { status: 'unavailable' }
+    const listed = eligibleById.get(sessionId)
+    if (listed) return { status: 'eligible', session: listed }
+    if (typeof ctx.sessions?.inspect === 'function') {
+      const inspected = await ctx.sessions.inspect(sessionId)
+      if (!inspected) return { status: 'unavailable' }
+      if (inspected.settled) return { status: 'settled' }
+      if ((inspected.role === undefined || inspected.role === 'home') && inspected.eligibleForDispatch !== false) {
+        return {
+          status: 'eligible',
+          session: {
+            sessionId: inspected.sessionRef?.sessionId || sessionId,
+            title: null,
+            busy: Boolean(inspected.busy),
+            hasPendingInteractions: Boolean(inspected.hasPendingInteractions),
+            supportsFork: Boolean(inspected.supportsFork),
+            settled: false,
+            lastUserActivityAt: inspected.lastUserActivityAt ?? null,
+            lastBackgroundActivityAt: inspected.lastBackgroundActivityAt ?? null,
+          },
+        }
+      }
+    }
+    return { status: 'unavailable' }
   }
-  const decision = await ctx.decisions.boolean({
-    prompt: 'Is this incoming message starting an unrelated new task or topic that should open a fresh session? Reply false for follow-ups, confirmations, or related questions.',
-    context: \`Current topic: \${currentTopic}\\nIncoming message: \${event.text.slice(0, 400)}\`,
+
+  if (event.source === 'task_suggestion') {
+    const sourceId = event.quote?.sessionId
+    const originContext = event.originEntryId ? { contextIds: [event.originEntryId] } : quoteContext
+    if (sourceId && isForkRequest(text)) {
+      const resolved = await resolveAuthorizedHomeSession(sourceId)
+      if (resolved.status === 'eligible' && resolved.session.supportsFork) {
+        return {
+          state: {
+            target: { kind: 'fork', sourceSessionId: resolved.session.sessionId },
+            ...originContext,
+          },
+        }
+      }
+    }
+    return {
+      state: {
+        target: { kind: 'new' },
+        ...originContext,
+      },
+    }
+  }
+
+  if (event.quote?.replyToEntryId) {
+    const q = event.quote
+    if (q.sessionEligibility === 'settled') {
+      return {
+        state: {
+          target: { kind: 'new' },
+          contextIds: [q.replyToEntryId],
+        },
+      }
+    }
+    if (q.sessionEligibility === 'eligible' && q.sessionId) {
+      const resolved = await resolveAuthorizedHomeSession(q.sessionId)
+      if (resolved.status === 'settled') {
+        return {
+          state: {
+            target: { kind: 'new' },
+            contextIds: [q.replyToEntryId],
+          },
+        }
+      }
+      if (resolved.status === 'eligible') {
+        if (isForkRequest(text) && resolved.session.supportsFork) {
+          return {
+            state: {
+              target: { kind: 'fork', sourceSessionId: resolved.session.sessionId },
+              contextIds: [q.replyToEntryId],
+            },
+          }
+        }
+        return {
+          state: {
+            target: { kind: 'existing', sessionId: resolved.session.sessionId },
+            contextIds: [q.replyToEntryId],
+          },
+        }
+      }
+    }
+  }
+
+  if (eligible.length === 0) {
+    return { state: { target: { kind: 'new' }, ...quoteContext } }
+  }
+
+  const lastAcceptedRaw = await ctx.kv.get(LAST_ACCEPTED_KEY)
+  const lastLegacyRaw = lastAcceptedRaw ? null : await ctx.kv.get(LEGACY_LAST_ASSIGNMENT_KEY)
+  const lastSessionId = typeof lastAcceptedRaw === 'string'
+    ? lastAcceptedRaw
+    : (typeof lastLegacyRaw === 'string' ? lastLegacyRaw : null)
+  const lastAcceptedAt = await ctx.kv.get(LAST_ACCEPTED_AT_KEY)
+  const primaryTaskId = await ctx.kv.get(PRIMARY_TASK_KEY)
+  const lastResolved = lastSessionId ? await resolveAuthorizedHomeSession(lastSessionId) : { status: 'unavailable' }
+  const lastEligible = lastResolved.status === 'eligible' ? lastResolved.session : undefined
+  const primaryResolved = typeof primaryTaskId === 'string'
+    ? await resolveAuthorizedHomeSession(primaryTaskId)
+    : { status: 'unavailable' }
+  const primaryEligible = primaryResolved.status === 'eligible' ? primaryResolved.session : undefined
+
+  const nowMs = Date.parse(event.occurredAt || event.receivedAt || '') || Date.now()
+  let homeEntriesCache = null
+  const loadHomeEntries = async (limit) => {
+    if (homeEntriesCache && homeEntriesCache.limit >= limit) return homeEntriesCache.entries
+    const page = await ctx.home.read({ limit })
+    const entries = Array.isArray(page?.entries) ? page.entries : (Array.isArray(page) ? page : [])
+    homeEntriesCache = { limit, entries }
+    return entries
+  }
+
+  const isRecentTimestamp = (iso) => {
+    if (typeof iso !== 'string' || !iso) return false
+    const ts = Date.parse(iso)
+    if (!Number.isFinite(ts)) return false
+    const delta = nowMs - ts
+    return delta >= -60000 && delta <= ATTACHMENT_CONTINUITY_WINDOW_MS
+  }
+
+  let recentAttachmentContinuity = false
+  if (hasAttachments && !text && lastEligible) {
+    if (
+      lastEligible.busy
+      || lastEligible.hasPendingInteractions
+      || isRecentTimestamp(lastAcceptedAt)
+      || isRecentTimestamp(lastEligible.lastUserActivityAt)
+      || isRecentTimestamp(lastEligible.lastBackgroundActivityAt)
+    ) {
+      recentAttachmentContinuity = true
+    } else {
+      const recentEntries = await loadHomeEntries(8)
+      for (let i = recentEntries.length - 1; i >= 0; i -= 1) {
+        const entry = recentEntries[i]
+        const sid = entry?.sourceRef?.sessionId || entry?.assignedSessionId
+        if (sid === lastEligible.sessionId && isRecentTimestamp(entry?.createdAt)) {
+          recentAttachmentContinuity = true
+          break
+        }
+      }
+    }
+    if (recentAttachmentContinuity) {
+      return { state: { target: { kind: 'existing', sessionId: lastEligible.sessionId }, ...quoteContext } }
+    }
+  }
+
+  if (eligible.length === 1 && !hasAttachments && !isForkRequest(text) && text.length < 120 && !/\\b(new topic|unrelated|different question)\\b/i.test(text)) {
+    const only = eligible[0]
+    const decision = await ctx.decisions.choose({
+      prompt: 'Choose whether to continue the existing Home session or start a new one. Continue related follow-ups, confirmations, or uploads; start new for unrelated topics.',
+      choices: ['use:' + only.sessionId, ...(only.supportsFork ? ['fork:' + only.sessionId] : []), 'new'],
+      context: buildDecisionContext(event, [only], await loadHomeEntries(12)),
+    })
+    if (!decision.unresolved && typeof decision.choice === 'string') {
+      if (decision.choice === 'new') return { state: { target: { kind: 'new' }, ...quoteContext } }
+      if (decision.choice.startsWith('fork:')) {
+        const sid = decision.choice.slice(5)
+        if (eligibleById.has(sid)) return { state: { target: { kind: 'fork', sourceSessionId: sid }, ...quoteContext } }
+      }
+      if (decision.choice.startsWith('use:')) {
+        const sid = decision.choice.slice(4)
+        if (eligibleById.has(sid)) {
+          return { state: { target: { kind: 'existing', sessionId: sid }, ...quoteContext } }
+        }
+      }
+    }
+    return { state: { target: { kind: 'existing', sessionId: only.sessionId }, ...quoteContext } }
+  }
+
+  const candidateMap = new Map()
+  for (const s of eligible.slice(0, MAX_CANDIDATE_SESSIONS)) candidateMap.set(s.sessionId, s)
+  if (lastEligible) candidateMap.set(lastEligible.sessionId, lastEligible)
+  if (primaryEligible) candidateMap.set(primaryEligible.sessionId, primaryEligible)
+  for (const s of eligible) {
+    if (s.busy || s.hasPendingInteractions || s.sessionId === lastSessionId || s.sessionId === primaryTaskId || s.sessionId === event.quote?.sessionId) {
+      candidateMap.set(s.sessionId, s)
+    }
+  }
+  const candidates = [...candidateMap.values()]
+  const choices = []
+  for (const s of candidates) {
+    choices.push('use:' + s.sessionId)
+    if (s.supportsFork) choices.push('fork:' + s.sessionId)
+  }
+  choices.push('new')
+
+  const decision = await ctx.decisions.choose({
+    prompt: 'Select the destination for this incoming Home message. Choose use:<id> to continue a related task or follow-up, fork:<id> for an independent discussion that needs parent context while leaving parent work untouched, or new for an unrelated request or delayed unrelated upload.',
+    choices,
+    context: buildDecisionContext(event, candidates, await loadHomeEntries(20)),
   })
-  if (!decision.unresolved && decision.answer === true) {
-    return { state: { newSession: true } }
+
+  if (!decision.unresolved && typeof decision.choice === 'string') {
+    if (decision.choice === 'new') {
+      return {
+        state: {
+          target: { kind: 'new' },
+          ...quoteContext,
+        },
+      }
+    }
+    if (decision.choice.startsWith('fork:')) {
+      const sid = decision.choice.slice(5)
+      if (candidateMap.has(sid)) {
+        return {
+          state: {
+            target: { kind: 'fork', sourceSessionId: sid },
+            ...quoteContext,
+          },
+        }
+      }
+    }
+    if (decision.choice.startsWith('use:')) {
+      const sid = decision.choice.slice(4)
+      if (candidateMap.has(sid)) {
+        return {
+          state: {
+            target: { kind: 'existing', sessionId: sid },
+            ...quoteContext,
+          },
+        }
+      }
+    }
   }
-  return {}
+
+  if (hasAttachments && !text && !recentAttachmentContinuity) {
+    return {
+      state: {
+        target: { kind: 'new' },
+        ...quoteContext,
+      },
+    }
+  }
+  if (lastEligible) {
+    return { state: { target: { kind: 'existing', sessionId: lastEligible.sessionId }, ...quoteContext } }
+  }
+  return {
+    state: {
+      target: { kind: 'new' },
+      ...quoteContext,
+    },
+  }
 }
 `
 
-export const INITIAL_TOPIC_TEST_SOURCE = `export async function test(t) {
-  const same = await t.runBehavior('./index.ts', { text: 'continue please' }, {
-    kv: { currentTopic: 'Fix CI' },
-    decisions: { boolean: async () => ({ answer: false, unresolved: false }) },
-  })
-  t.equal(same?.state?.newSession, undefined)
+export const INITIAL_SESSION_ROUTER_TEST_SOURCE = `export async function test(t) {
+  const fresh = await t.runBehavior(
+    './index.ts',
+    { type: 'message_received', text: 'start fresh', newContext: true, replyToEntryId: 'e1' },
+    { sessions: { list: async () => [{ sessionId: 'sess-a', settled: false, supportsFork: true }] } },
+  )
+  t.equal(fresh?.state?.target?.kind, 'new')
+  t.deepEqual(fresh?.state?.contextIds, ['e1'])
 
-  const next = await t.runBehavior('./index.ts', { text: 'Book a flight to Tokyo' }, {
-    kv: { currentTopic: 'Fix CI' },
-    decisions: { boolean: async () => ({ answer: true, unresolved: false }) },
-  })
-  t.equal(next?.state?.newSession, true)
+  const quotedEligible = await t.runBehavior(
+    './index.ts',
+    {
+      type: 'message_received',
+      text: 'Use option 2',
+      replyToEntryId: 'e2',
+      quote: { replyToEntryId: 'e2', sessionId: 'sess-a', sessionEligibility: 'eligible', excerpt: 'Option 1 or 2' },
+    },
+    {
+      sessions: { list: async () => [{ sessionId: 'sess-a', settled: false, supportsFork: true }] },
+    },
+  )
+  t.deepEqual(quotedEligible?.state?.target, { kind: 'existing', sessionId: 'sess-a' })
+
+  const quotedSettled = await t.runBehavior(
+    './index.ts',
+    {
+      type: 'message_received',
+      text: 'Use option 2',
+      replyToEntryId: 'e2',
+      quote: { replyToEntryId: 'e2', sessionId: 'sess-old', sessionEligibility: 'settled', excerpt: 'Option 1 or 2' },
+    },
+    {
+      sessions: { list: async () => [{ sessionId: 'sess-old', settled: true, supportsFork: true }] },
+    },
+  )
+  t.equal(quotedSettled?.state?.target?.kind, 'new')
 }
 `
 
-export const INITIAL_SEND_TO_HOME_SESSION_SOURCE = `export const meta = {
-  name: 'Send to home session',
-  description: 'Dispatch the message to the active home session using upstream branch state',
+export const INITIAL_DISPATCH_BEHAVIOR_SOURCE = `export const meta = {
+  name: 'Dispatch',
+  description: 'Hand the incoming request to the host for execution in the chosen Home session',
 }
 
 export async function run(event, ctx) {
-  await ctx.home.send({
+  if (!event || event.type !== 'message_received') return {}
+  const target = ctx.state?.target ?? { kind: 'new' }
+  await ctx.sessions.send({
     event,
-    ...(ctx.state?.newSession !== undefined ? { newSession: ctx.state.newSession } : {}),
-    ...(ctx.state?.runtime !== undefined ? { runtime: ctx.state.runtime } : {}),
-    ...(ctx.state?.taskId !== undefined ? { taskId: ctx.state.taskId } : {}),
-    ...(ctx.state?.context !== undefined ? { context: ctx.state.context } : {}),
-    ...(ctx.state?.contextIds !== undefined ? { contextIds: ctx.state.contextIds } : {}),
+    target,
+    ...(Array.isArray(ctx.state?.contextIds) ? { contextIds: ctx.state.contextIds } : {}),
+    ...(typeof ctx.state?.runtime === 'string' ? { runtime: ctx.state.runtime } : {}),
   })
   return {}
 }
 `
 
-export const INITIAL_SEND_TO_HOME_SESSION_TEST_SOURCE = `export async function test(t) {
+export const INITIAL_DISPATCH_TEST_SOURCE = `export async function test(t) {
   const sent = []
   await t.runBehavior(
     './index.ts',
-    { type: 'message', text: 'hello' },
+    { type: 'message_received', text: 'hello' },
     {
-      state: { newSession: true, runtime: 'fast' },
-      home: { send: async (payload) => { sent.push(payload); return { ok: true } } },
+      state: { target: { kind: 'existing', sessionId: 'sess-1' }, contextIds: ['e1'] },
+      sessions: {
+        send: async (payload) => {
+          sent.push(payload)
+          return { accepted: true, sessionRef: { environmentId: 'local', sessionId: 'sess-1' } }
+        },
+      },
     },
   )
   t.equal(sent.length, 1)
-  t.equal(sent[0]?.newSession, true)
-  t.equal(sent[0]?.runtime, 'fast')
+  t.deepEqual(sent[0]?.target, { kind: 'existing', sessionId: 'sess-1' })
+  t.deepEqual(sent[0]?.contextIds, ['e1'])
+
+  await t.runBehavior(
+    './index.ts',
+    { type: 'message_received', text: 'side question' },
+    {
+      state: { target: { kind: 'fork', sourceSessionId: 'sess-1' } },
+      sessions: {
+        send: async (payload) => {
+          sent.push(payload)
+          return { accepted: true, sessionRef: { environmentId: 'local', sessionId: 'sess-fork' } }
+        },
+      },
+    },
+  )
+  t.equal(sent.length, 2)
+  t.deepEqual(sent[1]?.target, { kind: 'fork', sourceSessionId: 'sess-1' })
 }
 `
 
@@ -134,7 +539,7 @@ export async function markIgnored(ctx, sessionId) {
 export function formatMessages(messages) {
   return (Array.isArray(messages) ? messages : [])
     .filter((m) => m && typeof m.text === 'string' && m.text.trim())
-    .map((m) => '  - ' + (m.role || 'assistant') + ': ' + m.text.trim())
+    .map((m) => '  - ' + (m.role || m.authorKind || 'assistant') + ': ' + m.text.trim())
     .join('\\n')
 }
 
@@ -184,7 +589,7 @@ export const meta = {
 const LEARN_COMMAND_RE = /^\\/learn(?:\\s+([\\s\\S]*))?$/i
 
 export async function run(event, ctx) {
-  if (!event || event.type !== 'message' || typeof event.text !== 'string') return {}
+  if (!event || event.type !== 'message_received' || typeof event.text !== 'string') return {}
   const match = LEARN_COMMAND_RE.exec(event.text.trim())
   if (!match) return {}
   const note = match[1]?.trim() || ''
@@ -197,8 +602,9 @@ export async function run(event, ctx) {
     recent.length ? 'Recent Home conversation:\\n' + formatMessages(recent) : '',
     formatReactions(reactions),
   ])
-  await ctx.home.reply({
+  await ctx.home.post({
     text: review.summary || 'Evolution review completed.',
+    ...(event.entryId ? { replyTo: event.entryId } : {}),
   })
   return { stop: true, reason: 'learn_command', sessionId: review.sessionId }
 }
@@ -216,6 +622,8 @@ const SESSION_THRESHOLD = 5
 export async function run(event, ctx) {
   if (!event || event.type !== 'session_settled') return {}
   if (event.role !== 'home' && event.role !== 'work') return {}
+  const info = typeof ctx?.bot?.info === 'function' ? await ctx.bot.info() : null
+  if (info && info.reviewEnabled === false) return { skipped: 'review_disabled' }
   const sessionId = typeof event.sessionId === 'string' ? event.sessionId.trim() : ''
   if (!sessionId) return {}
 
@@ -230,8 +638,6 @@ export async function run(event, ctx) {
   await ctx.kv.set(PENDING_KEY, stored)
   if (stored.length < SESSION_THRESHOLD) return { queued: stored.length, threshold: SESSION_THRESHOLD }
 
-  // The host serializes deliveries and retries failed events. Keep unreadable
-  // samples for a later pass without starving newer sessions.
   const unread = []
   const batch = []
   const summaries = []
@@ -261,7 +667,7 @@ export async function run(event, ctx) {
 }
 `
 
-export const INITIAL_EVOLUTION_BEHAVIOR_SOURCE = `import * as message from './message.ts'
+export const INITIAL_EVOLUTION_BEHAVIOR_SOURCE = `import * as messageReceived from './message_received.ts'
 import * as sessionSettled from './session_settled.ts'
 
 export const meta = {
@@ -270,14 +676,14 @@ export const meta = {
 }
 
 export const handlers = {
-  message,
+  message_received: messageReceived,
   session_settled: sessionSettled,
 }
 `
 
 export const INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE = `export async function test(t) {
   const spawned = []
-  const replies = []
+  const posts = []
   const kv = {}
   const ctx = {
     kv: {
@@ -285,8 +691,8 @@ export const INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE = `export async function test
       set: async (k, v) => { kv[k] = v },
     },
     home: {
-      read: async () => [{ role: 'user', text: 'remember to be concise' }],
-      reply: async (payload) => { replies.push(payload); return { ok: true } },
+      read: async () => ({ entries: [{ authorKind: 'user', text: 'remember to be concise' }] }),
+      post: async (payload) => { posts.push(payload); return { entryId: 'post-' + posts.length } },
     },
     sessions: {
       spawn: async (input) => {
@@ -296,17 +702,17 @@ export const INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE = `export async function test
     },
   }
 
-  const pass = await t.runBehavior('./message.ts', { type: 'message', text: 'hello' }, ctx)
+  const pass = await t.runBehavior('./message_received.ts', { type: 'message_received', text: 'hello' }, ctx)
   t.equal(pass?.stop, undefined)
   t.equal(spawned.length, 0)
 
-  const learn = await t.runBehavior('./message.ts', { type: 'message', text: '/learn reply pong to ping' }, ctx)
+  const learn = await t.runBehavior('./message_received.ts', { type: 'message_received', text: '/learn reply pong to ping' }, ctx)
   t.equal(learn?.stop, true)
   t.equal(spawned.length, 1)
   t.ok(spawned[0].prompt.includes('<superone-bot-evolution-guide>'))
   t.ok(spawned[0].prompt.includes('reply pong to ping'))
   t.deepEqual(kv['evolution.ignoredSessions'], ['evo-1'])
-  t.equal(replies.length, 1)
+  t.equal(posts.length, 1)
 }
 `
 
@@ -346,4 +752,3 @@ export const INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE = `export async funct
   t.deepEqual(readIds, ['s1', 's2', 's3', 's4', 's5'])
 }
 `
-

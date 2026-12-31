@@ -74,16 +74,15 @@ describe('BotHomeRouter', () => {
     const { db, home, botId, meta, homePath } = setup()
     const dispatchToHarness = vi.fn(async () => ({
       sessionRef: { environmentId: 'local', sessionId: 'sess-home', projectPath: homePath },
-      text: 'ok',
     }))
     const router = new BotHomeRouter({
       db: () => db,
       home,
       resolveBot: (id) => (id === botId ? meta : null),
       dispatchToHarness,
-      executeMessagePipeline: async ({ event, homeReply, homeSend }) => {
+      executeMessagePipeline: async ({ event, homePost, sessionsSend }) => {
         if (event.text === 'ping') {
-          await homeReply({ text: 'pong' })
+          await homePost({ text: 'pong' })
           return { stopped: true }
         }
         if (event.text === 'broken') {
@@ -92,7 +91,7 @@ describe('BotHomeRouter', () => {
         if (event.text === 'noop') {
           return { stopped: false }
         }
-        await homeSend({ newSession: true })
+        await sessionsSend({ target: { kind: 'new' } })
         return { stopped: false }
       },
     })
@@ -154,27 +153,35 @@ describe('BotHomeRouter', () => {
       db: () => db,
       home,
       resolveBot: (id) => (id === botId ? meta : null),
-      executeMessagePipeline: async ({ homeSend }) => {
-        await homeSend({})
+      executeMessagePipeline: async ({ sessionsSend }) => {
+        await sessionsSend({ target: { kind: 'new' } })
         return { stopped: false }
       },
       dispatchToHarness: async (input) => {
         captured.push(input.event)
         return {
           sessionRef: { environmentId: 'local', sessionId: 'sess-1', projectPath: homePath },
-          text: `ok:${input.event.text}`,
         }
       },
     })
     routers.push(router)
 
+    const staged1 = home.stageAttachment(
+      { botId, id: 'a1', name: 'sample.png', mimeType: 'image/png', base64: Buffer.from('png-1').toString('base64') },
+      principal,
+    )
+    const staged2 = home.stageAttachment(
+      { botId, id: 'a2', name: 'photo.png', mimeType: 'image/png', base64: Buffer.from('png-2').toString('base64') },
+      principal,
+    )
+    const prev = home.sendHome({ botId, clientMessageId: 'prev-000', text: 'previous message' }, principal)
     const first = home.sendHome(
       {
         botId,
         clientMessageId: 'mobile-001',
         text: 'first-input',
-        attachments: [{ id: 'a1', name: 'sample.png', path: '/tmp/sample.png', mimeType: 'image/png' }],
-        replyToEntryId: 'entry-prev',
+        attachments: [staged1],
+        replyToEntryId: prev.entry.entryId,
         source: 'forward',
         newContext: true,
       },
@@ -195,8 +202,9 @@ describe('BotHomeRouter', () => {
     expect(captured[0]?.text).toBe('first-input')
     expect(captured[0]?.entryId).toBe(first.entry.entryId)
     expect(captured[0]?.clientMessageId).toBe('mobile-001')
-    expect(captured[0]?.attachments).toEqual([{ id: 'a1', name: 'sample.png', path: '/tmp/sample.png', mimeType: 'image/png' }])
-    expect(captured[0]?.replyToEntryId).toBe('entry-prev')
+    expect(captured[0]?.attachments?.[0]?.refId).toBe(staged1.refId)
+    expect(captured[0]?.attachments?.[0]?.name).toBe('sample.png')
+    expect(captured[0]?.replyToEntryId).toBe(prev.entry.entryId)
     expect(captured[0]?.source).toBe('forward')
     expect(captured[0]?.newContext).toBe(true)
 
@@ -205,7 +213,7 @@ describe('BotHomeRouter', () => {
         botId,
         clientMessageId: 'att-only-1',
         text: '',
-        attachments: [{ id: 'a2', name: 'photo.png', path: '/tmp/photo.png', mimeType: 'image/png' }],
+        attachments: [staged2],
       },
       principal,
     )
@@ -274,8 +282,8 @@ describe('BotHomeRouter', () => {
       db: () => db,
       home,
       resolveBot: (id) => (id === botId ? meta : null),
-      executeMessagePipeline: async ({ homeSend }) => {
-        await homeSend({})
+      executeMessagePipeline: async ({ sessionsSend }) => {
+        await sessionsSend({ target: { kind: 'new' } })
         return { stopped: false }
       },
       dispatchToHarness: dispatchSpy,
@@ -294,41 +302,316 @@ describe('BotHomeRouter', () => {
     expect(dispatchSpy).not.toHaveBeenCalled()
   })
 
-  it('forwards home session rotation to onSessionSettled when newSession rotates the thread', async () => {
+  it('creates peer Home sessions concurrently without auto-settling existing sessions and preserves per-Bot intake order', async () => {
     const { db, home, botId, meta, homePath } = setup()
     const settledEvents: unknown[] = []
+    const intakeOrder: string[] = []
+    const interrupted: string[] = []
+    let releaseA!: () => void
+    const holdA = new Promise<void>((r) => { releaseA = r })
+    let nextNew = 0
     const router = new BotHomeRouter({
       db: () => db,
       home,
       resolveBot: (id) => (id === botId ? meta : null),
-      getCurrentHomeSessionId: () => 'home-old-1',
       onSessionSettled: (ev) => { settledEvents.push(ev) },
-      dispatchToHarness: async () => ({
-        sessionRef: { environmentId: 'local', sessionId: 'home-new-2', projectPath: homePath },
-        text: 'ok',
-      }),
-      executeMessagePipeline: async ({ homeSend }) => {
-        await homeSend({ newSession: true })
-        return { stopped: false }
+      onInterruptSession: async (_bot, ref) => { interrupted.push(ref.sessionId) },
+      resolveSessionTarget: async ({ target }) => {
+        if (target.kind === 'existing') {
+          return { sessionRef: { environmentId: 'local', sessionId: target.sessionId, projectPath: homePath } }
+        }
+        nextNew += 1
+        return { sessionRef: { environmentId: 'local', sessionId: `home-peer-${nextNew}`, projectPath: homePath }, created: true }
+      },
+      dispatchToHarness: async (input) => {
+        const sid = input.target?.kind === 'existing' ? input.target.sessionId : 'home-peer-unknown'
+        if (sid === 'home-peer-1') {
+          await holdA
+        }
+        return { sessionRef: { environmentId: 'local', sessionId: sid, projectPath: homePath } }
+      },
+      executeMessagePipeline: async ({ event, sessionsSend }) => {
+        intakeOrder.push(event.text)
+        await sessionsSend({ target: { kind: 'new' } })
+        return { stopped: true }
       },
     })
     routers.push(router)
 
-    const sent = home.sendHome({ botId, text: 'start fresh topic', clientMessageId: 'cm-rotate' }, { principalId: 'u1', kind: 'host' })
-    await router.dispatchHomeSend({
+    const reqA = home.sendHome({ botId, text: 'Task A', clientMessageId: 'cm-a' }, { principalId: 'u1', kind: 'host' })
+    const reqB = home.sendHome({ botId, text: 'Task B', clientMessageId: 'cm-b' }, { principalId: 'u1', kind: 'host' })
+
+    const pA = router.dispatchHomeSend({ botId, requestId: reqA.request.requestId, invocationId: reqA.invocation.invocationId, principal: { principalId: 'u1', kind: 'host' } })
+    const pB = router.dispatchHomeSend({ botId, requestId: reqB.request.requestId, invocationId: reqB.invocation.invocationId, principal: { principalId: 'u1', kind: 'host' } })
+
+    const runB = await pB
+    expect(runB?.status).toBe('completed')
+    expect(intakeOrder).toEqual(['Task A', 'Task B'])
+    expect(settledEvents).toEqual([])
+
+    releaseA()
+    const runA = await pA
+    expect(runA?.status).toBe('completed')
+    expect(home.getRequest(reqA.request.requestId)?.assignedSessionRef?.sessionId).toBe('home-peer-1')
+    expect(home.getRequest(reqB.request.requestId)?.assignedSessionRef?.sessionId).toBe('home-peer-2')
+    expect(interrupted).toEqual([])
+  })
+
+  it('supports single atomic handoff before effects, fences second transfer and post-effect transfer, and blocks unsupported remote hosts before dispatch', async () => {
+    const { db, home, botId, meta, homePath } = setup()
+    const routedEvents: Array<{ reason: string; sessionId: string; previousSessionId?: string }> = []
+    const interrupted: string[] = []
+    let capabilitySupported = true
+    const dispatchSpy = vi.fn(async (input: { target?: { kind: string; sessionId?: string } }) => ({
+      sessionRef: {
+        environmentId: 'local',
+        sessionId: input.target?.kind === 'existing' && input.target.sessionId ? input.target.sessionId : 'home-a',
+        projectPath: homePath,
+      },
+    }))
+    const router = new BotHomeRouter({
+      db: () => db,
+      home,
+      resolveBot: (id) => (id === botId ? meta : null),
+      checkExplicitHostCapability: async () => (capabilitySupported ? { supported: true } : { supported: false, reason: 'upgrade node' }),
+      onMessageRouted: (ev) => {
+        routedEvents.push({ reason: ev.reason, sessionId: ev.sessionId, previousSessionId: ev.previousSessionId })
+      },
+      onInterruptSession: async (_bot, ref) => {
+        interrupted.push(ref.sessionId)
+      },
+      resolveSessionTarget: async ({ target }) => {
+        if (target.kind === 'existing') {
+          return { sessionRef: { environmentId: 'local', sessionId: target.sessionId, projectPath: homePath } }
+        }
+        return { sessionRef: { environmentId: 'local', sessionId: 'home-b', projectPath: homePath }, created: true }
+      },
+      dispatchToHarness: dispatchSpy,
+      executeMessagePipeline: async ({ sessionsSend }) => {
+        await sessionsSend({ target: { kind: 'existing', sessionId: 'home-a' } })
+        return { stopped: true }
+      },
+    })
+    routers.push(router)
+
+    const req = home.sendHome({ botId, text: 'Wrongly assigned to A', clientMessageId: 'cm-ho' }, { principalId: 'u1', kind: 'host' })
+    home.assignRequestSession(req.request.requestId, { environmentId: 'local', sessionId: 'home-a', projectPath: homePath })
+
+    const transferred = await router.handoffRequest({
+      botId,
+      requestId: req.request.requestId,
+      fromSessionId: 'home-a',
+      target: { kind: 'new' },
+      reason: 'belongs to new thread',
+    })
+    expect(transferred.sessionRef.sessionId).toBe('home-b')
+    expect(interrupted).toEqual(['home-a'])
+    expect(routedEvents).toContainEqual({ reason: 'handoff', sessionId: 'home-b', previousSessionId: 'home-a' })
+
+    await expect(
+      router.handoffRequest({
+        botId,
+        requestId: req.request.requestId,
+        fromSessionId: 'home-b',
+        target: { kind: 'existing', sessionId: 'home-c' },
+      }),
+    ).rejects.toMatchObject({ code: 'already_transferred' })
+
+    const req2 = home.sendHome({ botId, text: 'Already acted', clientMessageId: 'cm-eff' }, { principalId: 'u1', kind: 'host' })
+    home.assignRequestSession(req2.request.requestId, { environmentId: 'local', sessionId: 'home-a', projectPath: homePath })
+    home.recordRequestSideEffect(req2.request.requestId)
+    await expect(
+      router.handoffRequest({
+        botId,
+        requestId: req2.request.requestId,
+        fromSessionId: 'home-a',
+        target: { kind: 'new' },
+      }),
+    ).rejects.toMatchObject({ code: 'side_effect_recorded' })
+
+    capabilitySupported = false
+    dispatchSpy.mockClear()
+    const gated = home.sendHome({ botId, text: 'Remote gated', clientMessageId: 'cm-remote-gate' }, { principalId: 'u1', kind: 'host' })
+    await expect(
+      router.dispatchHomeSend({
+        botId,
+        requestId: gated.request.requestId,
+        invocationId: gated.invocation.invocationId,
+        principal: { principalId: 'u1', kind: 'host' },
+      }),
+    ).rejects.toMatchObject({ code: 'capability_unavailable' })
+    expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps original owner untouched when handoff target admission fails, fences old turn exit after handoff, and replays persisted assignment without re-routing', async () => {
+    const { db, home, botId, meta, homePath } = setup()
+    const interrupted: string[] = []
+    let failTargetResolve = true
+    let releaseOldTurn!: () => void
+    const oldTurnHold = new Promise<void>((r) => { releaseOldTurn = r })
+    let releaseNewTurn!: () => void
+    const newTurnHold = new Promise<void>((r) => { releaseNewTurn = r })
+    const dispatchedSessions: string[] = []
+    const pipelineSpy = vi.fn(async ({ sessionsSend }: { sessionsSend: (p: { target: { kind: 'existing'; sessionId: string } }) => Promise<unknown> }) => {
+      await sessionsSend({ target: { kind: 'existing', sessionId: 'home-a' } })
+      return { stopped: true }
+    })
+
+    const router = new BotHomeRouter({
+      db: () => db,
+      home,
+      resolveBot: (id) => (id === botId ? meta : null),
+      onInterruptSession: async (_bot, ref) => { interrupted.push(ref.sessionId) },
+      resolveSessionTarget: async ({ target }) => {
+        if (target.kind === 'existing' && target.sessionId === 'home-bad' && failTargetResolve) {
+          throw Object.assign(new Error('Target session settled'), { code: 'failed_precondition' })
+        }
+        const sid = target.kind === 'existing' ? target.sessionId : 'home-b'
+        return { sessionRef: { environmentId: 'local', sessionId: sid, projectPath: homePath } }
+      },
+      dispatchToHarness: async (input) => {
+        const sid = input.target?.kind === 'existing' ? input.target.sessionId : 'home-a'
+        dispatchedSessions.push(sid)
+        if (sid === 'home-a') {
+          await oldTurnHold
+          throw new Error('interrupted old turn error')
+        }
+        if (sid === 'home-b') {
+          await newTurnHold
+        }
+        return { sessionRef: { environmentId: 'local', sessionId: sid, projectPath: homePath } }
+      },
+      executeMessagePipeline: pipelineSpy,
+    })
+    routers.push(router)
+
+    const sent = home.sendHome({ botId, text: 'handoff isolation test', clientMessageId: 'ho-iso-1' }, { principalId: 'u1', kind: 'host' })
+    const oldDispatch = router.dispatchHomeSend({
       botId,
       requestId: sent.request.requestId,
       invocationId: sent.invocation.invocationId,
       principal: { principalId: 'u1', kind: 'host' },
     })
-    await Promise.resolve()
-    expect(settledEvents).toEqual([
-      expect.objectContaining({
+
+    await vi.waitFor(() => {
+      expect(dispatchedSessions).toContain('home-a')
+    })
+
+    await expect(
+      router.handoffRequest({
         botId,
-        sessionId: 'home-old-1',
-        role: 'home',
-        status: 'rotated',
+        requestId: sent.request.requestId,
+        fromSessionId: 'home-a',
+        target: { kind: 'existing', sessionId: 'home-bad' },
+        reason: 'bad target',
       }),
+    ).rejects.toMatchObject({ code: 'failed_precondition' })
+    expect(interrupted).toEqual([])
+    expect(home.getRequest(sent.request.requestId)?.assignedSessionRef?.sessionId).toBe('home-a')
+
+    failTargetResolve = false
+    const handoffPromise = router.handoffRequest({
+      botId,
+      requestId: sent.request.requestId,
+      fromSessionId: 'home-a',
+      target: { kind: 'new' },
+      reason: 'move to home-b',
+    })
+    await vi.waitFor(() => {
+      expect(dispatchedSessions).toContain('home-b')
+    })
+    expect(interrupted).toEqual(['home-a'])
+
+    releaseOldTurn()
+    await oldDispatch
+    expect(home.getInvocationStatus(sent.invocation.invocationId)).toBe('running')
+
+    releaseNewTurn()
+    const transferred = await handoffPromise
+    expect(transferred.sessionRef.sessionId).toBe('home-b')
+    expect(home.getInvocationStatus(sent.invocation.invocationId)).toBe('completed')
+
+    pipelineSpy.mockClear()
+    const preAssigned = home.sendHome({ botId, text: 'replay persisted target', clientMessageId: 'replay-target-1' }, { principalId: 'u1', kind: 'host' })
+    home.assignRequestSession(preAssigned.request.requestId, { environmentId: 'local', sessionId: 'home-pinned' })
+    await router.dispatchHomeSend({
+      botId,
+      requestId: preAssigned.request.requestId,
+      invocationId: preAssigned.invocation.invocationId,
+      principal: { principalId: 'u1', kind: 'host' },
+    })
+    expect(pipelineSpy).not.toHaveBeenCalled()
+    expect(dispatchedSessions.at(-1)).toBe('home-pinned')
+  })
+
+  it('commits transfer ownership and claimed invocation atomically and replays with handoff reason after immediate DB reopen without duplicate intake', async () => {
+    const { dbPath, db, botId, homePath, meta } = setup()
+    const homeBoot1 = new BotHomeService({
+      db: () => db,
+      bootId: 'boot-1',
+      resolveBot: (id) => (id === botId ? { botId, projectPath: homePath, environmentId: 'local' } : null),
+    })
+    const sent = homeBoot1.sendHome({ botId, text: 'crash right after transfer commit', clientMessageId: 'cm-xfr-crash' }, { principalId: 'u1', kind: 'host' })
+    homeBoot1.claimPendingDispatch(sent.invocation.invocationId, 'rev-1')
+    homeBoot1.assignRequestSession(sent.request.requestId, { environmentId: 'local', sessionId: 'home-a' })
+    homeBoot1.markInvocationHandoffAccepted(sent.invocation.invocationId, { environmentId: 'local', sessionId: 'home-a' })
+
+    const transferred = homeBoot1.transferRequestOwnership({
+      botId,
+      requestId: sent.request.requestId,
+      fromSessionId: 'home-a',
+      toSessionRef: { environmentId: 'local', sessionId: 'home-b' },
+      reason: 'belongs in B',
+    })
+    expect(transferred.request.ownerGeneration).toBe(2)
+    expect(transferred.request.assignedSessionRef?.sessionId).toBe('home-b')
+    const invRow = db.prepare('SELECT status, dispatch_phase, session_id FROM bot_home_invocations WHERE invocation_id = ?')
+      .get(sent.invocation.invocationId) as { status: string; dispatch_phase: string; session_id: string }
+    expect(invRow).toEqual({ status: 'running', dispatch_phase: 'claimed', session_id: 'home-b' })
+
+    db.close()
+    const db2 = new Database(dbPath)
+    dbs.push(db2)
+    const homeBoot2 = new BotHomeService({
+      db: () => db2,
+      bootId: 'boot-2',
+      resolveBot: (id) => (id === botId ? { botId, projectPath: homePath, environmentId: 'local' } : null),
+    })
+    const pending = homeBoot2.reconcilePendingDispatches(botId)
+    expect(pending.map((p) => p.request.requestId)).toEqual([sent.request.requestId])
+
+    const pipelineSpy = vi.fn()
+    const routedEvents: Array<{ reason: string; sessionId: string; previousSessionId?: string; transferReason?: string }> = []
+    const router2 = new BotHomeRouter({
+      db: () => db2,
+      home: homeBoot2,
+      resolveBot: (id) => (id === botId ? meta : null),
+      executeMessagePipeline: pipelineSpy,
+      onMessageRouted: (ev) => {
+        routedEvents.push({
+          reason: ev.reason,
+          sessionId: ev.sessionId,
+          previousSessionId: ev.previousSessionId,
+          transferReason: ev.transferReason,
+        })
+      },
+      dispatchToHarness: async (input) => {
+        const sid = input.target?.kind === 'existing' ? input.target.sessionId : 'wrong'
+        input.onHandoffAccepted?.({ environmentId: 'local', sessionId: sid, projectPath: homePath })
+        return { sessionRef: { environmentId: 'local', sessionId: sid, projectPath: homePath } }
+      },
+    })
+    routers.push(router2)
+
+    await router2.dispatchHomeSend({
+      botId,
+      requestId: pending[0]!.request.requestId,
+      invocationId: pending[0]!.invocation.invocationId,
+      principal: { principalId: 'u1', kind: 'host' },
+    })
+    expect(pipelineSpy).not.toHaveBeenCalled()
+    expect(routedEvents).toEqual([
+      { reason: 'handoff', sessionId: 'home-b', previousSessionId: 'home-a', transferReason: 'belongs in B' },
     ])
   })
 })

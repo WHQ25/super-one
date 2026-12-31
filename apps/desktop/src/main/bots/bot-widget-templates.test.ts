@@ -27,7 +27,10 @@ import { superoneHome } from '../superone-home'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { _resetBotBrowserForTests } from './bot-browser'
 import { _resetNodeBotSessionsForTests, setBotNodePort, type BotNodePort } from './bot-node'
-import { botOwnTemplates } from './bot-widget-templates'
+import { botHomeIdFor } from '@superone/shared/bot-home'
+import { prepareBotHomePost } from './bot-home-post-prep'
+import { getBotRow } from '../db/db-bots'
+import { botOwnTemplates, botPostTemplates } from './bot-widget-templates'
 
 let db: Database.Database
 let home: string
@@ -101,6 +104,13 @@ function tools(sessionId: string, connectionId?: string, workingDir?: string) {
   }
 }
 
+function postTemplate(botId: string, sessionId: string, template: string, workingDir?: string, environmentId = 'local') {
+  return prepareBotHomePost({ widget: { template } }, {
+    botId, sessionId, environmentId, homeId: botHomeIdFor(botId),
+    resolveTemplates: (id) => botPostTemplates(getBotRow(botId)!, environmentId, sessionId, workingDir, id),
+  })
+}
+
 describe('a bot\'s widget templates', () => {
   it('leaves anyone else\'s session with the user\'s library', async () => {
     expect(await botOwnTemplates('users-session', undefined, '/Users/me/project')).toBeNull()
@@ -111,11 +121,13 @@ describe('a bot\'s widget templates', () => {
   it('are saved into its home for a bot on this machine, which reads the user\'s library and changes nothing in it', async () => {
     const scout = bots.create({ spec: spec('Scout') })
     const other = bots.create({ spec: spec('Other') })
-    const session = tools(bots.ensureHomeThread(scout.id).sessionId)
+    const sessionId = bots.ensureHomeThread(scout.id).sessionId
+    const session = tools(sessionId)
 
     // The library of the computer it runs on is its to render.
     expect(await session.list()).toContain('`users-dashboard` (user)')
-    expect((await session.show('users-dashboard')).isError).toBeUndefined()
+    expect(text(await session.show('users-dashboard'))).toContain('bot_home_post')
+    expect((await postTemplate(scout.id, sessionId, 'users-dashboard')).prepared?.widget?.code).toContain("the user's")
     // Not its to save into, or to replace a template in: the same id saved lands in its own home under a name of its own.
     expect(text(await session.save({ id: 'users-dashboard', scope: 'user', ...CHART }))).toContain('saves widget templates into its own home')
     const copied = /widget template "([^"]+)"/.exec(text(await session.save({ id: 'users-dashboard', ...CHART })))![1]!
@@ -125,7 +137,7 @@ describe('a bot\'s widget templates', () => {
     const id = /widget template "([^"]+)"/.exec(text(await session.save({ id: 'burndown', ...CHART })))![1]!
     expect(existsSync(join(projectTemplateDir(scout.homePath!, id), 'widget.html'))).toBe(true)
     expect(await session.list()).toContain(`\`${id}\` (own)`)
-    expect((await session.show(id)).isError).toBeUndefined()
+    expect((await postTemplate(scout.id, sessionId, id)).prepared?.widget?.code).toContain('burndown')
     // Another bot and the user see none of it.
     expect(await tools(bots.ensureHomeThread(other.id).sessionId).list()).not.toContain(id)
     expect(await tools('users-session').list()).not.toContain(id)
@@ -140,7 +152,7 @@ describe('a bot\'s widget templates', () => {
       const scoutSession = bots.ensureHomeThread(scout.id).sessionId
 
       expect(await tools(scoutSession, undefined, repo).list()).toContain('`release-board` (project)')
-      expect((await tools(scoutSession, undefined, repo).show('release-board')).isError).toBeUndefined()
+      expect((await postTemplate(scout.id, scoutSession, 'release-board', repo)).prepared?.widget?.code).toContain('release')
       // In its own checkout of it as well.
       const checkout = join(scout.homePath!, 'projects', 'app', 'fix-login')
       saveTemplate({ project: checkout }, { id: 'branch-board', scope: 'project', code: '<div>branch</div>', title: 'Branch board' })
@@ -153,7 +165,7 @@ describe('a bot\'s widget templates', () => {
       // A bot that was not given the project reads nothing of it, wherever its session claims to work.
       const stranger = tools(bots.ensureHomeThread(other.id).sessionId, undefined, repo)
       expect(await stranger.list()).not.toContain('release-board')
-      expect((await stranger.show('release-board')).isError).toBe(true)
+      expect((await postTemplate(other.id, bots.ensureHomeThread(other.id).sessionId, 'release-board', repo)).error).toBeTruthy()
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }
@@ -177,10 +189,10 @@ describe('a bot\'s widget templates', () => {
 
     // One template is asked for by name: the folder is not listed, nothing else is read.
     calls = []
-    const shown = await session.show('uptime')
-    expect(JSON.parse(text(shown)).widget_code).toContain('<div>Uptime</div>')
+    const shown = await postTemplate(ops.id, 'home-1', 'uptime', undefined, 'env-mac')
+    expect(shown.prepared?.widget?.code).toContain('<div>Uptime</div>')
     expect(calls).toEqual(['read .superone/widget/uptime/widget.html', 'read .superone/widget/uptime/template.json'])
-    expect((await session.show('users-dashboard')).isError).toBe(true)
+    expect((await postTemplate(ops.id, 'home-1', 'users-dashboard', undefined, 'env-mac')).error).toBeTruthy()
 
     // A save goes back to the node, one version on from the one there, the code before what describes it.
     calls = []

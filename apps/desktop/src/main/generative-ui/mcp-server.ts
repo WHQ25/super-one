@@ -8,11 +8,13 @@ import { readWidgetShowArgs, widgetCdnWarning, widgetShowShortContent } from '@s
 import { HOST_ACTION_WIDGET_DESCRIPTORS, WIDGET_SAVE_DESCRIPTOR } from '@superone/shared/environment/host-action-widget-descriptors'
 import { jsonObjectRecord } from '@superone/shared/json-object-string'
 import { jsonSchemaToZodShape } from '../mcp/json-schema-zod'
+import { BOT_HOME_DISABLED_WIDGET_SHOW_ERROR, isBotHomeExplicitSession } from '../mcp/bot-home-tools'
 import { buildWidgetPayload } from './widget-payload'
 import type { TemplateRoots } from './template-store'
 
 interface WidgetToolsOptions {
   skipWidgetGate?: boolean
+  omitWidgetShow?: boolean
   /**
    * Whether a desktop view is drawing this session right now. The ready gate only
    * exists for that view; a session driven from the phone with nothing open on the
@@ -104,6 +106,42 @@ async function executeNativeWidget(
     }
   }
 
+  if (nativeType === 'task-suggestion') {
+    const { suggestedTaskToolResult } = await import('@superone/runtime/collaboration/suggested-task')
+    try {
+      const issued = suggestedTaskToolResult(data)
+      const record = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<string, unknown>
+      const taskTitle = typeof record.title === 'string' ? record.title.trim() : ''
+      const tldr = typeof record.tldr === 'string' ? record.tldr.trim() : ''
+      const prompt = typeof record.prompt === 'string' ? record.prompt.trim() : ''
+      const cwd = typeof record.cwd === 'string' && record.cwd.trim() ? record.cwd.trim() : undefined
+      return {
+        content: [{
+          type: 'text' as const,
+          text: JSON.stringify({
+            kind: 'native',
+            nativeType: 'task-suggestion',
+            title: title || taskTitle,
+            taskSuggestion: {
+              suggestionId: issued.taskId,
+              taskId: issued.taskId,
+              title: taskTitle,
+              tldr,
+              prompt,
+              ...(cwd ? { cwd } : {}),
+              state: 'pending',
+            },
+          }),
+        }],
+      }
+    } catch (error) {
+      return {
+        content: [{ type: 'text' as const, text: `[Error] ${error instanceof Error ? error.message : String(error)}` }],
+        isError: true as const,
+      }
+    }
+  }
+
   if (nativeType === 'view') {
     const { validateNativeViewSpec } = await import('@superone/shared/generative-ui/native-view')
     const validated = validateNativeViewSpec(data)
@@ -156,6 +194,9 @@ export async function executeWidgetShowTool(
   args: Record<string, unknown>,
   opts?: WidgetToolsOptions,
 ) {
+  if (opts?.omitWidgetShow || (opts?.sessionId && isBotHomeExplicitSession(opts.sessionId))) {
+    return { content: [{ type: 'text' as const, text: BOT_HOME_DISABLED_WIDGET_SHOW_ERROR }], isError: true }
+  }
   const showArgs = readWidgetShowArgs(args)
   const { title, widget_code, template, data } = showArgs
 
@@ -242,6 +283,8 @@ function registerWidgetTool(
 
 export function registerWidgetTools(server: McpServer, opts?: WidgetToolsOptions): void {
   registerWidgetTool(server, 'widget_list_templates', () => listWidgetTemplatesHandler(opts))
-  registerWidgetTool(server, 'widget_show', (args) => executeWidgetShowTool(args, opts))
+  if (!opts?.omitWidgetShow) {
+    registerWidgetTool(server, 'widget_show', (args) => executeWidgetShowTool(args, opts))
+  }
   registerWidgetTool(server, 'widget_save', (args) => executeWidgetSaveTool(args, opts))
 }

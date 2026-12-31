@@ -74,6 +74,14 @@ export const NATIVE_TEMPLATE_CATALOG: NativeTemplateCatalogEntry[] = [
       'Declarative native UI component tree rendered natively on desktop and mobile without an iframe — ideal for KPI dashboards, option comparisons, interactive sliders/toggles/selects/tabs with live {{ expr }} formulas, sortable/searchable tables, and lightweight bar/line/pie charts. '
       + 'data: { state?: Record<string, string | number | boolean>, children: NativeViewNode[] }.',
   },
+  {
+    id: '@native/ui/task-suggestion',
+    category: 'ui',
+    type: 'task-suggestion',
+    description:
+      'Interactive task suggestion card the user may click to launch as a new session (or Bot Home request inside Bot Home). '
+      + 'data: { title: string, tldr: string, prompt: string, cwd?: string }.',
+  },
 ]
 
 export function formatNativeTemplateList(): string {
@@ -444,7 +452,7 @@ function resolveBeforeAfterEntry(
 }
 
 export function buildNativeWidgetPayload(
-  nativeType: Exclude<NativeWidgetType, 'files-previewer' | 'view'>,
+  nativeType: Exclude<NativeWidgetType, 'files-previewer' | 'view' | 'task-suggestion'>,
   title: string,
   data: Record<string, unknown> | undefined,
   deps: NativeWidgetBuildDeps,

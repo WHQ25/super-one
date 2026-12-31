@@ -1,3 +1,4 @@
+import type { BotBehaviorEvent } from '../bot-events'
 import { layoutControlEn, type LayoutControlMessages } from './layout-control'
 import { interactionMemoryEn } from './interaction-memory'
 import { mediaComposerEn } from './media-composer'
@@ -1444,24 +1445,15 @@ export type Messages = {
         rebase: string
         rebaseStarted: string
         rebaseUnavailable: string
-        events: {
-          message: string
-          session_settled: string
-        }
+        events: Record<BotBehaviorEvent['type'], string>
         eventDoc: {
           triggerLabel: string
           payloadLabel: string
           fallthroughLabel: string
           subscribedLabel: string
           subscribedValue: string
-          triggers: {
-            message: string
-            session_settled: string
-          }
-          fallthroughs: {
-            message: string
-            session_settled: string
-          }
+          triggers: Record<BotBehaviorEvent['type'], string>
+          fallthroughs: Record<'dispatch' | 'async', string>
         }
       }
       moreActions: string
@@ -8611,8 +8603,21 @@ export const en: Messages = {
         rebaseStarted: 'Started rebase session in bot workspace',
         rebaseUnavailable: 'Rebase session is not available',
         events: {
-          message: 'Inbound messages',
-          session_settled: 'Settled home & work sessions',
+          bot_created: 'Bot created',
+          bot_updated: 'Bot updated',
+          bot_paused: 'Bot paused',
+          bot_resumed: 'Bot resumed',
+          bot_archived: 'Bot archived',
+          bot_restored: 'Bot restored',
+          session_created: 'Session created',
+          session_resumed: 'Session resumed',
+          session_control_changed: 'Session control changed',
+          turn_started: 'Turn started',
+          turn_finished: 'Turn finished',
+          session_settled: 'Session settled',
+          message_received: 'Message received',
+          message_routed: 'Message routed',
+          message_posted: 'Message posted',
         },
         eventDoc: {
           triggerLabel: 'Trigger',
@@ -8621,12 +8626,25 @@ export const en: Messages = {
           subscribedLabel: 'Subscribed behaviors',
           subscribedValue: '{{count}} total ({{enabled}} enabled)',
           triggers: {
-            message: 'Fired for every inbound message from user, voice, routine, forward, or room sources.',
-            session_settled: 'Fired when a home session rotates or a work session completes, fails, or cancels. Learning/review sessions are strictly excluded.',
+            bot_created: 'Emitted once when the Bot and its Home are ready for first use.',
+            bot_updated: 'Emitted when a change to the Bot definition commits, excluding secrets.',
+            bot_paused: 'Recorded when the host commits a transition into pause; delivered after resume.',
+            bot_resumed: 'Emitted when the host lifts a pause, after buffered pause observations.',
+            bot_archived: 'Recorded when the Bot leaves active service through recoverable deletion; delivered after restore.',
+            bot_restored: 'Emitted when an archived Bot becomes available again, after buffered archive observations.',
+            session_created: 'Emitted when a new Home or Work session receives durable identity and ownership.',
+            session_resumed: 'Emitted when a previously unloaded session successfully resumes for execution.',
+            session_control_changed: 'Emitted when a Work session changes controller or supervising parent.',
+            turn_started: 'Emitted when a session begins executing an admitted turn.',
+            turn_finished: 'Emitted once per started turn when it reaches a terminal outcome.',
+            session_settled: 'Emitted when a session completes its lifecycle or retires through explicit replacement.',
+            message_received: 'Emitted on the dispatch path when Home accepts a new incoming request.',
+            message_routed: 'Emitted when a session accepts initial assignment or takes ownership through handoff.',
+            message_posted: 'Emitted when a Behavior or Home agent commits a distinct Bot post to Home.',
           },
           fallthroughs: {
-            message: 'Fully controlled by behaviors with no automatic fallback. Include send-to-home-session (or call ctx.home.send / ctx.home.reply) to handle or forward the message.',
-            session_settled: 'No-op when no behavior handles the event.',
+            dispatch: 'Use dispatch or ctx.sessions.send to route the request, or ctx.home.post to reply directly.',
+            async: 'An event without a subscriber runs no behavior.',
           },
         },
       },

@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  BOT_BEHAVIOR_EVENT_REGISTRY,
+  BOT_PIPELINE_EVENT_TYPES,
+} from '@superone/shared/bot-program'
+import {
   DEFAULT_BEHAVIOR_TIMEOUT_MS,
+  INITIAL_PIPELINE_MANIFEST,
   dryRunBehaviorFile,
   dryRunBehaviorPipeline,
   ensureBotBehaviorsWorkspace,
@@ -33,10 +38,10 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
     const result = await runBehaviorTestFiles({ botHomePath: home, scope: 'behaviors' })
     expect(result.ok).toBe(true)
     expect(result.files.map((item) => item.file)).toEqual([
-      'evolution/message.test.ts',
+      'dispatch/index.test.ts',
+      'evolution/message_received.test.ts',
       'evolution/session_settled.test.ts',
-      'send-to-home-session/index.test.ts',
-      'topic/index.test.ts',
+      'session-router/index.test.ts',
     ])
   })
 
@@ -55,7 +60,7 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
     expect(actions.files.map((item) => item.file)).toEqual(['greet.test.ts'])
   })
 
-  it('dry-runs evolution and send-to-home-session behaviors with mocked ctx', async () => {
+  it('dry-runs evolution and dispatch behaviors with mocked ctx', async () => {
     const home = temp()
     ensureBotBehaviorsWorkspace(home)
 
@@ -74,29 +79,63 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
     const send = await dryRunBehaviorFile({
       botHomePath: home,
       scope: 'behaviors',
-      file: 'send-to-home-session',
-      event: { type: 'message', text: 'hello' },
-      state: { newSession: true, runtime: 'fast' },
+      file: 'dispatch',
+      event: { type: 'message_received', text: 'hello' },
+      state: { target: { kind: 'new' }, runtime: 'fast' },
     })
     expect(send.ok).toBe(true)
-    expect(send.trace.some((entry) => entry.kind === 'home.send')).toBe(true)
+    expect(send.trace.some((entry) => entry.kind === 'sessions.send')).toBe(true)
+  })
+
+  it('defines all 15 behavior events in one registry, rejects legacy message key, and allows omitted/empty events', () => {
+    expect(BOT_BEHAVIOR_EVENT_REGISTRY).toHaveLength(15)
+    expect(BOT_PIPELINE_EVENT_TYPES).toEqual([
+      'bot_created',
+      'bot_updated',
+      'bot_paused',
+      'bot_resumed',
+      'bot_archived',
+      'bot_restored',
+      'session_created',
+      'session_resumed',
+      'session_control_changed',
+      'turn_started',
+      'turn_finished',
+      'session_settled',
+      'message_received',
+      'message_routed',
+      'message_posted',
+    ])
+    expect(validatePipelineManifest(INITIAL_PIPELINE_MANIFEST).ok).toBe(true)
+    expect(validatePipelineManifest({ message: ['dispatch'] })).toEqual({
+      ok: false,
+      error: 'pipeline.json uses unsupported legacy event key "message". Replace it with "message_received".',
+    })
+    expect(validatePipelineManifest({ unknown_event: [] })).toEqual({
+      ok: false,
+      error: 'pipeline.json contains unknown event key "unknown_event".',
+    })
+    expect(validatePipelineManifest({ message_received: [], turn_finished: [] })).toEqual({
+      ok: true,
+      value: { message_received: [], turn_finished: [] },
+    })
   })
 
   it('validates serial array pipeline.json with parallel tail blocks (no fan-in)', () => {
     expect(validatePipelineManifest({
-      message: [
-        'topic',
-        'send-to-home-session',
+      message_received: [
+        'session-router',
+        'dispatch',
       ],
       session_settled: ['evolution'],
     }).ok).toBe(true)
 
     expect(validatePipelineManifest({
-      message: [
+      message_received: [
         'auth',
         {
           parallel: [
-            ['topic', 'send-to-home-session'],
+            ['session-router', 'dispatch'],
             [{ id: 'audit-log', enabled: false }, 'trace-export'],
           ],
         },
@@ -104,18 +143,18 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
     }).ok).toBe(true)
 
     expect(validatePipelineManifest({
-      message: [
+      message_received: [
         { parallel: [['a'], ['b']] },
         'fan-in-rejected',
       ],
     }).ok).toBe(false)
 
     expect(validatePipelineManifest({
-      message: ['dup', 'dup'],
+      message_received: ['dup', 'dup'],
     }).ok).toBe(false)
 
     expect(validatePipelineManifest({
-      message: [{ id: 'a', enabled: 'no' }],
+      message_received: [{ id: 'a', enabled: 'no' }],
     }).ok).toBe(false)
   })
 
@@ -155,7 +194,7 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
     writeB('never', `export async function run() { throw new Error('halted') }\n`)
     writeB('right', `export async function run(_e, ctx) { const seen = await ctx.kv.get('seen'); return { state: { seen, right: true } } }\n`)
     writePipelineManifest(behaviorsDir, {
-      message: [
+      message_received: [
         'step1',
         { id: 'skip', enabled: false },
         { parallel: [['left', 'never'], ['right']] },
@@ -165,7 +204,7 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
 
     const res = await dryRunBehaviorPipeline({
       botHomePath: home,
-      eventType: 'message',
+      eventType: 'message_received',
       event: { text: 'hello' },
     })
     expect(res.ok).toBe(true)
@@ -198,16 +237,16 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
     const home = temp()
     const { behaviorsDir } = ensureBotBehaviorsWorkspace(home)
     writeFileSync(
-      join(behaviorsDir, 'topic', 'index.ts'),
-      `export const meta = { name: 'Topic', timeoutMs: 12000 }\nexport async function run() { return {} }\n`,
+      join(behaviorsDir, 'session-router', 'index.ts'),
+      `export const meta = { name: 'Router', timeoutMs: 12000 }\nexport async function run() { return {} }\n`,
       'utf8',
     )
-    const view = resolveBehaviorEventView(behaviorsDir, 'topic', 'message')
+    const view = resolveBehaviorEventView(behaviorsDir, 'session-router', 'message_received')
     expect(view.timeoutMs).toBe(12000)
 
     const sharedSource = readFileSync(join(behaviorsDir, 'evolution', 'shared.ts'), 'utf8')
     expect(sharedSource).toContain('bot_behavior({ action: "logs", status: "failed" })')
-    expect(sharedSource).toContain('meta.timeoutMs')
+    expect(sharedSource).toContain('message_received')
     expect(sharedSource).toContain('formatReactions')
   })
 
@@ -249,8 +288,8 @@ describe('bot behaviors workspace, tests, and dry-run', () => {
       t.equal(typeof require,'undefined')
     }`)
     expect((await runBehaviorTestFiles({botHomePath:home,scope:'actions'})).ok).toBe(true)
-    expect(validatePipelineManifest({message:['../actions']})).toMatchObject({ok:false})
-    expect(validatePipelineManifest({message:[{id:'../x'}]})).toMatchObject({ok:false})
+    expect(validatePipelineManifest({message_received:['../actions']})).toMatchObject({ok:false})
+    expect(validatePipelineManifest({message_received:[{id:'../x'}]})).toMatchObject({ok:false})
   })
 
   it('terminates an unresponsive import during checks',async()=>{

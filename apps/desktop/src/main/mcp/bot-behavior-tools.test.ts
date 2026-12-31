@@ -76,21 +76,21 @@ describe('bot_behavior MCP tool', () => {
     mkdirSync(pingDir, { recursive: true })
     writeFileSync(
       join(pingDir, 'index.ts'),
-      `export const meta = { name: 'Ping', description: 'Reply pong' }\nexport async function run(event, ctx) {\n  if (event?.text === 'ping') {\n    await ctx.home.reply({ text: 'pong' })\n    return { stop: true, reason: 'ping' }\n  }\n  return { state: { pingChecked: true } }\n}\n`,
+      `export const meta = { name: 'Ping', description: 'Reply pong' }\nexport async function run(event, ctx) {\n  if (event?.text === 'ping') {\n    await ctx.home.post({ text: 'pong' })\n    return { stop: true, reason: 'ping' }\n  }\n  return { state: { pingChecked: true } }\n}\n`,
       'utf8',
     )
     writeFileSync(
       join(pingDir, 'index.test.ts'),
-      `export async function test(t) {\n  const res = await t.runBehavior('./index.ts', { type: 'message', text: 'ping' })\n  t.equal(res?.stop, false)\n}\n`,
+      `export async function test(t) {\n  const res = await t.runBehavior('./index.ts', { type: 'message_received', text: 'ping' })\n  t.equal(res?.stop, false)\n}\n`,
       'utf8',
     )
     await behaviors.savePipeline('bot-1', {
-      message: ['ping', 'evolution', 'topic', 'send-to-home-session'],
+      message_received: ['ping', 'evolution', 'session-router', 'dispatch'],
       session_settled: ['evolution'],
     })
 
     const singleDry = await executeBotBehavior(
-      { action: 'dry_run', target: 'ping', event: { type: 'message', text: 'ping' } },
+      { action: 'dry_run', target: 'ping', event: { type: 'message_received', text: 'ping' } },
       'sess-evo',
       runtime,
     )
@@ -98,7 +98,7 @@ describe('bot_behavior MCP tool', () => {
     expect(singleDry.decision).toEqual({ action: 'stop', reason: 'ping' })
 
     const pipelineDry = await executeBotBehavior(
-      { action: 'dry_run', scope: 'pipeline', eventType: 'message', event: { text: 'hello' } },
+      { action: 'dry_run', scope: 'pipeline', eventType: 'message_received', event: { text: 'hello' } },
       'sess-evo',
       runtime,
     )
@@ -106,8 +106,8 @@ describe('bot_behavior MCP tool', () => {
     expect((pipelineDry.steps as Array<{ behaviorId: string }>).map((s) => s.behaviorId)).toEqual([
       'ping',
       'evolution',
-      'topic',
-      'send-to-home-session',
+      'session-router',
+      'dispatch',
     ])
 
     const failingTest = await executeBotBehavior({ action: 'test', scope: 'behaviors', target: 'ping' }, 'sess-evo', runtime)
@@ -116,7 +116,7 @@ describe('bot_behavior MCP tool', () => {
 
     writeFileSync(
       join(pingDir, 'index.test.ts'),
-      `export async function test(t) {\n  const res = await t.runBehavior('./index.ts', { type: 'message', text: 'ping' })\n  t.equal(res?.stop, true)\n}\n`,
+      `export async function test(t) {\n  const res = await t.runBehavior('./index.ts', { type: 'message_received', text: 'ping' })\n  t.equal(res?.stop, true)\n}\n`,
       'utf8',
     )
 
@@ -143,8 +143,8 @@ describe('bot_behavior MCP tool', () => {
     expect(deployed.mode).toBe('custom')
     expect(deployed.label).toBe('v2')
 
-    await behaviors.executePipeline('bot-1', 'message', { type: 'message', text: 'ping' })
-    const logs = await executeBotBehavior({ action: 'logs', target: 'ping', eventType: 'message', limit: 10 }, 'sess-evo', runtime)
+    await behaviors.executePipeline('bot-1', 'message_received', { type: 'message_received', text: 'ping' })
+    const logs = await executeBotBehavior({ action: 'logs', target: 'ping', eventType: 'message_received', limit: 10 }, 'sess-evo', runtime)
     expect(logs.count).toBe(1)
     const firstLog = (logs.logs as Array<{ behaviorId: string; status: string; trace?: unknown[] }>)[0]!
     expect(firstLog.behaviorId).toBe('ping')

@@ -10,6 +10,7 @@ vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
+import { BotHomeService } from './bot-home-service'
 import { ensureBotsSchema } from '../db/db-bots'
 import { watchBotList } from '../session/session-list-watch'
 import { BotService, MAIN_BOT_SOUL, type BotServiceDeps } from './bot-service'
@@ -433,7 +434,7 @@ describe('BotService', () => {
     expect(imported.id).not.toBe(row.id)
   })
 
-  it('includes latest assistant reply preview from live or saved messages', () => {
+  it('only counts and previews published entries across Home sessions', () => {
     db.exec('CREATE TABLE chat_messages (id TEXT, session_id TEXT, sort_order INTEGER, role TEXT, status TEXT, content_json TEXT, provider_id TEXT)')
     const bots = service()
     const row = bots.create({ spec })
@@ -447,6 +448,18 @@ describe('BotService', () => {
       JSON.stringify([{ type: 'text', text: 'Hi!   I am CI Watcher.\nReady to help.' }]),
       'claude',
     )
-    expect(bots.get(row.id)?.lastReplyPreview).toBe('Hi! I am CI Watcher. Ready to help.')
+    expect(bots.get(row.id)?.lastReplyPreview).toBeUndefined()
+    const botId = row.id
+    const home = new BotHomeService({ db: () => db, resolveBot: () => ({ botId, projectPath: row.homePath!, environmentId: 'local' }) })
+    const principal = { principalId: 'desktop:owner', kind: 'host' as const }
+    home.openHome(botId, principal)
+    db.prepare('UPDATE sessions SET bot_unread = 3 WHERE id = ?').run(sessionId)
+    expect(bots.get(botId)?.unread).toBe(0)
+    home.commitPost({ botId, text: 'Public   result', sourceRef: { environmentId: 'local', sessionId, messageId: 'post' } })
+    bots.createHomeSession(botId)
+    expect(bots.list().find((b) => b.id === botId)).toMatchObject({ unread: 1, lastReplyPreview: 'Public result' })
+    home.markRead({ botId, position: 1 }, principal)
+    expect(bots.get(botId)).toMatchObject({ unread: 0, lastReplyPreview: 'Public result' })
+  })
   })
 })

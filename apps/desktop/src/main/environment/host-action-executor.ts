@@ -22,6 +22,14 @@ import { ROUTED_TERMINAL_DEADLINE_MS, runRoutedTerminalTool } from '@superone/ru
 import { withCallerConfirm, type CallerConfirm } from '../device-agent/caller-confirm'
 import { homedir, hostname } from 'node:os'
 
+const BOT_HOME_EXPLICIT_HOST_TOOLS = new Set([
+  'bot_home_read',
+  'bot_home_post',
+  'bot_session_list',
+  'bot_session_read',
+  'bot_session_handoff',
+])
+
 const REMOTE_SESSION_SCOPED_TOOLS = new Set(['session_rename', 'session_tag', 'session_cleanup'])
 
 /**
@@ -347,6 +355,14 @@ const runHostAction: HostActionExecutor = async (
         if (claimed.toolName === 'bot_request_secret') {
           return await runNodeBotSecretRequest(claimed, args, connectionId, runAbort.signal)
         }
+        if (BOT_HOME_EXPLICIT_HOST_TOOLS.has(claimed.toolName)) {
+          return await runNodeBotHomeTool(
+            claimed.toolName as 'bot_home_read' | 'bot_home_post' | 'bot_session_list' | 'bot_session_read' | 'bot_session_handoff',
+            claimed,
+            args,
+            connectionId,
+          )
+        }
 
         if (REMOTE_SESSION_SCOPED_TOOLS.has(claimed.toolName)) {
           return await executeRemoteSessionScopedTool(
@@ -597,6 +613,21 @@ async function runNodeBotSecretRequest(
     sessionId: claimed.sessionId,
     args: args as unknown as import('../mcp/bot-secret-tools').BotRequestSecretArgs,
     signal,
+  })
+  return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
+}
+
+async function runNodeBotHomeTool(
+  tool: 'bot_home_read' | 'bot_home_post' | 'bot_session_list' | 'bot_session_read' | 'bot_session_handoff',
+  claimed: ClaimHostActionResult,
+  args: Record<string, unknown>,
+  connectionId: string,
+): Promise<ExecutorResult> {
+  const { getEnvironmentHost } = await import('./environment-host')
+  const { botHomeToolFromNode } = await import('../mcp/bot-home-tools')
+  const reply = await botHomeToolFromNode(tool, args, {
+    environmentId: getEnvironmentHost().environmentIdOf(connectionId),
+    sessionId: claimed.sessionId,
   })
   return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
 }

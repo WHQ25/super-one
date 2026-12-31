@@ -7,12 +7,19 @@ import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
+const { sendSessionMessage } = vi.hoisted(() => ({ sendSessionMessage: vi.fn() }))
+vi.mock('../environment/environment-host', () => ({ getEnvironmentHost: () => ({ sendSessionMessage }) }))
 vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('../session/control-context', () => ({ runHostReaction: (fn: () => unknown) => fn() }))
 
 import type { BotSpec } from '@superone/shared/bot'
+import { BotHomeRouter } from './bot-home-router'
+import { BotHomeService } from './bot-home-service'
+import { createBotHostSessionAccess } from './bot-host-sessions'
+import { createBotHostTurnRunner } from './bot-host-turns'
+import { getActiveHomeSessionTurn } from './bot-home-side-effects'
 import { createRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages } from '../db/db-bot-rooms'
 import { ensureBotsSchema } from '../db/db-bots'
 import { setBotNodePort, type BotNodePort, type BotNodeSessionState } from './bot-node'
@@ -39,7 +46,7 @@ function fakeNode(reply: (sessionId: string, text: string) => { text: string; fi
     paired: async () => true,
     environment: async () => ({ connectionId: 'conn-1', label: 'Build box', harnessIds: ['claude'] }),
     openHome: async (_c, path) => ({ projectId: 'proj-home', path: path.replace('~', '/home/node') }),
-    writeFile: async (_c, input) => { files.set(input.relativePath, input.content) },
+    writeFile: async (_c, input) => { files.set(input.relativePath, typeof input.content === 'string' ? input.content : Buffer.from(input.content).toString('utf8')) },
     createSession: async (_c, input) => {
       const id = `node-session-${++next}`
       created.push(input as unknown as Record<string, unknown>)
@@ -118,6 +125,69 @@ afterEach(() => {
 })
 
 describe('a host turn in a node session', () => {
+  it('routes a quote to its original node session, transfers files and keeps the private reply out of Home', async () => {
+    const node = fakeNode(() => ({ text: 'private analysis' }))
+    setBotNodePort(node.port)
+    const row = bots.create({ spec: nodeSpec })
+    const botId = row.id
+    const environmentId = 'env-node'
+    const meta = { botId, homePath: row.homePath!, environmentId, spec: nodeSpec, reviewEnabled: false }
+    const service = new BotHomeService({ db: () => db, resolveBot: () => ({ botId, projectPath: meta.homePath, environmentId }) })
+    const runner = createBotHostTurnRunner({
+      bots, sessions: {} as never, home: service,
+      serializeSessionTurn: (_key, run) => run(),
+      createOrEnsureHomeSession: () => { throw new Error('unexpected local session') },
+      memoryUpdate: () => undefined, emitEvent: () => undefined,
+    })
+    const router = new BotHomeRouter({ db: () => db, home: service, resolveBot: () => meta, ...runner })
+    const principal = { principalId: 'u1', kind: 'host' as const }
+    const send = async (input: { clientMessageId: string; text: string; replyToEntryId?: string; attachments?: Array<{ refId: string }> }) => {
+      const sent = service.sendHome({ botId, ...input }, principal)
+      const run = await router.dispatchHomeSend({
+        botId, requestId: sent.request.requestId, invocationId: sent.invocation.invocationId, principal,
+      })
+      expect(run?.status).toBe('completed')
+      return sent
+    }
+    const active: Array<string | undefined> = []
+    sendSessionMessage.mockImplementation((connectionId, input) => {
+      active.push(getActiveHomeSessionTurn(input.sessionId, environmentId)?.requestId)
+      return node.port.sendHostTurn(connectionId, input)
+    })
+    try {
+      const a = await send({ clientMessageId: 'a', text: 'original question' })
+      await bots.newHome(botId)
+      const doc = service.stageAttachment({ botId, name: 'notes.txt', base64: Buffer.from('node document').toString('base64') }, principal)
+      const image = service.stageAttachment({ botId, name: 'capture.png', base64: 'AQID' }, principal)
+      const reply = await send({
+        clientMessageId: 'reply', text: 'see attached', replyToEntryId: a.entry.entryId,
+        attachments: [{ refId: doc.refId! }, { refId: image.refId! }],
+      })
+      expect(active).toEqual([a.request.requestId, reply.request.requestId])
+      const access = createBotHostSessionAccess({
+        bots, sessions: {} as never, resolveBotMeta: () => meta, isReview: () => false,
+        assertCanRun: vi.fn(), readEvidence: () => null,
+      })
+      expect(access.listBotSessions({ botId })).toMatchObject([{ sessionId: 'node-session-1', supportsFork: false }])
+      expect(await access.readBotSession({ botId, sessionId: 'node-session-1', limit: 1 }))
+        .toMatchObject({ messages: [{ role: 'assistant', text: 'private analysis' }] })
+      expect(await access.readBotSession({ botId: 'foreign', sessionId: 'node-session-1' })).toBeNull()
+      expect(getActiveHomeSessionTurn('node-session-1', environmentId)).toBeNull()
+      expect(sendSessionMessage).toHaveBeenLastCalledWith('conn-1', expect.objectContaining({
+        sessionId: 'node-session-1', images: [expect.objectContaining({ base64: 'AQID' })],
+      }))
+      const payload = sendSessionMessage.mock.calls.at(-1)![1]
+      expect(JSON.stringify(payload)).not.toContain(meta.homePath)
+      expect(payload.text).toContain('original question')
+      expect(payload.text).toContain(`/home/node/.superone/bots/${botId}/.home-attachments/${doc.refId}-notes.txt`)
+      expect(node.files.get(`.home-attachments/${doc.refId}-notes.txt`)).toBe('node document')
+      expect(node.sessions.get('node-session-2')?.turns).toEqual([])
+      expect(service.readHome({ botId }, principal).entries.map((e) => e.text)).toEqual(['original question', 'see attached'])
+    } finally {
+      router.dispose()
+    }
+  })
+
   it('tracks an ordinary remote Home send to completion and cancels waiting turns without resending',async()=>{
     const node=fakeNode(()=>({text:'unused'}))
     const {sessionId}=await node.port.createSession('conn-1',{} as never)

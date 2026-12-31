@@ -14,12 +14,15 @@ describe('bots over node RPC', () => {
   it('lists bots and opens a Home Thread for a phone with the right scopes', async () => {
     const methods = createDesktopBotMethods(() => service)
     expect([...methods.methods].sort()).toEqual([
+      'bot.home.attachment',
       'bot.home.cancel',
+      'bot.home.launchSuggestion',
       'bot.home.markRead',
       'bot.home.open',
       'bot.home.read',
       'bot.home.reply',
       'bot.home.send',
+      'bot.home.stageAttachment',
       'bot.home.subscribe',
       'bots.list',
       'bots.openHome',

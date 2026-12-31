@@ -5,7 +5,7 @@ import type { SuperoneMcpToolDescriptor } from './superone-mcp-types'
 import { READ_MANUAL_INPUT_SCHEMA } from './manual-tool-defs'
 import { ENVIRONMENT_GET_INFO_INPUT_SCHEMA } from '@superone/shared/environment/host-action-archive-descriptors'
 import { SESSION_LIST_AGENTS_INPUT_SCHEMA, SESSION_SUGGEST_TASK_INPUT_SCHEMA } from '@superone/shared/environment/host-action-collaboration-descriptors'
-import { HOST_ACTION_BOT_DESCRIPTORS, HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
+import { HOST_ACTION_BOT_DESCRIPTORS, HOST_ACTION_BOT_HOME_DESCRIPTORS, HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
 import { HOST_ACTION_WEBHOOK_DESCRIPTORS } from '@superone/shared/environment/host-action-webhook-descriptors'
 export { MEDIA_GUIDE_TOPICS, MINIAPP_GUIDE_TOPICS, MANUAL_DOMAINS, PRODUCT_GUIDE_TOPICS, READ_MANUAL_INPUT_SCHEMA, type ManualDomain } from './manual-tool-defs'
 
@@ -54,10 +54,18 @@ export const BOT_TOOL_NAMES = [
 
 export const BOT_HOME_WORK_TOOL_NAMES = ['bot_action', 'bot_behavior'] as const
 
+export const BOT_HOME_AGENT_TOOL_NAMES = [
+  'bot_home_read',
+  'bot_home_post',
+  'bot_session_list',
+  'bot_session_read',
+  'bot_session_handoff',
+] as const
+
 export const BOT_SESSION_TOOL_NAMES = ['notify_user', 'room_send', 'room_read', 'work_session_answer', 'message_react', 'bot_tools_reload', 'bot_request_secret', ...BOT_HOME_WORK_TOOL_NAMES] as const
 
 /** Bots live on this desktop only; a remote node's Host Action catalog does not offer their tools. */
-export const DESKTOP_ONLY_SUPERONE_TOOL_NAMES: readonly string[] = [...WEBHOOK_TOOL_NAMES, ...BOT_TOOL_NAMES, ...BOT_SESSION_TOOL_NAMES]
+export const DESKTOP_ONLY_SUPERONE_TOOL_NAMES: readonly string[] = [...WEBHOOK_TOOL_NAMES, ...BOT_TOOL_NAMES, ...BOT_SESSION_TOOL_NAMES, ...BOT_HOME_AGENT_TOOL_NAMES]
 
 export const SESSION_COLLABORATION_TOOL_NAMES = [
   'session_collab_list_agents',
@@ -900,6 +908,7 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
   ...HOST_ACTION_WEBHOOK_DESCRIPTORS,
   ...HOST_ACTION_BOT_DESCRIPTORS,
   ...HOST_ACTION_BOT_NOTIFY_DESCRIPTORS,
+  ...HOST_ACTION_BOT_HOME_DESCRIPTORS,
   {
     name: 'media_list_providers',
     description: LIST_MEDIA_PROVIDERS_DESCRIPTION,

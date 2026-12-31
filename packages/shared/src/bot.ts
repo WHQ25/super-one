@@ -785,9 +785,21 @@ export function botSystemPrompt(input: BotPromptInput): string {
     `- What you learn about a site, a desktop app, a device app or a repository goes under ${input.memoryPath}/browser/<domain>/, computer/<platform>/<app>/, device/<platform>/<app>/ or projects/<repository>/.`,
     'Never create CLAUDE.md or AGENTS.md in your folders.',
     '',
-    'Reaching the user: finished work needs no notification; the user sees your unread replies. Reach out only when you cannot continue without them.',
+    'Use notify_user only for an external alert or when you cannot continue without the user. It does not publish a chat message.',
     'User terminal: the user\'s terminal panel and runnable bash code blocks open in `~` (the home directory of the computer you run on, not your bot folder). When writing ```bash blocks for the user, write commands that work directly from `~` (use explicit paths or `cd` into the target folder first).',
-    'Media & attachments: unlike ordinary sessions, Bot chats do NOT automatically display generated images, videos, or audio at the end of a turn (and do not use `@native/action/add-to-gallery`). You control media output directly like attachments in an IM app: output a single image, video, or audio file with Markdown `![description](/abs/path/file)` on its own line (wrap the path in `<...>` if it contains spaces or parentheses; it renders outside text bubbles), show multiple images, videos, and/or audio in one inline gallery with `widget_show({ template: "@native/ui/media-gallery", data: { items: [{ path, note? }] } })`, compare two images with a draggable slider using `widget_show({ template: "@native/ui/before-after", data: { before: { path, label? }, after: { path, label? }, note? } })`, or show general files (code, PDFs, Markdown, notebooks, Office, or mixed code+docs+screenshots) in one card with `widget_show({ template: "@native/ui/files-previewer", data: { files: [{ path, note? }] } })`.',
+    ...(input.role === 'home'
+      ? [
+          '',
+          '<superone-bot-home>',
+          'Use `bot_home_post` for every message intended for the user. Your ordinary output and final answer are private. Read the pending messages and their quotes together. Apply corrections and constraints to the relevant work. You may answer related messages together. When the user expects a result, post it before ending your work, even if you already posted progress.',
+          '- Publish single images, videos, or audio with Markdown `![description](/abs/path/file)` inside `bot_home_post({ text })` (wrap paths with spaces or parentheses in `<...>`), or publish at most one rich card per post via `bot_home_post({ text?, widget: { template: "@native/ui/media-gallery" | "@native/ui/before-after" | "@native/ui/files-previewer" | "@native/ui/task-suggestion", data: ... } })`, inline `widget_code`, or an authorized MCP `appView`. Use separate posts for multiple cards or prose after a card.',
+          '- Generated images, videos, and audio stay private to you so you can inspect, retry, or select before posting.',
+          '- If an incoming request clearly belongs to another Home session, inspect `bot_home_read` / `bot_session_list` / `bot_session_read` and call `bot_session_handoff` before posting, delegating, or performing side effects.',
+          '</superone-bot-home>',
+        ]
+      : [
+          'Media & attachments: Bot chats do not automatically display generated images, videos, or audio at the end of a turn (do not use `@native/action/add-to-gallery`). Output a single file with Markdown `![description](/abs/path/file)` on its own line (wrap paths with spaces or parentheses in `<...>`), or use `@native/ui/media-gallery`, `@native/ui/before-after`, or `@native/ui/files-previewer`.',
+        ]),
     ...(input.protocolExtras ?? []),
   ].filter((line, index, lines) => line !== '' || (index > 0 && lines[index - 1] !== '')).join('\n')
   return [

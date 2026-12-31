@@ -126,6 +126,14 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterB
       windowId: String(event.sender.id),
     })
   })
+  ipc.handle(BOT_CHANNELS.homeAttachment, (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    return host.home.readAttachment(input, {
+      principalId: 'desktop:owner', kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`, windowId: String(event.sender.id),
+    })
+  })
   ipc.handle(BOT_CHANNELS.homeRead, (event, input) => {
     const host = getBotRuntimeHost()
     if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
@@ -134,7 +142,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterB
       kind: 'desktop_window',
       connectionId: `window:${event.sender.id}`,
       windowId: String(event.sender.id),
-    })
+    }, true)
   })
   ipc.handle(BOT_CHANNELS.homeSubscribe, (event, input) => {
     const host = getBotRuntimeHost()
@@ -166,6 +174,43 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterB
       }).catch((err: unknown) => log.warn('[bots] home dispatch failed: %s', String(err)))
     }
     return result
+  })
+  ipc.handle(BOT_CHANNELS.homeStageAttachment, (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    return host.home.stageAttachment(input, {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    })
+  })
+  ipc.handle(BOT_CHANNELS.homeLaunchSuggestion, async (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    const principal = {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window' as const,
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    }
+    const claimed = host.home.claimSuggestionLaunch(input, principal)
+    if (!claimed.deduplicated && claimed.sendResult && !claimed.sendResult.deduplicated) {
+      void host.router.dispatchHomeSend({
+        botId: claimed.sendResult.request.botId,
+        requestId: claimed.sendResult.request.requestId,
+        invocationId: claimed.sendResult.invocation.invocationId,
+        principal,
+        newContext: false,
+      }).catch((err: unknown) => log.warn('[bots] suggestion launch dispatch failed: %s', String(err)))
+    }
+    return {
+      launched: true,
+      deduplicated: claimed.deduplicated,
+      suggestion: claimed.suggestion,
+      requestId: claimed.suggestion.launchedRequestId ?? claimed.sendResult?.request.requestId ?? '',
+      ...(claimed.sendResult?.entry.entryId ? { entryId: claimed.sendResult.entry.entryId } : {}),
+    }
   })
   ipc.handle(BOT_CHANNELS.homeReply, (event, input) => {
     const host = getBotRuntimeHost()

@@ -3,11 +3,16 @@ import { Zap } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { cn } from '@superone/ui/lib/utils'
 import type { BotBehaviorItemView, BotPipelineEventType, BotPipelineNode, BotPipelineStep } from '@superone/shared/bot-program'
-import { isPipelineParallel, normalizePipelineNode } from '@superone/shared/bot-program'
+import {
+  BOT_BEHAVIOR_EVENT_BY_TYPE,
+  BOT_PIPELINE_EVENT_TYPES,
+  isPipelineParallel,
+  normalizePipelineNode,
+} from '@superone/shared/bot-program'
 import { behaviorStatusDotClass } from './BehaviorDryRunTrace'
 
 export const P = 'settings.bots.behaviors'
-export const EVENTS: readonly BotPipelineEventType[] = ['message', 'session_settled']
+export const EVENTS: readonly BotPipelineEventType[] = BOT_PIPELINE_EVENT_TYPES
 export const NODE_HEIGHT = 76
 const NODE_WIDTH = 216
 const ROW_GAP = 10
@@ -17,34 +22,9 @@ const TRUNK_OFFSET = 13
 export const INSPECTOR_ASIDE_CLASS =
   'absolute inset-0 z-10 flex w-full flex-col overflow-hidden bg-background @4xl:inset-y-2 @4xl:left-auto @4xl:right-2 @4xl:w-[680px] @4xl:max-w-[calc(65%-1rem)] @4xl:rounded-xl @4xl:border @4xl:border-border/70 @4xl:bg-background/95 @4xl:shadow-lg @4xl:backdrop-blur-md'
 
-export const EVENT_PAYLOADS: Record<BotPipelineEventType, string> = {
-  message: `interface BotMessageEvent {
-  type: 'message'
-  requestId: string
-  homeId: BotHomeId
-  botId: string
-  entryId: string
-  taskId: string
-  invocationId: string
-  clientMessageId: string
-  text: string
-  attachments?: BotHomeAttachmentRef[]
-  replyToEntryId?: string
-  source: 'user' | 'voice' | 'routine' | 'forward' | 'room'
-  newContext?: boolean
-  principal: BotHomePrincipal
-}`,
-  session_settled: `interface BotSessionSettledEvent {
-  type: 'session_settled'
-  homeId: BotHomeId
-  botId: string
-  sessionId: string
-  role: 'home' | 'work'
-  status: 'completed' | 'failed' | 'cancelled' | 'rotated'
-  summary?: string
-  settledAt: string
-}`,
-}
+export const EVENT_PAYLOADS: Record<BotPipelineEventType, string> = Object.fromEntries(
+  BOT_PIPELINE_EVENT_TYPES.map((eventType) => [eventType, BOT_BEHAVIOR_EVENT_BY_TYPE[eventType].payloadSignature]),
+) as Record<BotPipelineEventType, string>
 
 export function behaviorDisplayName(entry: { id: string; name?: string }): string {
   return entry.name?.trim() || entry.id

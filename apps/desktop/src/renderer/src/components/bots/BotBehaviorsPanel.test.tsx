@@ -21,7 +21,7 @@ const VIEW: BotBehaviorsView = {
   skillCount: 1,
   activeError: 'topic/index.ts: boom',
   pipeline: {
-    message: ['topic', 'logger'],
+    message_received: ['topic', 'logger'],
     session_settled: ['evolution'],
   },
   repo: {
@@ -49,7 +49,7 @@ const VIEW: BotBehaviorsView = {
       description: 'Start a fresh session on topic shift',
       source: `export async function run(event) {\n  return { state: { topic: event.text } }\n}\n`,
       absPath: '/bots/bot-ci/behaviors/topic/index.ts',
-      eventType: 'message',
+      eventType: 'message_received',
       enabled: true,
       testFile: 'topic/index.test.ts',
       testAbsPath: '/bots/bot-ci/behaviors/topic/index.test.ts',
@@ -63,7 +63,7 @@ const VIEW: BotBehaviorsView = {
       name: 'Event logger',
       description: 'Record inbound events',
       absPath: '/bots/bot-ci/behaviors/logger/index.ts',
-      eventType: 'message',
+      eventType: 'message_received',
       enabled: true,
     },
   ],
@@ -152,31 +152,33 @@ describe('BotBehaviorsPanel', () => {
     expect(Array.from(nodeInspector!.querySelectorAll('button')).some((b) => b.textContent?.includes('topic/index.test.ts'))).toBe(false)
     expect(nodeInspector?.querySelector('[role="switch"]')).not.toBeNull()
 
-    const messageEventBtn = document.querySelector<HTMLButtonElement>('[data-event-node="message"]')!
+    const messageEventBtn = document.querySelector<HTMLButtonElement>('[data-event-node="message_received"]')!
     await user.hover(messageEventBtn)
     await waitFor(() => {
-      expect(screen.getByRole('tooltip').textContent).toContain('message')
+      expect(screen.getByRole('tooltip').textContent).toContain('message_received')
     })
     await user.click(messageEventBtn)
-    const eventInspector = document.querySelector('[data-event-inspector="message"]')
+    const eventInspector = document.querySelector('[data-event-inspector="message_received"]')
     expect(eventInspector?.className).toContain('@4xl:w-[680px]')
     expect(eventInspector?.className).toContain('inset-0')
     expect(document.querySelector('[data-event-payload-code]')?.className).toContain('[&_code]:!text-xs')
     expect(eventInspector?.textContent).toContain('requestId: string')
     expect(eventInspector?.textContent).toContain('Trigger')
+    expect(eventInspector?.textContent).toContain('ctx.sessions.send')
+    expect(eventInspector?.textContent).toContain('ctx.home.post')
     expect(eventInspector?.textContent).not.toContain('Context API')
     expect(screen.queryByText('Execution mode')).toBeNull()
 
     expect(screen.queryByRole('tablist')).toBeNull()
-    expect(document.querySelector('[data-event-node="message"]')).not.toBeNull()
+    expect(document.querySelector('[data-event-node="message_received"]')).not.toBeNull()
     expect(document.querySelector('[data-event-node="session_settled"]')).not.toBeNull()
 
     const filterBtn = document.querySelector<HTMLButtonElement>('[data-behavior-filter-trigger]')!
     await user.click(filterBtn)
     await user.type(await screen.findByPlaceholderText('Search events…'), 'settled')
-    expect(screen.queryByRole('option', { name: /^message/ })).toBeNull()
+    expect(screen.queryByRole('option', { name: /^message_received/ })).toBeNull()
     await user.click(await screen.findByRole('option', { name: /session_settled/ }))
-    expect(document.querySelector('[data-event-node="message"]')).not.toBeNull()
+    expect(document.querySelector('[data-event-node="message_received"]')).not.toBeNull()
     expect(document.querySelector('[data-event-node="session_settled"]')).toBeNull()
 
     await user.click(await screen.findByRole('button', { name: 'All' }))
@@ -187,8 +189,8 @@ describe('BotBehaviorsPanel', () => {
     await user.type(await screen.findByPlaceholderText('Search behaviors…'), 'topic')
     await user.click(await screen.findByRole('option', { name: /Topic check/ }))
     expect(document.querySelector('[data-behavior-filter-view="topic"]')).not.toBeNull()
-    expect(document.querySelector('[data-behavior-event="message"] [data-behavior-node="topic"]')?.hasAttribute('data-behavior-dimmed')).toBe(false)
-    expect(document.querySelector('[data-behavior-event="message"] [data-behavior-node="logger"]')?.hasAttribute('data-behavior-dimmed')).toBe(true)
+    expect(document.querySelector('[data-behavior-event="message_received"] [data-behavior-node="topic"]')?.hasAttribute('data-behavior-dimmed')).toBe(false)
+    expect(document.querySelector('[data-behavior-event="message_received"] [data-behavior-node="logger"]')?.hasAttribute('data-behavior-dimmed')).toBe(true)
   })
 
   it('switches versions as view-only previews, commits draft, and deploys only when requested', async () => {
@@ -196,7 +198,7 @@ describe('BotBehaviorsPanel', () => {
     let repoState = { ...VIEW.repo! }
     const makeView = (ref: { kind: 'default' } | { kind: 'draft' } | { kind: 'revision'; hash: string }): BotBehaviorsView => ({
       ...VIEW,
-      pipeline: ref.kind === 'default' ? { message: ['default-step'], session_settled: [] } : VIEW.pipeline,
+      pipeline: ref.kind === 'default' ? { message_received: ['default-step'], session_settled: [] } : VIEW.pipeline,
       repo: { ...repoState, revisions: repoState.revisions.map((r) => ({ ...r })) },
       selectedRef: ref,
     })
@@ -314,7 +316,7 @@ describe('BotBehaviorsPanel', () => {
 
   it('opens pipeline.json in the inspector side panel showing the selected version content', async () => {
     const user = userEvent.setup()
-    const defaultPipeline = { message: ['default-step'], session_settled: [] }
+    const defaultPipeline = { message_received: ['default-step'], session_settled: [] }
     const baseClean: BotBehaviorsView = {
       ...VIEW,
       repo: { ...VIEW.repo!, dirty: false, undeployedChanges: false },
@@ -402,7 +404,7 @@ describe('BotBehaviorsPanel', () => {
     const multiView: BotBehaviorsView = {
       ...VIEW,
       pipeline: {
-        message: ['evolution', 'topic'],
+        message_received: ['evolution', 'topic'],
         session_settled: ['evolution'],
       },
       behaviors: [
@@ -414,7 +416,7 @@ describe('BotBehaviorsPanel', () => {
           name: 'Evolution',
           description: 'Handle /learn commands',
           absPath: '/bots/bot-ci/behaviors/evolution/index.ts',
-          eventType: 'message',
+          eventType: 'message_received',
           enabled: true,
           source: 'export async function run() {}\n',
         },
@@ -438,8 +440,8 @@ describe('BotBehaviorsPanel', () => {
     await user.click(await screen.findByRole('option', { name: /Evolution/ }))
 
     expect(document.querySelector('[data-behavior-filter-view="evolution"]')).not.toBeNull()
-    expect(document.querySelector('[data-behavior-event="message"] [data-behavior-node="evolution"]')?.hasAttribute('data-behavior-dimmed')).toBe(false)
-    expect(document.querySelector('[data-behavior-event="message"] [data-behavior-node="topic"]')?.hasAttribute('data-behavior-dimmed')).toBe(true)
+    expect(document.querySelector('[data-behavior-event="message_received"] [data-behavior-node="evolution"]')?.hasAttribute('data-behavior-dimmed')).toBe(false)
+    expect(document.querySelector('[data-behavior-event="message_received"] [data-behavior-node="topic"]')?.hasAttribute('data-behavior-dimmed')).toBe(true)
     expect(document.querySelector('[data-behavior-event="session_settled"] [data-behavior-node="evolution"]')?.hasAttribute('data-behavior-dimmed')).toBe(false)
 
     await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-event="session_settled"] [data-behavior-node="evolution"]')!)
@@ -484,7 +486,7 @@ describe('BotBehaviorsPanel', () => {
       },
     ]
 
-    const layout = layoutBehaviorTree('message', steps)
+    const layout = layoutBehaviorTree('message_received', steps)
     expect(layout.nodes).toHaveLength(20)
     expect(layout.rowCount).toBe(5)
     expect(layout.nodes.find((n) => n.node.id === 'budget-guard')?.row).toBe(0)
@@ -515,7 +517,7 @@ describe('BotBehaviorsPanel', () => {
     const traceView: BotBehaviorsView = {
       ...VIEW,
       pipeline: {
-        message: ['evolution'],
+        message_received: ['evolution'],
         session_settled: ['evolution'],
       },
       behaviors: [
@@ -528,7 +530,7 @@ describe('BotBehaviorsPanel', () => {
           actionsRevision: 'v2',
           timeoutMs: 15000,
           absPath: '/bots/bot-ci/behaviors/evolution/index.ts',
-          eventType: 'message',
+          eventType: 'message_received',
           enabled: true,
           source: 'export async function run() {}\n',
         },
@@ -549,7 +551,7 @@ describe('BotBehaviorsPanel', () => {
           id: 'log-msg-1',
           revisionId: 'f083bcd9a671c2f0',
           botId: 'bot-ci',
-          eventType: 'message',
+          eventType: 'message_received',
           behaviorId: 'evolution',
           behaviorFile: 'evolution/index.ts',
           status: 'failed',
@@ -573,7 +575,7 @@ describe('BotBehaviorsPanel', () => {
     }
     render(<BotBehaviorsPanel botId="bot-ci" api={botApiFixture([botFixture()])} initialView={traceView} />)
 
-    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-event="message"] [data-behavior-node="evolution"]')!)
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-event="message_received"] [data-behavior-node="evolution"]')!)
     const inspector = document.querySelector('[data-behavior-inspector="evolution"]')!
     expect(inspector.querySelector('[data-behavior-inspector-timeout]')?.textContent).toBe('15000ms')
     expect(inspector.querySelector('[data-behavior-inspector-actions-rev]')?.textContent).toBe('actions@v2')

@@ -19,15 +19,15 @@ const deps = (sessionId: string) => ({
 beforeEach(() => { appended.length = 0; incrementBotUnread.mockClear() })
 
 describe('notify_user', () => {
-  it('routes through the notifier, keeps the message in the Home Thread and counts it unread', async () => {
-    owner.value = { bot: { id: 'b1', name: 'CI' }, role: 'run' }
+  it('links to public Home without publishing, resuming a private session or changing unread', async () => {
+    owner.value = { bot: { id: 'b1', name: 'CI', homePath: '/bots/b1' }, role: 'run' }
     const notifier = vi.fn(() => 'delivered' as const)
     setBotNotifier(notifier)
     const result = await notifyUserHandler({ message: ' Need a login ' }, deps('run-1'))
     expect(JSON.parse(result.content[0]!.text)).toEqual({ status: 'ok', delivered: true })
-    expect(notifier).toHaveBeenCalledWith({ botId: 'b1', botName: 'CI', sessionId: 'home', projectPath: '/bots/b1', message: 'Need a login' })
-    expect(appended[0]?.metadata?.botNotice).toEqual({ kind: 'notify', botId: 'b1', message: 'Need a login', delivered: true })
-    expect(incrementBotUnread).toHaveBeenCalledWith('home')
+    expect(notifier).toHaveBeenCalledWith({ botId: 'b1', botName: 'CI', sessionId: 'bot-home:b1', projectPath: '/bots/b1', message: 'Need a login' })
+    expect(appended).toEqual([])
+    expect(incrementBotUnread).not.toHaveBeenCalled()
   })
 
   it('is refused outside a bot\'s own sessions', async () => {

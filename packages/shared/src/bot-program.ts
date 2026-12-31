@@ -2,15 +2,22 @@ import type { AgentProfileOptions } from './agent-launch-options'
 import type { BotHarnessId } from './bot'
 import type {
   BotHomeArtifactRef,
-  BotHomeAttachmentRef,
   BotHomeEntry,
   BotHomeId,
   BotHomeInteraction,
-  BotHomePrincipal,
   BotTaskEffect,
   BotTaskRecord,
   QualifiedSessionRef,
 } from './bot-home'
+import type {
+  BotMessageReceivedEvent,
+  BotPipelineEventType,
+  BotRouterEvent,
+  BotSessionRole,
+  BotUsageSnapshot,
+} from './bot-events'
+
+export * from './bot-events'
 
 export interface BotNamedRuntimeConfig {
   id: string
@@ -37,17 +44,6 @@ export interface BotTaskBudget {
   requireKnownPricing?: boolean
 }
 
-export interface BotUsageSnapshot {
-  inputTokens?: number | null
-  outputTokens?: number | null
-  cachedInputTokens?: number | null
-  costUsd?: number | null
-  pricingKnown: boolean
-  calls: number
-  retries: number
-  durationMs: number
-}
-
 export interface BotRuntimeCapabilityView {
   id: string
   label: string
@@ -67,33 +63,65 @@ export interface BotRuntimeCapabilityView {
   revision: string
 }
 
-export interface BotSessionSettledEvent {
-  type: 'session_settled'
-  homeId: BotHomeId
-  botId: string
+export type BotSessionSendTarget =
+  | { kind: 'existing'; sessionId: string }
+  | { kind: 'new' }
+  | { kind: 'fork'; sourceSessionId: string }
+
+export interface BotSessionListItem {
   sessionId: string
-  role: 'home' | 'work'
-  status: 'completed' | 'failed' | 'cancelled' | 'rotated'
+  botId: string
+  role: BotSessionRole
+  environmentId: string
+  title: string | null
+  firstUserText?: string
+  recentUserTexts?: string[]
   summary?: string
-  settledAt: string
+  forkSourceSessionId?: string
+  supervisingParentSessionId?: string
+  settled: boolean
+  settledAt?: string | null
+  busy: boolean
+  hasPendingInteractions: boolean
+  workerTitles: string[]
+  supportsFork: boolean
+  lastUserActivityAt: string | null
+  lastBackgroundActivityAt: string | null
+  createdAt: string
 }
 
-export interface BotRouterEvent {
-  type?: 'message'
-  requestId: string
-  homeId: BotHomeId
-  botId: string
-  entryId: string
-  taskId: string
+export interface BotSessionReadResult {
+  sessionId: string
+  role?: BotSessionRole
+  title?: string | null
+  settled?: boolean
+  firstUserMessage?: { role: 'user'; text: string }
+  messages: Array<{ role: string; text: string; attachments?: Array<{ name?: string; mimeType?: string; kind?: string }> }>
+  reactions?: Array<{
+    id?: string
+    sessionId?: string
+    messageId?: string
+    emoji: string
+    sentiment?: string
+    messageExcerpt?: string
+    createdAt?: string
+  }>
+}
+
+export interface BotSessionSendInput {
+  event: BotMessageReceivedEvent | BotRouterEvent
+  target: BotSessionSendTarget
+  contextIds?: string[]
+  runtime?: string
+}
+
+export interface BotSessionSendResult {
+  accepted: boolean
+  sessionRef: QualifiedSessionRef
+  targetKind: BotSessionSendTarget['kind']
   invocationId: string
-  clientMessageId: string
-  text: string
-  attachments?: BotHomeAttachmentRef[]
-  replyToEntryId?: string
-  source: 'user' | 'voice' | 'routine' | 'forward' | 'room'
-  newContext?: boolean
-  principal: BotHomePrincipal
-  receivedAt: string
+  requestId: string
+  forkFallbackUsed?: boolean
 }
 
 export type BotProgramRunStatus =
@@ -269,20 +297,28 @@ export interface BotProgramToolOutput {
 
 export interface BotContextInspectResult {
   sessionRef: QualifiedSessionRef
+  role?: BotSessionRole
   busy: boolean
   hasPendingInteractions: boolean
+  pendingInteractionIds?: string[]
   contextTokens: number
   contextWindow: number | null
   contextRatio: number | null
   cacheState: 'warm' | 'cold' | 'unknown'
   cacheExpiresAt: string | null
   lastActivityAt: string | null
+  lastUserActivityAt?: string | null
+  lastBackgroundActivityAt?: string | null
+  supportsFork?: boolean
+  settled?: boolean
+  eligibleForDispatch?: boolean
+  workerSessionIds?: string[]
 }
 
 export interface BotSessionRoleBinding {
   sessionId: string
   botId: string
-  role: 'home' | 'run' | 'room' | 'work' | 'voice' | 'consultation' | 'review'
+  role: BotSessionRole
   parentRunId?: string
   returnDestination?: string
   runtimeConfigId?: string
@@ -291,6 +327,18 @@ export interface BotSessionRoleBinding {
   providerId?: string
   modelId?: string
   accessScope?: string
+  forkSourceSessionId?: string
+  supervisingParentSessionId?: string
+  predecessorSessionId?: string
+  settledAt?: string | null
+  settlementReason?: string
+  successorSessionId?: string
+  lastUserActivityAt?: string | null
+  lastBackgroundActivityAt?: string | null
+  title?: string
+  firstUserText?: string
+  recentUserTexts?: string[]
+  summary?: string
   createdAt: string
 }
 
@@ -311,8 +359,6 @@ export interface BotRouterContextSnapshot {
   pendingInteractions?: BotHomeInteraction[]
 }
 
-export type BotPipelineEventType = 'message' | 'session_settled'
-
 export type BotBehaviorDecision =
   | { action: 'continue'; state?: Record<string, unknown> }
   | { action: 'stop'; reason?: string }
@@ -328,7 +374,7 @@ export interface BotPipelineParallel {
 
 export type BotPipelineStep = string | BotPipelineNode | BotPipelineParallel
 
-export type BotPipelineManifest = Record<BotPipelineEventType, BotPipelineStep[]>
+export type BotPipelineManifest = Partial<Record<BotPipelineEventType, BotPipelineStep[]>>
 
 export function isPipelineParallel(step: BotPipelineStep): step is BotPipelineParallel {
   return typeof step === 'object' && step !== null && 'parallel' in step
@@ -353,7 +399,21 @@ export function flattenPipelineNodes(steps: BotPipelineStep[]): BotPipelineNode[
 }
 
 export interface BotBehaviorDryRunTraceEntry {
-  kind: 'kv.get' | 'kv.set' | 'kv.delete' | 'decision' | 'action.call' | 'home.send' | 'home.reply' | 'home.read' | 'sessions.read' | 'sessions.spawn' | 'tools.call' | 'log'
+  kind:
+    | 'kv.get'
+    | 'kv.set'
+    | 'kv.delete'
+    | 'decision'
+    | 'action.call'
+    | 'home.post'
+    | 'home.read'
+    | 'sessions.list'
+    | 'sessions.inspect'
+    | 'sessions.read'
+    | 'sessions.send'
+    | 'sessions.spawn'
+    | 'tools.call'
+    | 'log'
   target: string
   detail?: unknown
 }

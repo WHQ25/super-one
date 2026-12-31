@@ -2,19 +2,16 @@
  * `notify_user` (docs/features/bots.md §Reaching the user): the one way a bot
  * reaches the user when it cannot continue without them. The host routes it to
  * the channels the user configured; the bot names nobody and picks no channel.
- * The message also lands in the bot's Home Thread and counts as unread.
+ * The notification links to the public Home without posting a message.
  */
 
 import { NOTIFY_USER_MESSAGE_MAX } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
-import { buildBotNoticeMessage } from '@superone/shared/bot'
-import { remoteProjectKey } from '@superone/shared/remote-resource-key'
-import { botForNodeSession, getBotRow, incrementBotNodeUnread, incrementBotUnread, newestBotNodeSession } from '../db/db-bots'
+import { botHomeIdFor } from '@superone/shared/bot-home'
+import { botForNodeSession, getBotRow } from '../db/db-bots'
 import { botNodeId } from '../bots/bot-node'
-import { notifyBotList } from '../session/session-list-watch'
 import type { BotNotifyOutcome } from '../notifications/notification-service'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
-import type { SessionManager } from '../session/types'
 
 type Notifier = (input: { botId: string; botName: string; sessionId: string; projectPath?: string; message: string }) => BotNotifyOutcome
 
@@ -46,24 +43,9 @@ export async function notifyUserHandler(args: { message: string }, deps: BuiltIn
   if (!owner || owner.review || owner.role === 'work') return result({ status: 'error', message: NOT_OWN_SESSION }, true)
   const read = readMessage(args)
   if ('error' in read) return read.error
-  const { message } = read
-  const home = bots.ensureHomeThread(owner.bot.id)
-  const outcome = notifier?.({ botId: owner.bot.id, botName: owner.bot.name, sessionId: home.sessionId, projectPath: home.projectPath, message }) ?? 'disabled'
-  // The message stays in the Home Thread whatever the channels did, so the user finds it there.
-  const host = deps.sessionHost as Pick<SessionManager, 'getSession' | 'resumeSession'> | null
-  const session = host?.getSession(home.sessionId) ?? host?.resumeSession?.(home.sessionId, { passive: true })
-  session?.appendTranscriptMessage(buildBotNoticeMessage({ kind: 'notify', botId: owner.bot.id, message, delivered: outcome === 'delivered' }, message))
-  if (incrementBotUnread(home.sessionId)) notifyBotList()
-  return outcomeReply(outcome)
+  return sendAlert(owner.bot, read.message)
 }
 
-/**
- * `notify_user` from a bot's session on its paired node, arriving as a Host
- * Action. Only a session this desktop started there for the bot (not a work
- * session) may send it, and only from the node the bot is bound to. The
- * notification links to the bot's Home Thread on the node and counts as
- * unread on its row; the node's transcript is the node's.
- */
 /**
  * `notify_user` from a bot's session on its node. The session is one this
  * desktop started there for the bot, or one the node's scheduler started for
@@ -86,21 +68,22 @@ export async function notifyUserFromNode(input: {
   if (!environmentId || !owner || owner.role === 'work' || !bot?.spec || botNodeId(bot) !== environmentId) return result({ status: 'error', message: NOT_OWN_SESSION }, true)
   const read = readMessage(input.args)
   if ('error' in read) return read.error
-  const home = newestBotNodeSession(bot.id, 'home', environmentId, bot.spec.runtime.harnessId) ?? ref
-  if (!home) return result({ status: 'error', message: 'Open the bot once on the desktop to start its Home Thread there.' }, true)
-  const outcome = notifier?.({
-    botId: bot.id, botName: bot.name, sessionId: home.sessionId, projectPath: remoteProjectKey(input.connectionId, home.homePath), message: read.message,
-  }) ?? 'disabled'
-  if (incrementBotNodeUnread(home.environmentId, home.sessionId)) notifyBotList()
-  return outcomeReply(outcome, false)
+  return sendAlert(bot, read.message)
 }
 
-/** `inThread`: the message was also appended to the Home Thread (a bot on this machine). */
-function outcomeReply(outcome: BotNotifyOutcome, inThread = true) {
-  return result({
-    status: 'ok',
-    delivered: outcome === 'delivered',
-    ...(outcome === 'limited' ? { note: inThread ? 'You have reached the user several times recently; this one was kept in your Home Thread only. Wait for the user.' : 'You have reached the user several times recently; this one was not sent. Wait for the user.' } : {}),
-    ...(outcome === 'disabled' ? { note: inThread ? 'The user turned these notifications off; the message is in your Home Thread.' : 'The user turned these notifications off.' } : {}),
-  })
+function sendAlert(bot: { id: string; name: string; homePath?: string | null }, message: string) {
+  try {
+    const outcome = notifier?.({
+      botId: bot.id, botName: bot.name, sessionId: botHomeIdFor(bot.id),
+      projectPath: bot.homePath ?? undefined, message,
+    }) ?? 'disabled'
+    return result({
+      status: 'ok',
+      delivered: outcome === 'delivered',
+      ...(outcome === 'limited' ? { note: 'Notification rate limit reached. Wait for the user.' } : {}),
+      ...(outcome === 'disabled' ? { note: 'The user turned these notifications off.' } : {}),
+    })
+  } catch (err) {
+    return result({ status: 'error', delivered: false, message: err instanceof Error ? err.message : String(err) }, true)
+  }
 }

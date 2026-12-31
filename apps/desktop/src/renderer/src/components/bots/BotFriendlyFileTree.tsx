@@ -4,7 +4,7 @@ import { Bot, Brain, ChevronRight, Code2, Folder, FolderGit2, FolderOpen, Folder
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { cn } from '@superone/ui/lib/utils'
-import type { BotBehaviorRunLog } from '@superone/shared/bot-program'
+import { BOT_PIPELINE_EVENT_TYPES, type BotBehaviorRunLog } from '@superone/shared/bot-program'
 import { openFileTab } from '@/lib/activity/activity-panel-api'
 import { useBotFileTreePref } from '@/stores/bot-file-tree-pref'
 import { FileChipIcon } from '../chat/FileChipIcon'
@@ -216,7 +216,7 @@ export function BotFriendlyFileTree({
           label: 'pipeline.json',
           isDirectory: false,
         })
-        for (const eventType of ['message', 'session_settled'] as const) {
+        for (const eventType of BOT_PIPELINE_EVENT_TYPES) {
           const eventBehaviors = behaviorsView.behaviors.filter((item) => item.eventType === eventType)
           if (eventBehaviors.length === 0) continue
           behaviorItems.push({

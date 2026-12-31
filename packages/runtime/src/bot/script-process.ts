@@ -31,7 +31,7 @@ async function live({ file, event, type, methods, state }) {
         pending.set(id, { resolve, reject })
         process.send({ id, method, args })
       })
-      if (method === 'home.send' || method === 'sessions.spawn') {
+      if (method === 'sessions.send' || method === 'sessions.spawn') {
         handoffs.add(call)
         call.then(
           () => handoffs.delete(call),
@@ -193,7 +193,7 @@ function execute(input: Record<string, unknown>, options: ExecutionOptions = {})
         if (!fn || !Array.isArray(msg.args)) return finish(new Error('Unknown Bot API method'))
         // Model turns have their own budget, cancellation and lifetime. Charge
         // only the script's elapsed time while these operations are outstanding.
-        const handoff = msg.method === 'home.send' || msg.method === 'sessions.spawn'
+        const handoff = msg.method === 'sessions.send' || msg.method === 'sessions.spawn'
         if (handoff && waiting++ === 0) {
           clearTimeout(timer)
           remaining = Math.max(1, remaining - (Date.now() - started))

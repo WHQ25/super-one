@@ -1,57 +1,57 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { extname, basename } from 'node:path'
-import type { ImageAttachment } from '@superone/shared/agent-types'
-import type { BotSpec } from '@superone/shared/bot'
-import {createBotLearning} from './bot-learning'
-import {redactText,readRecentReactionSummaries} from './bot-learning-context'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
+import { getEnvironmentHost } from '../environment/environment-host'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
-import {
-  botHomeIdFor,
-  type BotHomeAttachmentRef,
-  type BotHomePrincipal,
-} from '@superone/shared/bot-home'
-import type { BotUsageSnapshot } from '@superone/shared/bot-program'
+import { botHomeIdFor, resolveBotHomeHostCapabilities, type BotHomePrincipal } from '@superone/shared/bot-home'
+import type { BotSessionRole } from '@superone/shared/bot-program'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { estimateCacheState, setBehaviorGitPathResolver } from '@superone/runtime/bot'
+import { setBehaviorGitPathResolver } from '@superone/runtime/bot'
 import { botMachineFile, botUserFile } from '@superone/runtime/fs/bot-home'
 import { getDb } from '../db/database'
-import { getBotSessionRole, listBotSessionRoles } from '../db/db-bot-home'
-import { getBotRow, getDeletedBotRow, incrementBotUnread, newestBotSessionId, resetBotHomeUnread } from '../db/db-bots'
+import { getBotKv, getBotSessionRole, markBotSessionRoleSettled, setBotKv } from '../db/db-bot-home'
+import { getBotRow, getDeletedBotRow, newestBotSessionId, resetBotHomeUnread } from '../db/db-bots'
 import { notifyBotList } from '../session/session-list-watch'
-import {formatPendingContext,listPendingContextForSession,migrateLegacyBotHome} from './bot-home-context'
-export {migrateLegacyBotHome} from './bot-home-context'
 import { pinnedDesktopLayoutCall } from '../browser/browser-automation-bridge'
-import { createDecisionClient, readProbability, validateChoice } from '../decision/decide'
-import { createDecisionModel } from '../decision/model'
-import { resolveDecisionProvider, resolveDecisionProviderFor } from '../decision/provider'
-import { DECISION_LIMITS } from '../decision/wires'
-import { getEnvironmentHost } from '../environment/environment-host'
 import { getHarnessManager } from '../harness/service'
 import { setBotActionToolRuntime } from '../mcp/bot-action-tools'
 import { setBotBehaviorToolRuntime } from '../mcp/bot-behavior-tools'
+import { setBotHomeToolRuntime } from '../mcp/bot-home-tools'
 import { executeSuperoneMcpTool } from '../mcp/superone-mcp-tool-surface'
 import type { SessionManager } from '../session/types'
-import {deliverNodeHostTurn} from './bot-node-turns'
-import { botNodeId, ensureBotNodeSession,resolveBotNode } from './bot-node'
-import { BotHomeRouter, isSessionCompatibleForReuse, resolveEffectiveRuntime } from './bot-home-router'
-import { BotHomeService } from './bot-home-service'
-import { BotBehaviorsService } from './bot-behaviors-service'
-import type { BotService } from './bot-service'
 import { ensureShellPath } from '../shell-path'
 import log from '../logger'
+import { sanitizeAttachmentMetadataForDecision } from './bot-home-attachments'
+import { BotBehaviorsService } from './bot-behaviors-service'
+import { BotEventDispatcher } from './bot-event-dispatcher'
+import { listPendingContextForSession, migrateLegacyBotHome } from './bot-home-context'
+import { reconcilePriorBootLocalDispatch } from './bot-home-recovery'
+import { BotHomeRouter } from './bot-home-router'
+import { BotHomeService } from './bot-home-service'
+import { createBotHostPublication } from './bot-host-publication'
+import { createBotHostSessionAccess, runBotDecisionBoolean, runBotDecisionChoose } from './bot-host-sessions'
+import { createBotHostTurnRunner } from './bot-host-turns'
+import { createBotLearning } from './bot-learning'
+import { readRecentReactionSummaries, redactText } from './bot-learning-context'
+import { botNodeId, interruptBotNodeSession, resolveBotNode } from './bot-node'
+import type { BotService } from './bot-service'
+import { setBotWorkControlChangeListener, type BotWorkControlChangeListener } from './bot-work'
+import { createWorkTurnTracker } from './bot-work-turn-tracker'
+export { migrateLegacyBotHome } from './bot-home-context'
 
 export interface BotRuntimeHost {
   home: BotHomeService
   router: BotHomeRouter
   behaviors: BotBehaviorsService
+  events: BotEventDispatcher
   recordEvidence: ReturnType<typeof createBotLearning>['evidence']
   resumeLearning: () => void
   notifySessionSettled: (input: {
     botId: string
     sessionId: string
     role: 'home' | 'work'
-    status: 'completed' | 'failed' | 'cancelled' | 'rotated'
+    status: 'completed' | 'failed' | 'cancelled' | 'rotated' | 'replaced' | 'retired'
+    reason?: 'completed' | 'failed' | 'cancelled' | 'replaced' | 'retired'
+    successorSessionId?: string
     summary?: string
   }) => Promise<void>
   dispose: () => void
@@ -61,47 +61,6 @@ let instance: BotRuntimeHost | null = null
 
 export function getBotRuntimeHost(): BotRuntimeHost | null {
   return instance
-}
-
-const IMAGE_MIME_BY_EXT: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-}
-
-function prepareAttachmentsForSession(
-  text: string,
-  attachments?: BotHomeAttachmentRef[],
-): { content: string; images?: ImageAttachment[] } {
-  if (!attachments?.length) return { content: text }
-  const images: ImageAttachment[] = []
-  const fileNotes: string[] = []
-  for (const att of attachments) {
-    const ext = att.path ? extname(att.path).toLowerCase() : ''
-    const mime = att.mimeType || IMAGE_MIME_BY_EXT[ext]
-    if (att.path && mime?.startsWith('image/') && existsSync(att.path)) {
-      try {
-        const base64 = readFileSync(att.path).toString('base64')
-        images.push({
-          id: att.id ?? randomUUID(),
-          name: att.name ?? basename(att.path),
-          mimeType: mime,
-          base64,
-          originalPath: att.path,
-        })
-        continue
-      } catch { /* Fall back to an attachment label. */ }
-    }
-    const label = att.path ?? att.name ?? att.id ?? 'attachment'
-    fileNotes.push(`[Attachment: ${label}]`)
-  }
-  const merged = [text.trim(), ...fileNotes].filter(Boolean).join('\n')
-  return {
-    content: merged || (images.length > 0 ? '[Image attachment]' : text),
-    ...(images.length > 0 ? { images } : {}),
-  }
 }
 
 export function initBotRuntimeHost(deps: {
@@ -140,71 +99,34 @@ export function initBotRuntimeHost(deps: {
 
   let routerRef: BotHomeRouter | null = null
   let behaviorsRef: BotBehaviorsService | null = null
+  let eventDispatcherRef: BotEventDispatcher | null = null
+  let learningRef: ReturnType<typeof createBotLearning> | null = null
 
-  const runDecisionChoose = async (
-    bot: { spec: BotSpec },
-    input: { prompt: string; choices: string[]; context?: string },
-  ) => {
-    const selected = bot.spec.decisionModel ?? bot.spec.decisionModels?.[0]
-    const provider = selected
-      ? resolveDecisionProviderFor(selected)
-      : resolveDecisionProvider()
-    if (!provider || input.choices.length === 0) return { choice: null, unresolved: true }
-    try {
-      const client = createDecisionClient({
-        model: createDecisionModel(provider),
-        limits: DECISION_LIMITS[provider.protocol],
-        label: provider.modelId,
-      })
-      const criteria = Object.fromEntries(input.choices.map((c) => [c, '']))
-      const response = await client.ask({
-        state: { text: input.context ?? input.prompt },
-        questions: { pick: { type: 'choice', instructions: input.prompt, criteria } },
-      })
-      const validated = validateChoice(response.answers.pick, input.choices)
-      return validated ? { choice: validated.choice, unresolved: false } : { choice: null, unresolved: true }
-    } catch {
-      return { choice: null, unresolved: true }
-    }
-  }
-
-  const runDecisionBoolean = async (
-    bot: { spec: BotSpec },
-    input: { prompt: string; context?: string },
-  ) => {
-    const selected = bot.spec.decisionModel ?? bot.spec.decisionModels?.[0]
-    const provider = selected
-      ? resolveDecisionProviderFor(selected)
-      : resolveDecisionProvider()
-    if (!provider) return { answer: null, unresolved: true }
-    try {
-      const client = createDecisionClient({
-        model: createDecisionModel(provider),
-        limits: DECISION_LIMITS[provider.protocol],
-        label: provider.modelId,
-      })
-      const response = await client.ask({
-        state: { text: input.context ?? input.prompt },
-        questions: { yn: { type: 'boolean', instructions: input.prompt } },
-      })
-      const prob = readProbability(response.answers.yn)
-      return prob === null ? { answer: null, unresolved: true } : { answer: prob >= 0.5, unresolved: false }
-    } catch {
-      return { answer: null, unresolved: true }
-    }
-  }
   const home = new BotHomeService({
     db: getDb,
     resolveBot: (botId) => {
       const row = getBotRow(botId)
       if (row?.spec && row.homePath) {
         const summary = deps.bots.get(botId)
+        const envId = botNodeId(row) ?? 'local'
+        const environmentKind = row.spec.computer.kind === 'host' ? 'local' : row.spec.computer.kind
+        const gateway = environmentKind === 'local' ? null : getEnvironmentHost().getGateway(envId)
+        const descriptor = gateway && 'cachedDescriptor' in gateway
+          ? gateway.cachedDescriptor as { capabilities?: { botExplicitHome?: boolean } } | null : null
         return {
           botId: row.id,
           projectPath: row.homePath,
-          environmentId: botNodeId(row) ?? 'local',
+          environmentId: envId,
+          environmentKind,
+          capabilities: resolveBotHomeHostCapabilities({
+            environmentKind,
+            harnessSupportsFork: environmentKind === 'local' && HARNESS_CAPABILITIES[row.spec.runtime.harnessId]?.supportsFork === true,
+            remoteConnected: Boolean(descriptor),
+            remoteSupportsExplicitHome: descriptor?.capabilities?.botExplicitHome === true,
+          }),
           runtime: row.spec.runtime,
           paused: Boolean(row.pausedAt),
+          harnessDisabled: deps.bots.harnessDisabled?.(row) ?? false,
           deleted: false,
           legacySessionId: summary?.homeSessionId ?? null,
         }
@@ -339,19 +261,40 @@ export function initBotRuntimeHost(deps: {
         log.warn('[bots] remote catch-up for %s failed: %s', botId, String(err)),
       )
     },
+    onPostCommitted: ({ botId, homeId, environmentId, entry }) => {
+      void eventDispatcherRef?.emit({
+        type: 'message_posted',
+        eventId: `evt_posted_${entry.entryId}`,
+        botId,
+        homeId,
+        environmentId,
+        occurredAt: entry.createdAt,
+        ...(entry.sourceRef?.sessionId ? { sessionId: entry.sourceRef.sessionId } : {}),
+        ...(entry.sourceRef?.role ? { role: entry.sourceRef.role as BotSessionRole } : {}),
+        ...(entry.requestId ? { correlationId: entry.requestId } : {}),
+        entryId: entry.entryId,
+        authorKind: entry.authorKind,
+        authorId: entry.authorId,
+        requestId: entry.requestId,
+        ...(entry.replyToEntryId ? { replyToEntryId: entry.replyToEntryId } : {}),
+        ...(entry.sourceRef?.sessionId ? { sourceSessionId: entry.sourceRef.sessionId } : {}),
+        hasText: entry.text.trim().length > 0,
+        hasWidget: Boolean(entry.widgets?.length),
+        ...(entry.widgets?.[0]?.template ? { widgetTemplate: entry.widgets[0].template } : {}),
+        artifactIds: (entry.artifacts ?? []).map((a) => a.artifactId),
+        ...(entry.appView?.viewId ? { appViewId: entry.appView.viewId } : {}),
+      })
+    },
     onChange: (event) => {
       deps.sendIpc(BOT_CHANNELS.homeChanged, event.botId)
       if (event.kind === 'read_position' || (event.kind === 'entry_upsert' && event.entry?.authorKind === 'user')) {
         const homeSessionId = newestBotSessionId(event.botId, 'home')
         if (homeSessionId) deps.bots.markSessionSeen?.(homeSessionId)
-        if (resetBotHomeUnread(event.botId)) notifyBotList()
+        resetBotHomeUnread(event.botId)
+        notifyBotList()
         return
       }
       if (event.kind === 'entry_upsert' && event.entry && event.entry.authorKind !== 'user' && event.entry.status === 'completed') {
-        if (!event.entry.sourceRef?.sessionId) {
-          const homeSessionId = newestBotSessionId(event.botId, 'home')
-          if (homeSessionId) incrementBotUnread(homeSessionId, 1)
-        }
         notifyBotList()
         return
       }
@@ -367,316 +310,155 @@ export function initBotRuntimeHost(deps: {
         if (ref.environmentId === 'local') {
           await deps.sessions.getSession(ref.sessionId)?.interrupt().catch(() => undefined)
         } else {
-          await getEnvironmentHost().interruptSession(ref.environmentId, ref.sessionId).catch(() => undefined)
+          await interruptBotNodeSession(ref.environmentId, ref.sessionId).catch(() => undefined)
         }
       }
     },
   })
 
-  const learning = createBotLearning({...deps,home, behaviors: () => behaviorsRef!, serializeSessionTurn})
-  const notifySessionSettled = learning.queue.enqueue
+  const createOrEnsureHomeSession = (botId: string) =>
+    typeof deps.bots.createHomeSession === 'function'
+      ? deps.bots.createHomeSession(botId)
+      : deps.bots.ensureHomeThread(botId)
+
+  const publication = createBotHostPublication({
+    bots: deps.bots,
+    sessions: deps.sessions,
+    home,
+    resolveBotMeta,
+    isReview: (botId, sessionId) => Boolean(learningRef?.isReview(botId, sessionId)),
+  })
+
+  const learning = createBotLearning({
+    ...deps,
+    home,
+    behaviors: () => behaviorsRef!,
+    homePost: (botId, payload) => publication.commitBehaviorHomePost(botId, payload),
+    serializeSessionTurn,
+  })
+  learningRef = learning
+
+  const notifySessionSettled: BotRuntimeHost['notifySessionSettled'] = async (input) => {
+    if (learning.isReview(input.botId, input.sessionId)) return
+    const existingBinding = getBotSessionRole(getDb(), input.sessionId)
+    if (existingBinding && !existingBinding.settledAt) {
+      markBotSessionRoleSettled(getDb(), input.sessionId, {
+        reason: input.reason ?? (input.status === 'rotated' ? 'replaced' : input.status),
+        successorSessionId: input.successorSessionId,
+      })
+    }
+    const row = getBotRow(input.botId)
+    if (row?.spec?.computer.kind === 'host' && row.reviewEnabled) {
+      await learning.queue.enqueue(input)
+      return
+    }
+    const settledAt = new Date().toISOString()
+    await eventDispatcherRef?.emit({
+      type: 'session_settled',
+      eventId: `evt_settled_${input.sessionId}`,
+      botId: input.botId,
+      homeId: botHomeIdFor(input.botId),
+      environmentId: row ? (botNodeId(row) ?? 'local') : 'local',
+      occurredAt: settledAt,
+      sessionId: input.sessionId,
+      role: input.role,
+      status: input.status,
+      reason: input.reason ?? (input.status === 'rotated' ? 'replaced' : input.status),
+      ...(input.successorSessionId ? { successorSessionId: input.successorSessionId } : {}),
+      ...(input.summary ? { summary: input.summary } : {}),
+      settledAt,
+    })
+  }
+
+  const sessionAccess = createBotHostSessionAccess({
+    bots: deps.bots,
+    sessions: deps.sessions,
+    resolveBotMeta,
+    isReview: (botId, sessionId) => learning.isReview(botId, sessionId),
+    assertCanRun: (botId) => learning.assertCanRun(botId),
+    readEvidence: (botId, sessionId) => learning.readEvidence(botId, sessionId),
+  })
+
+  const turnRunner = createBotHostTurnRunner({
+    bots: deps.bots,
+    sessions: deps.sessions,
+    home,
+    createOrEnsureHomeSession,
+    serializeSessionTurn,
+    memoryUpdate: (botId, sessionId) => learning.memoryUpdate(botId, sessionId),
+    emitEvent: (event) => eventDispatcherRef?.emit(event),
+  })
 
   const router = new BotHomeRouter({
     db: getDb,
     home,
     resolveBot: resolveBotMeta,
-    dispatchToHarness: async (input) => {
-      const prepared = prepareAttachmentsForSession(input.event.text, input.event.attachments)
-      if (input.bot.environmentId !== 'local') {
-        const row = getBotRow(input.bot.botId)
-        if (!row) throw Object.assign(new Error(`Bot not found: ${input.bot.botId}`), { code: 'not_found' })
-        const thread = await ensureBotNodeSession(row, 'home', {
-          superoneHome: deps.bots.superoneHome(),
-          fresh: input.newContext,
-        })
-        const sessionRef = {
-          environmentId: thread.environmentId,
-          sessionId: thread.sessionId,
-          projectPath: thread.projectPath,
-        }
-        const node=await resolveBotNode(row,thread.environmentId)
-        const turn = await deliverNodeHostTurn(node.p,node.env.connectionId,thread.sessionId,thread.projectPath,
-          prepared.content,input.event.clientMessageId,2 ** 31 - 1,async ()=>{
-          input.onHandoffAccepted?.(sessionRef)
-          await getEnvironmentHost().sendSessionMessage(thread.environmentId, {
-          sessionId: thread.sessionId,
-          text: prepared.content,
-          clientMessageId: input.event.clientMessageId,
-          projectPath: thread.projectPath,
-          ...(prepared.images ? { images: prepared.images } : {}),
-          ...(input.runtime.model ? { model: input.runtime.model } : {}),
-          ...(input.runtime.effort ? { effort: input.runtime.effort } : {}),
-          })
-        },input.signal)
-        const result=await turn.done
-        if (result.outcome !== 'idle') throw new Error('Remote Bot turn '+result.outcome)
-        return { sessionRef,text:result.reply, usage: { pricingKnown: false, costUsd: null } }
-      }
-
-      const defaultRuntime = resolveEffectiveRuntime(input.bot)
-      const needsIsolatedSession = input.runtime.runtimeConfigId !== 'default'
-        || input.runtime.runtimeRevision !== defaultRuntime.runtimeRevision
-      let sessionId: string
-      let projectPath = input.bot.homePath
-      let session = null as ReturnType<SessionManager['getSession']>
-      if (needsIsolatedSession) {
-        if (!input.newContext) {
-          const matchingBinding = listBotSessionRoles(getDb(), input.bot.botId).find((b) =>
-            isSessionCompatibleForReuse(b, {
-              botId: input.bot.botId,
-              role: 'home',
-              runtime: input.runtime,
-              accessScope: input.bot.environmentId,
-            }),
-          )
-          if (matchingBinding) {
-            session = deps.sessions.getSession(matchingBinding.sessionId)
-            if (!session) {
-              try {
-                session = await deps.sessions.resumeSession(matchingBinding.sessionId, { passive: true })
-              } catch {
-                session = null
-              }
-            }
-          }
-        }
-        if (!session) {
-          session = deps.sessions.createSession({
-            projectPath: input.bot.homePath,
-            providerId: baseSessionProviderId(input.runtime.harnessId, input.runtime.acpAgentId),
-            botId: input.bot.botId,
-            ...(input.runtime.acpAgentId ? { acpAgentId: input.runtime.acpAgentId } : {}),
-            ...(input.runtime.providerId ? { apiProviderId: input.runtime.providerId } : {}),
-            ...(input.runtime.model ? { model: input.runtime.model } : {}),
-            ...(input.runtime.effort ? { effort: input.runtime.effort as never } : {}),
-            ...(input.runtime.harnessId === 'codex' && input.runtime.serviceTier !== undefined
-              ? { codexServiceTier: input.runtime.serviceTier }
-              : {}),
-            ...(input.runtime.permissionMode ? { permissionMode: input.runtime.permissionMode as never } : {}),
-            ...(input.runtime.sandboxMode ? { sandboxMode: input.runtime.sandboxMode as never } : {}),
-          })
-        }
-        sessionId = session.id
-      } else {
-        const thread = input.newContext
-          ? deps.bots.rotateHome(input.bot.botId)
-          : deps.bots.ensureHomeThread(input.bot.botId)
-        sessionId = thread.sessionId
-        projectPath = thread.projectPath
-        session = deps.sessions.getSession(sessionId)
-          ?? await deps.sessions.resumeSession(sessionId, { passive: true })
-      }
-      if (!session) {
-        throw Object.assign(new Error(`Home session unavailable: ${sessionId}`), { code: 'failed_precondition' })
-      }
-
-      const activeSession = session
-      const sessionRef = {
-        environmentId: input.bot.environmentId,
-        sessionId,
-        projectPath,
-      }
-
-      return serializeSessionTurn(sessionId, async () => {
-        if (input.signal.aborted || home.getInvocationStatus(input.invocationId) === 'cancelled') {
-          throw Object.assign(new Error('Invocation cancelled before execution'), { code: 'cancelled' })
-        }
-        let collected = ''
-        let settled = false
-        let streamError: string | null = null
-        let inputTokens = 0
-        let outputTokens = 0
-        let cachedInputTokens = 0
-        let costUsd = 0
-        let sawKnownCost = false
-        let sawUnknownCost = false
-        const onAbort = () => {
-          void activeSession.interrupt().catch(() => undefined)
-        }
-        input.signal.addEventListener('abort', onAbort, { once: true })
-        const stopListening = deps.sessions.onAny((sid, event, replay) => {
-          if (replay || sid !== sessionId || settled) return
-          if (event.type === 'content_delta' && event.delta.type === 'text' && typeof event.delta.text === 'string') {
-            collected += event.delta.text
-            input.onDelta(event.delta.text)
-          } else if (event.type === 'permission_request') {
-            home.raiseInteraction({
-              botId: input.bot.botId,
-              taskId: input.taskId,
-              ownerKind: 'session',
-              ownerId: sessionId,
-              ownerRevision: 1,
-              replyTarget: sessionId,
-              interactionKind: 'permission',
-              toolName: event.request.toolName,
-              questionId: event.request.requestId,
-              prompt: event.request.decisionReason || `Allow ${event.request.toolName}?`,
-              options: event.request.allowAlwaysAllow ? ['allow', 'allow_always', 'deny'] : ['allow', 'deny'],
-            })
-          } else if (event.type === 'ask_user_question') {
-            home.raiseInteraction({
-              botId: input.bot.botId,
-              taskId: input.taskId,
-              ownerKind: 'session',
-              ownerId: sessionId,
-              ownerRevision: 1,
-              replyTarget: sessionId,
-              interactionKind: 'question',
-              questionId: event.request.requestId,
-              prompt: event.request.questions.map((q) => q.question).join('\n'),
-              options: event.request.questions.length === 1 ? event.request.questions[0]?.options?.map((o) => o.label) : undefined,
-              questions: event.request.questions.map((q) => ({
-                question: q.question,
-                ...(q.header ? { header: q.header } : {}),
-                ...(q.options?.length ? { options: q.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}) })) } : {}),
-                ...(q.multiSelect ? { multiSelect: true } : {}),
-              })),
-            })
-          } else if (event.type === 'plan_approval') {
-            home.raiseInteraction({
-              botId: input.bot.botId,
-              taskId: input.taskId,
-              ownerKind: 'session',
-              ownerId: sessionId,
-              ownerRevision: 1,
-              replyTarget: sessionId,
-              interactionKind: 'plan_approval',
-              questionId: event.request.requestId,
-              prompt: event.request.planContent || 'Approve execution plan?',
-              options: ['approve', 'reject'],
-            })
-          } else if (event.type === 'message_usage') {
-            if (typeof event.inputTokens === 'number') inputTokens += event.inputTokens
-            if (typeof event.outputTokens === 'number') outputTokens += event.outputTokens
-            if (typeof event.cacheReadTokens === 'number') cachedInputTokens += event.cacheReadTokens
-            if (typeof event.costUsd === 'number' && Number.isFinite(event.costUsd)) {
-              costUsd += event.costUsd
-              sawKnownCost = true
-            } else {
-              sawUnknownCost = true
-            }
-          } else if (event.type === 'message_error') {
-            settled = true
-            streamError = event.error || 'Harness turn failed'
-            input.onError(streamError)
-          }
-        })
-        try {
-          if (input.signal.aborted || home.getInvocationStatus(input.invocationId) === 'cancelled') {
-            throw Object.assign(new Error('Invocation cancelled before send'), { code: 'cancelled' })
-          }
-          const contextMode = input.contextMode ?? 'auto'
-          const pendingItems = input.newContext || contextMode === 'none'
-            ? []
-            : listPendingContextForSession({
-                botId: input.bot.botId,
-                sessionId,
-                currentInvocationId: input.invocationId,
-                currentEntryId: input.event.entryId,
-                currentReplyEntryId: input.replyEntryId,
-              })
-          const selectedItems = input.contextIds
-            ? pendingItems.filter((item) => input.contextIds!.includes(item.id))
-            : pendingItems
-          const missedContext = formatPendingContext(selectedItems)
-          const memory = learning.memoryUpdate(input.bot.botId,sessionId)
-          const contentToSend = [memory?.text,missedContext,prepared.content].filter(Boolean).join('\n\n')
-          input.onHandoffAccepted?.(sessionRef)
-          await activeSession.send({
-            content: contentToSend,
-            clientMessageId: input.event.clientMessageId,
-            ...(prepared.images ? { images: prepared.images } : {}),
-            ...(input.runtime.model ? { model: input.runtime.model } : {}),
-            ...(input.runtime.effort ? { effort: input.runtime.effort as never } : {}),
-          })
-          settled = true
-          if (streamError !== null) {
-            throw Object.assign(new Error(streamError), { code: 'turn_failed' })
-          }
-          input.signal.throwIfAborted()
-          memory?.ack()
-          const pricingKnown = sawKnownCost && !sawUnknownCost
-          const usage: Partial<BotUsageSnapshot> = {
-            inputTokens,
-            outputTokens,
-            cachedInputTokens,
-            costUsd: pricingKnown ? costUsd : null,
-            pricingKnown,
-          }
-          return { sessionRef, ...(collected ? { text: collected } : {}), usage }
-        } finally {
-          input.signal.removeEventListener('abort', onAbort)
-          stopListening()
-        }
-      })
+    onMessageRouted: (event) => {
+      void eventDispatcherRef?.emit(event)
     },
-    runConsultation: async (input) => {
-      const existing = input.reuseSessionId ? deps.sessions.getSession(input.reuseSessionId) : null
-      const toolsConstraint = input.tools !== undefined
-        ? (input.tools.length === 0
-            ? 'Consultation tool guidance: do NOT invoke any tools; answer solely from the provided prompt and data.'
-            : `Consultation tool guidance: limit tool use to [${input.tools.join(', ')}].`)
-        : undefined
-      const session = existing ?? deps.sessions.createSession({
-        id: input.binding.sessionId,
-        projectPath: input.bot.homePath,
-        providerId: baseSessionProviderId(input.runtime.harnessId, input.runtime.acpAgentId),
-        botId: input.bot.botId,
-        ephemeral: !input.reuseSessionId,
-        ...(input.runtime.acpAgentId ? { acpAgentId: input.runtime.acpAgentId } : {}),
-        ...(toolsConstraint ? { systemPromptAppend: toolsConstraint } : {}),
-        ...(input.runtime.providerId ? { apiProviderId: input.runtime.providerId } : {}),
-        ...(input.runtime.model ? { model: input.runtime.model } : {}),
-        ...(input.runtime.effort ? { effort: input.runtime.effort as never } : {}),
-        ...(input.runtime.permissionMode ? { permissionMode: input.runtime.permissionMode as never } : {}),
-        ...(input.runtime.sandboxMode ? { sandboxMode: input.runtime.sandboxMode as never } : {}),
-      })
-      const sid = session.id
-      const promptParts = [
-        input.prompt,
-        ...(input.data !== undefined ? ['', 'Data:', JSON.stringify(input.data)] : []),
-        ...(input.artifacts?.length ? ['', 'Artifacts:', JSON.stringify(input.artifacts)] : []),
-      ].join('\n')
-
-      return serializeSessionTurn(sid, async () => {
-        let collected = ''
-        let streamError: string | null = null
-        let inputTokens = 0
-        let outputTokens = 0
-        const stopListening = deps.sessions.onAny((id, event, replay) => {
-          if (replay || id !== sid) return
-          if (event.type === 'content_delta' && event.delta.type === 'text' && typeof event.delta.text === 'string') {
-            collected += event.delta.text
-          } else if (event.type === 'message_usage') {
-            if (typeof event.inputTokens === 'number') inputTokens += event.inputTokens
-            if (typeof event.outputTokens === 'number') outputTokens += event.outputTokens
-          } else if (event.type === 'message_error') {
-            streamError = event.error || 'Consultation turn failed'
+    prepareHomePost: publication.preparePostForBot,
+    onDestinationAccepted: ({ botId, sessionId, targetKind, acceptedAt, isCorrection, requestId, entryPosition, ownerGeneration }) => {
+      try {
+        const db = getDb()
+        db.transaction(() => {
+          const req = home.getRequest(requestId)
+          if (req && ((req.ownerGeneration ?? 1) !== ownerGeneration || req.state === 'cancelled')) return
+          const prev = getBotKv(db, botId, 'router.lastAcceptedMeta') as {
+            entryPosition?: number
+            ownerGeneration?: number
+            requestId?: string
+          } | null
+          const prevPos = typeof prev?.entryPosition === 'number' ? prev.entryPosition : -1
+          const prevGen = typeof prev?.ownerGeneration === 'number' ? prev.ownerGeneration : 0
+          if (entryPosition < prevPos) return
+          if (entryPosition === prevPos && ownerGeneration < prevGen) return
+          setBotKv(db, botId, 'router.lastAcceptedSessionId', sessionId)
+          setBotKv(db, botId, 'router.lastAcceptedAt', acceptedAt)
+          setBotKv(db, botId, 'router.lastAcceptedMeta', { entryPosition, ownerGeneration, requestId, isCorrection })
+          if (targetKind !== 'fork' || isCorrection) {
+            setBotKv(db, botId, 'router.primaryTaskSessionId', sessionId)
           }
+        })()
+      } catch (err) {
+        log.warn('[bots] recording accepted destination for %s failed: %s', botId, String(err))
+      }
+    },
+    checkExplicitHostCapability: async (bot) => {
+      if (bot.environmentId === 'local') {
+        return { supported: true }
+      }
+      const row = getBotRow(bot.botId)
+      if (!row?.spec) {
+        return { supported: false, reason: `Bot ${bot.botId} is unavailable.` }
+      }
+      try {
+        const node = await resolveBotNode(row, bot.environmentId)
+        const caps = resolveBotHomeHostCapabilities({
+          environmentKind: row.spec.computer.kind === 'sandbox' ? 'sandbox' : 'remote',
+          remoteSupportsExplicitHome: node.env.explicitHome === true,
+          remoteConnected: true,
         })
-        try {
-          await session.send({
-            content: promptParts,
-            clientMessageId: `consult_${randomUUID()}`,
-            ...(input.runtime.model ? { model: input.runtime.model } : {}),
-            ...(input.runtime.effort ? { effort: input.runtime.effort as never } : {}),
-          })
-          if (streamError !== null) {
-            throw Object.assign(new Error(streamError), { code: 'turn_failed' })
-          }
+        if (!caps.explicitPost) {
           return {
-            sessionRef: { environmentId: input.bot.environmentId, sessionId: sid, projectPath: input.bot.homePath },
-            text: collected,
-            usage: { inputTokens, outputTokens, costUsd: null, pricingKnown: false },
-          }
-        } finally {
-          stopListening()
-          if (!input.reuseSessionId) {
-            await deps.sessions.disposeSession(sid).catch(() => undefined)
+            supported: false,
+            reason: caps.unsupportedReason || `Remote host ${node.env.label} does not support explicit Bot Home tools yet. Upgrade the node host before sending Home messages.`,
           }
         }
-      })
+        return { supported: true }
+      } catch (err) {
+        return { supported: false, reason: err instanceof Error ? err.message : String(err) }
+      }
     },
+    resolveSessionTarget: turnRunner.resolveSessionTarget,
+    onInterruptSession: async (_bot, sessionRef) => {
+      if (sessionRef.environmentId === 'local') {
+        await deps.sessions.getSession(sessionRef.sessionId)?.interrupt().catch(() => undefined)
+      } else {
+        await interruptBotNodeSession(sessionRef.environmentId, sessionRef.sessionId).catch(() => undefined)
+      }
+    },
+    dispatchToHarness: turnRunner.dispatchToHarness,
+    runConsultation: turnRunner.runConsultation,
     listPendingContext: ({ botId, sessionId, currentInvocationId, limit }) => {
       const targetSessionId = sessionId ?? newestBotSessionId(botId, 'home')
       if (!targetSessionId) return []
@@ -687,28 +469,7 @@ export function initBotRuntimeHost(deps: {
         limit,
       })
     },
-    inspectSession: async (botId, sessionId) => {
-      const targetId = sessionId ?? deps.bots.get(botId)?.homeSessionId
-      if (!targetId) return null
-      const live = deps.sessions.getSession(targetId)
-      if (!live) return null
-      const activity = live.activityStatus()
-      const contextTokens = live.snapshot.contextTokens ?? 0
-      const lastMsg = live.snapshot.messages.at(-1)
-      const lastActivityAt = lastMsg?.createdAt ? new Date(lastMsg.createdAt).toISOString() : null
-      const cache = estimateCacheState(lastActivityAt)
-      return {
-        sessionRef: { environmentId: 'local', sessionId: live.id, projectPath: live.projectPath },
-        busy: activity !== 'idle' && activity !== 'error',
-        hasPendingInteractions: live.getPendingInteractions().length > 0,
-        contextTokens,
-        contextWindow: null,
-        contextRatio: null,
-        cacheState: cache.state,
-        cacheExpiresAt: cache.expiresAt,
-        lastActivityAt,
-      }
-    },
+    inspectSession: sessionAccess.inspectBotSession,
     isRuntimeAvailable: (bot, runtime) => {
       if (bot.environmentId === 'local') {
         const enabled = getHarnessManager().get(runtime.harnessId).enabled
@@ -740,20 +501,48 @@ export function initBotRuntimeHost(deps: {
       }
       return executeSuperoneMcpTool(sessionId, name, args)
     },
-    decisionChoose: runDecisionChoose,
-    decisionBoolean: runDecisionBoolean,
-    executeMessagePipeline: async ({ bot, event, homeSend, homeReply, budget, onEffect, onRevision }) => {
+    decisionChoose: runBotDecisionChoose,
+    decisionBoolean: runBotDecisionBoolean,
+    executeMessagePipeline: async ({ bot, event, trustedDirectUser, sessionsSend, homePost, budget, onEffect, onRevision }) => {
       if (!behaviorsRef) {
         return { stopped: false, pipelineError: true, error: 'Bot behaviors service is not initialized.' }
       }
-      learning.assertCanRun(bot.botId)
-      return behaviorsRef.executePipeline(bot.botId, 'message', { type: 'message', ...event }, {
-        homeSend, homeReply, budget, signal: budget.signal, invocationId:event.invocationId, onEffect, onRevision,
-      }).catch(error => ({ stopped:false, pipelineError:true, error:redactText(String(error)) }))
+      const row = getBotRow(bot.botId)
+      if (!row?.spec || !row.homePath || row.spec.computer.kind !== 'host') {
+        return { stopped: false, pipelineError: true, error: 'Bot programs are unavailable on this execution environment.' }
+      }
+      if (deps.bots.isEnabled?.() === false || deps.bots.harnessDisabled?.(row)) {
+        return { stopped: false, pipelineError: true, error: 'Bot harness is disabled.' }
+      }
+      if (row.pausedAt && !trustedDirectUser) {
+        return { stopped: false, pipelineError: true, error: 'Bot is paused.' }
+      }
+      const quote = event.replyToEntryId
+        ? home.resolveQuote(bot.botId, event.replyToEntryId, event.quoteText)
+        : null
+      const sanitizedAttachments = sanitizeAttachmentMetadataForDecision(event.attachments)
+      const fullEvent = {
+        eventId: event.eventId ?? `evt_${randomUUID()}`,
+        environmentId: bot.environmentId,
+        occurredAt: event.occurredAt ?? event.receivedAt,
+        ...event,
+        ...(sanitizedAttachments ? { attachments: sanitizedAttachments } : {}),
+        ...(quote ? { quote } : {}),
+        type: 'message_received' as const,
+      }
+      return behaviorsRef.executePipeline(bot.botId, 'message_received', fullEvent, {
+        sessionsSend,
+        homePost,
+        budget,
+        signal: budget.signal,
+        invocationId: event.invocationId,
+        onEffect,
+        onRevision,
+      }).catch((error) => ({ stopped: false, pipelineError: true, error: redactText(String(error)) }))
     },
-    onSessionSettled: async input => {
+    onSessionSettled: async (input) => {
       await notifySessionSettled(input)
-      return learning.queue.revisionOf(input.botId,input.sessionId)
+      return learning.queue.revisionOf(input.botId, input.sessionId)
     },
     getCurrentHomeSessionId: (botId) => newestBotSessionId(botId, 'home'),
     onTaskSettled: learning.taskSettled,
@@ -765,7 +554,7 @@ export function initBotRuntimeHost(deps: {
     resolveBot: (botId) => {
       const meta = resolveBotMeta(botId)
       if (!meta) return null
-      if (meta.environmentId !== 'local') throw Object.assign(new Error('Bot programs are unavailable on this execution environment'),{code:'capability_unavailable'})
+      if (meta.environmentId !== 'local') throw Object.assign(new Error('Bot programs are unavailable on this execution environment'), { code: 'capability_unavailable' })
       const superoneHome = typeof deps.bots.superoneHome === 'function' ? deps.bots.superoneHome() : null
       return {
         botId: meta.botId,
@@ -778,8 +567,8 @@ export function initBotRuntimeHost(deps: {
         } : {}),
       }
     },
-    decisionChoose: runDecisionChoose,
-    decisionBoolean: runDecisionBoolean,
+    decisionChoose: runBotDecisionChoose,
+    decisionBoolean: runBotDecisionBoolean,
     checkActivation: learning.checkActivation,
     onPublishing: learning.onPublishing,
     onVerification: learning.onVerification,
@@ -787,10 +576,24 @@ export function initBotRuntimeHost(deps: {
       try {
         const page = home.readHome({ botId: bot.botId, limit: limit ?? 12 }, { principalId: `bot:${bot.botId}`, kind: 'host' })
         const entries = page.entries
-          .filter((entry) => entry.authorKind !== 'system' && entry.text.trim().length > 0)
+          .filter((entry) => entry.authorKind !== 'system' && (entry.text.trim().length > 0 || Boolean(entry.attachments?.length) || Boolean(entry.widgets?.length) || Boolean(entry.artifacts?.length)))
           .map((entry) => ({
+            entryId: entry.entryId,
+            authorKind: entry.authorKind,
             role: entry.authorKind === 'user' ? 'user' : 'assistant',
             text: redactText(entry.text.trim()).slice(0, 400),
+            ...(entry.replyToEntryId ? { replyToEntryId: entry.replyToEntryId } : {}),
+            ...(entry.quoteText ? { quoteText: redactText(entry.quoteText.trim()).slice(0, 200) } : {}),
+            ...(entry.assignedSessionId ? { assignedSessionId: entry.assignedSessionId } : {}),
+            ...(entry.sourceRef?.sessionId ? { sourceRef: { sessionId: entry.sourceRef.sessionId, environmentId: entry.sourceRef.environmentId } } : {}),
+            ...(entry.attachments?.length ? { attachments: sanitizeAttachmentMetadataForDecision(entry.attachments) } : {}),
+            ...(entry.widgets?.length
+              ? { widgets: entry.widgets.map((w) => ({ id: w.id, ...(w.template ? { template: w.template } : {}), ...(w.title ? { title: w.title } : {}) })) }
+              : {}),
+            ...(entry.artifacts?.length
+              ? { artifacts: entry.artifacts.map((a) => ({ artifactId: a.artifactId, kind: a.kind, label: a.label, ...(a.mimeType ? { mimeType: a.mimeType } : {}) })) }
+              : {}),
+            createdAt: entry.createdAt,
           }))
         const homeSessionId = botHomeIdFor(bot.botId)
         const reactions = readRecentReactionSummaries(bot.botId, homeSessionId)
@@ -799,44 +602,12 @@ export function initBotRuntimeHost(deps: {
         return { entries: [] }
       }
     },
-    sessionRead: async ({ bot, sessionId, limit }) => {
-      try {
-        learning.assertCanRun(bot.botId)
-        if (typeof sessionId !== 'string') return null
-        const evidence = learning.readEvidence(bot.botId,sessionId)
-        if (evidence) return evidence
-        const owner = deps.bots.sessionBot(sessionId)
-        const binding = getBotSessionRole(getDb(),sessionId)
-        if (!owner || owner.bot.id !== bot.botId || owner.review || !['home','work'].includes(owner.role)
-          || (binding && (binding.botId !== bot.botId || (binding.accessScope && binding.accessScope !== 'local')))
-          || learning.isReview(bot.botId,sessionId)) return null
-        const live = deps.sessions.getSession(sessionId) ?? await deps.sessions.resumeSession(sessionId, { passive: true })
-        if (!live?.snapshot?.messages?.length) return null
-        const role = getBotSessionRole(getDb(), sessionId)?.role
-        const messages = live.snapshot.messages
-          .filter((msg) => (msg.role === 'user' || msg.role === 'assistant') && msg.providerId !== 'system')
-          .slice(-(limit ?? 16))
-          .map((msg) => {
-            const raw = typeof msg.content === 'string'
-              ? msg.content
-              : Array.isArray(msg.content)
-                ? msg.content.map((part) => (part && typeof part === 'object' && 'text' in part && typeof part.text === 'string' ? part.text : '')).join('\n')
-                : ''
-            return { role: msg.role, text: redactText(raw.trim()).slice(0, 400) }
-          })
-          .filter((msg) => msg.text.length > 0)
-        if (messages.length === 0) return null
-        const reactions = readRecentReactionSummaries(bot.botId, sessionId)
-        return {
-          sessionId,
-          ...(role ? { role } : {}),
-          messages,
-          ...(reactions.length > 0 ? { reactions } : {}),
-        }
-      } catch {
-        return null
-      }
-    },
+    homePost: async ({ bot, payload }) => publication.commitBehaviorHomePost(bot.botId, payload),
+    sessionsList: ({ bot, role, parentSessionId, limit }) =>
+      sessionAccess.listBotSessions({ botId: bot.botId, role, parentSessionId, limit }),
+    sessionInspect: ({ bot, sessionId }) => sessionAccess.inspectBotSession(bot.botId, sessionId),
+    sessionRead: ({ bot, sessionId, roles, limit, includeFirst }) =>
+      sessionAccess.readBotSession({ botId: bot.botId, sessionId, roles, limit, includeFirst, checkActivation: true }),
     sessionSpawn: learning.spawn,
     startRebaseSession: async ({ bot, prompt }) => {
       learning.assertCanRun(bot.botId)
@@ -859,38 +630,225 @@ export function initBotRuntimeHost(deps: {
   })
   behaviorsRef = behaviors
 
+  const eventDispatcher = new BotEventDispatcher({
+    home,
+    behaviors,
+    resolveBotState: (botId) => {
+      const row = getBotRow(botId)
+      if (row?.spec && row.homePath) {
+        const local = row.spec.computer.kind === 'host'
+        const paused = Boolean(row.pausedAt)
+        const enabled = deps.bots.isEnabled?.() !== false
+        const disabled = deps.bots.harnessDisabled?.(row) === true
+        return {
+          exists: true,
+          local,
+          paused,
+          archived: false,
+          canRun: local && !paused && enabled && !disabled,
+        }
+      }
+      const deleted = getDeletedBotRow(botId)
+      if (deleted) {
+        return {
+          exists: true,
+          local: deleted.spec?.computer.kind === 'host',
+          paused: false,
+          archived: true,
+          canRun: false,
+        }
+      }
+      return null
+    },
+    commitHomePost: publication.commitBehaviorHomePost,
+  })
+  eventDispatcherRef = eventDispatcher
+
+  const emitControlChange: BotWorkControlChangeListener = (info) => {
+    const row = getBotRow(info.botId)
+    void eventDispatcher.emit({
+      type: 'session_control_changed',
+      eventId: `evt_${randomUUID()}`,
+      botId: info.botId,
+      homeId: botHomeIdFor(info.botId),
+      environmentId: row ? (botNodeId(row) ?? 'local') : 'local',
+      occurredAt: new Date().toISOString(),
+      sessionId: info.sessionId,
+      role: 'work',
+      previousController: info.previousController,
+      newController: info.newController,
+      previousParentSessionId: info.previousParentSessionId,
+      newParentSessionId: info.newParentSessionId,
+      reason: info.reason,
+    })
+  }
+
+  deps.bots.setLifecycleListener?.({
+    forwardHome: async ({ botId, content }) => {
+      const principal: BotHomePrincipal = { principalId: 'desktop:owner', kind: 'desktop_window' }
+      const sent = home.sendHome({ botId, clientMessageId: randomUUID(), text: content, source: 'forward' }, principal)
+      if (!sent.deduplicated) {
+        await router.dispatchHomeSend({
+          botId,
+          requestId: sent.request.requestId,
+          invocationId: sent.invocation.invocationId,
+          principal,
+        })
+      }
+      const latest = home.getRequest(sent.request.requestId)
+      return {
+        sessionId: latest?.assignedSessionRef?.sessionId ?? null,
+        entryId: sent.entry.entryId,
+        requestId: sent.request.requestId,
+      }
+    },
+    onBotCreated: ({ bot, configRevision }) => {
+      void eventDispatcher.emit({
+        type: 'bot_created',
+        eventId: `evt_bot_created_${bot.id}_${configRevision}`,
+        botId: bot.id,
+        homeId: botHomeIdFor(bot.id),
+        environmentId: botNodeId(bot) ?? 'local',
+        occurredAt: bot.createdAt || new Date().toISOString(),
+        configRevision,
+      })
+    },
+    onBotUpdated: ({ bot, changedFields, configRevision }) => {
+      void eventDispatcher.emit({
+        type: 'bot_updated',
+        eventId: `evt_${randomUUID()}`,
+        botId: bot.id,
+        homeId: botHomeIdFor(bot.id),
+        environmentId: botNodeId(bot) ?? 'local',
+        occurredAt: bot.updatedAt || new Date().toISOString(),
+        changedFields,
+        configRevision,
+      })
+    },
+    onBotPaused: ({ bot, pausedAt }) => {
+      void eventDispatcher.emit({
+        type: 'bot_paused',
+        eventId: `evt_${randomUUID()}`,
+        botId: bot.id,
+        homeId: botHomeIdFor(bot.id),
+        environmentId: botNodeId(bot) ?? 'local',
+        occurredAt: pausedAt,
+        pausedAt,
+      })
+    },
+    onBotResumed: ({ bot, pausedAt, resumedAt, pauseDurationMs }) => {
+      void eventDispatcher.emit({
+        type: 'bot_resumed',
+        eventId: `evt_${randomUUID()}`,
+        botId: bot.id,
+        homeId: botHomeIdFor(bot.id),
+        environmentId: botNodeId(bot) ?? 'local',
+        occurredAt: resumedAt,
+        pausedAt,
+        resumedAt,
+        pauseDurationMs,
+      })
+    },
+    onBotArchived: ({ bot, archivedAt }) => {
+      void eventDispatcher.emit({
+        type: 'bot_archived',
+        eventId: `evt_${randomUUID()}`,
+        botId: bot.id,
+        homeId: botHomeIdFor(bot.id),
+        environmentId: botNodeId(bot) ?? 'local',
+        occurredAt: archivedAt,
+        archivedAt,
+      })
+    },
+    onBotRestored: ({ bot, archivedAt, restoredAt, archiveDurationMs, configRevision }) => {
+      void eventDispatcher.emit({
+        type: 'bot_restored',
+        eventId: `evt_${randomUUID()}`,
+        botId: bot.id,
+        homeId: botHomeIdFor(bot.id),
+        environmentId: botNodeId(bot) ?? 'local',
+        occurredAt: restoredAt,
+        archivedAt,
+        restoredAt,
+        archiveDurationMs,
+        configRevision,
+      })
+    },
+    onBotPurged: ({ botId }) => {
+      eventDispatcher.onBotPurged(botId)
+    },
+    onSessionCreated: ({ bot, sessionId, role, reason, forkSourceSessionId, supervisingParentSessionId, predecessorSessionId }) => {
+      void eventDispatcher.emit({
+        type: 'session_created',
+        eventId: `evt_session_created_${sessionId}`,
+        botId: bot.id,
+        homeId: botHomeIdFor(bot.id),
+        environmentId: botNodeId(bot) ?? 'local',
+        occurredAt: new Date().toISOString(),
+        sessionId,
+        role,
+        reason,
+        ...(forkSourceSessionId ? { forkSourceSessionId } : {}),
+        ...(supervisingParentSessionId ? { supervisingParentSessionId } : {}),
+        ...(predecessorSessionId ? { predecessorSessionId } : {}),
+      })
+    },
+    onSessionControlChanged: emitControlChange,
+  })
+
+  setBotWorkControlChangeListener(emitControlChange)
+
   const resolveBotForSession = (sessionId: string) => {
     const owner = deps.bots.sessionBot(sessionId)
-    if (!owner?.bot.homePath || owner.bot.spec?.computer.kind !== "host") return null
+    if (!owner?.bot.homePath || owner.bot.spec?.computer.kind !== 'host') return null
     const signal = learning.checkActivation(owner.bot.id, sessionId)
     return { botId: owner.bot.id, homePath: owner.bot.homePath, role: owner.role, signal }
   }
 
-  setBotActionToolRuntime({
-    db: getDb,
-    resolveBotForSession,
+  setBotActionToolRuntime({ db: getDb, resolveBotForSession })
+  setBotBehaviorToolRuntime({ behaviors, resolveBotForSession })
+  setBotHomeToolRuntime({
+    home,
+    router,
+    preparePost: publication.preparePostForBot,
+    listSessions: sessionAccess.listBotSessions,
+    readSession: (input) => sessionAccess.readBotSession({ ...input, checkActivation: false }),
   })
-  setBotBehaviorToolRuntime({
-    behaviors,
-    resolveBotForSession,
+
+  const workTurnTracker = createWorkTurnTracker({
+    sessions: deps.sessions,
+    bots: deps.bots,
+    isReview: (botId, sessionId) => learning.isReview(botId, sessionId),
+    emitEvent: (event) => eventDispatcher.emit(event),
   })
 
   instance = {
     home,
     router,
     behaviors,
+    events: eventDispatcher,
     notifySessionSettled,
-    resumeLearning:learning.queue.resume,
-    recordEvidence:learning.evidence,
+    resumeLearning: learning.queue.resume,
+    recordEvidence: learning.evidence,
     dispose: () => {
+      workTurnTracker.dispose()
+      deps.bots.setLifecycleListener?.(null)
+      setBotWorkControlChangeListener(null)
+      eventDispatcher.dispose()
       learning.dispose()
       router.dispose()
       setBotActionToolRuntime(null)
       setBotBehaviorToolRuntime(null)
+      setBotHomeToolRuntime(null)
     },
   }
 
   learning.start()
+  for (const botId of home.listBotsWithPendingBehaviorEvents()) {
+    void eventDispatcher.flushPending(botId).catch((err: unknown) => {
+      log.warn('[bots] startup flush of pending behavior events for %s failed: %s', botId, String(err))
+    })
+  }
   for (const pending of home.reconcilePendingDispatches()) {
     const principal: BotHomePrincipal = { principalId: pending.request.principalId, kind: 'host' }
     void router.dispatchHomeSend({
@@ -909,18 +867,16 @@ export function initBotRuntimeHost(deps: {
     const meta = resolveBotMeta(uncertain.request.botId)
     if (meta && meta.environmentId !== 'local') {
       remoteBotsToCatchUp.add(meta.botId)
-    } else if (meta && uncertain.invocation.dispatchPhase === 'effect_uncertain' &&
-      uncertain.invocation.bootId !== home.bootId) {
-      // A local action may have run even if the process died before its reply.
-      const { invocationId, taskId, botId } = uncertain.invocation
-      const error = 'Bot execution interrupted. Check completed actions before retrying.'
-      getDb().transaction(() => {
-        if (!home.completeInvocation(invocationId, 'failed', { error })) return
-        const writer = home.beginReply({
-          botId, taskId, invocationId, requestId: uncertain.request.requestId, authorKind: 'system',
-        })
-        home.finishReply({ entryId: writer.entry.entryId, writerToken: writer.writerToken, status: 'failed', text: error })
-      })()
+    } else if (
+      meta
+      && (uncertain.invocation.dispatchPhase === 'effect_uncertain' || uncertain.invocation.dispatchPhase === 'handoff_accepted')
+      && uncertain.invocation.bootId !== home.bootId
+    ) {
+      const action = reconcilePriorBootLocalDispatch({
+        invocation: uncertain.invocation,
+        request: uncertain.request,
+      })
+      home.completeInvocation(action.invocationId, 'failed', { error: action.error })
     }
   }
   for (const pendingStop of home.listPendingRemoteStops()) {

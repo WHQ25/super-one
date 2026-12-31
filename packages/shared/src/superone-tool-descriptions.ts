@@ -352,7 +352,7 @@ export const BOT_DELETE_DESCRIPTION =
 
 export const NOTIFY_USER_DESCRIPTION =
   'Reach the user when you cannot continue without them: a decision only they can make, a login, something about to go wrong. ' +
-  'Not for finished work or progress: the user sees your replies and an unread count. The host routes it to the channels the user chose, shows your name as the sender and links to your Home Thread; a few per half hour at most.'
+  'Use this for external alerts only. The host sends alerts to the configured channels and links to Bot Home without publishing a post. A few alerts per half hour at most.'
 
 export const ROOM_SEND_DESCRIPTION =
   'Post a message to a room (group chat) you belong to, from your Home Thread, a routine or another room — for example to report to the team. ' +
@@ -382,6 +382,27 @@ export const BOT_BEHAVIOR_DESCRIPTION =
   '"test" (run behavior/action tests), "dry_run" (mock-run one behavior/action or the full draft pipeline), ' +
   '"commit" (save draft to main), "deploy" (verify and publish Behaviors and Actions together), "rollback" (verify and restore a committed snapshot), ' +
   'and "set_mode" ("default" or "custom").'
+
+export const BOT_HOME_READ_DESCRIPTION =
+  'Read visible entries from your Bot Home timeline with entry IDs, authors, timestamps, reply links, attachment metadata, and source or assigned session IDs. ' +
+  'Use to inspect recent conversation history or locate an entry before posting or deciding whether to hand off.'
+
+export const BOT_HOME_POST_DESCRIPTION =
+  'Publish an explicit Bot post to Home. Only calls to this tool appear to the user; ordinary text and final answers remain private. ' +
+  'Accepts optional Markdown text, optional artifacts, and at most one rich item: either widget (inline widget_code, saved template, or native @native/ui/media-gallery, @native/ui/files-previewer, @native/ui/before-after, @native/ui/task-suggestion) or an authorized MCP appView. ' +
+  'Pass postKey to deduplicate retries. Independent from notify_user.'
+
+export const BOT_SESSION_LIST_DESCRIPTION =
+  'List lightweight metadata for your Bot Home or Work sessions without waking unloaded sessions (titles, activity, pending interactions, worker titles, fork support). ' +
+  'Use bot_session_read to inspect excerpts or bot_session_handoff to transfer a misrouted request. Seeing another supervisor\'s workers grants no control.'
+
+export const BOT_SESSION_READ_DESCRIPTION =
+  'Read bounded, authorized message excerpts from another Home or Work session of this Bot for disambiguation. ' +
+  'Returns sanitized text and attachment metadata without waking the session for execution. Use bot_session_list first to find session IDs.'
+
+export const BOT_SESSION_HANDOFF_DESCRIPTION =
+  'Transfer the current active Home request to another Home session (existing, new, or fork) when it belongs elsewhere. ' +
+  'Allowed at most once before posting, delegating, or performing side effects. Preserves attachments, reply links, and cancellation; stops your current turn.'
 
 export const WORK_SESSION_ANSWER_DESCRIPTION =
   'Decide what a work session you started is waiting for: allow or deny a tool permission prompt or a plan, or answer its question. The host gives you a turn with the request when one arrives; without arguments this lists what your work sessions wait for. ' +

@@ -761,6 +761,8 @@ configureBotService({
       sessionId: from,
       role: 'home',
       status: 'rotated',
+      reason: 'replaced',
+      successorSessionId: to,
     }).catch(() => undefined)
   },
   ...botPauseHooks({ host: sessionManager, wakes: () => collaborationWakeQueue(sessionManager), requests: getBotWorkRequests, resumeLearning:()=>getBotRuntimeHost()?.resumeLearning() }),
@@ -834,11 +836,11 @@ const botRuntimeHost = initBotRuntimeHost({
 })
 watchSessionSettles((sessionId) => {
   const owner = getBotService()?.sessionBot(sessionId)
-  if (owner && !owner.review && owner.role === 'work') {
+  if (owner && !owner.review && (owner.role === 'work' || owner.role === 'home')) {
     void botRuntimeHost.notifySessionSettled({
       botId: owner.bot.id,
       sessionId,
-      role: 'work',
+      role: owner.role,
       status: 'completed',
     }).catch(() => undefined)
   }

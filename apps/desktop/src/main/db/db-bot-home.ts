@@ -1,16 +1,28 @@
 import type Database from 'better-sqlite3'
 import {
   asBotHomeId,
+  type BotHomeAppViewRef,
+  type BotHomeAttachmentRef,
   type BotHomeChangeEvent,
   type BotHomeEntry,
   type BotHomeId,
   type BotHomeInteraction,
   type BotHomeReadPosition,
   type BotHomeRequest,
+  type BotHomeRequestSource,
+  type BotHomeRequestTransfer,
+  type BotHomeSuggestionRecord,
   type BotInvocationRecord,
   type BotTaskRecord,
 } from '@superone/shared/bot-home'
-import type { BotBehaviorDryRunTraceEntry, BotBehaviorRunLog, BotPipelineEventType, BotSessionRoleBinding } from '@superone/shared/bot-program'
+import type {
+  BotBehaviorDryRunTraceEntry,
+  BotBehaviorEvent,
+  BotBehaviorEventDeliveryRecord,
+  BotBehaviorRunLog,
+  BotPipelineEventType,
+  BotSessionRoleBinding,
+} from '@superone/shared/bot-program'
 
 export const BOT_HOME_TABLES = [
   'bot_homes',
@@ -21,6 +33,9 @@ export const BOT_HOME_TABLES = [
   'bot_home_interactions',
   'bot_home_changes',
   'bot_home_read_positions',
+  'bot_home_suggestions',
+  'bot_home_attachments',
+  'bot_event_deliveries',
   'bot_learning_records',
   'bot_learning_cursors',
   'bot_session_roles',
@@ -178,6 +193,66 @@ export function ensureBotHomeSchema(db: Database.Database): void {
       PRIMARY KEY(home_id, principal_id)
     );
 
+    CREATE TABLE IF NOT EXISTS bot_home_suggestions (
+      suggestion_id TEXT PRIMARY KEY,
+      home_id TEXT NOT NULL,
+      bot_id TEXT NOT NULL,
+      entry_id TEXT NOT NULL,
+      source_env_id TEXT NOT NULL,
+      source_session_id TEXT,
+      title TEXT NOT NULL,
+      tldr TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      cwd TEXT,
+      state TEXT NOT NULL DEFAULT 'pending',
+      launched_request_id TEXT,
+      launched_session_id TEXT,
+      launched_by TEXT,
+      created_at TEXT NOT NULL,
+      launched_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_home_suggestions_home
+      ON bot_home_suggestions(home_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS bot_home_attachments (
+      ref_id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL,
+      home_id TEXT NOT NULL,
+      environment_id TEXT NOT NULL,
+      principal_id TEXT NOT NULL,
+      staging_key TEXT,
+      content_hash TEXT NOT NULL,
+      staged_path TEXT NOT NULL,
+      name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ready',
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_home_attachments_staging_key
+      ON bot_home_attachments(bot_id, principal_id, staging_key)
+      WHERE staging_key IS NOT NULL AND revoked_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_bot_home_attachments_hash
+      ON bot_home_attachments(bot_id, environment_id, content_hash);
+
+    CREATE TABLE IF NOT EXISTS bot_event_deliveries (
+      event_id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL,
+      home_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      session_id TEXT,
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_event_deliveries_bot_status
+      ON bot_event_deliveries(bot_id, status, created_at ASC);
+
     CREATE TABLE IF NOT EXISTS bot_learning_records (
       record_id TEXT PRIMARY KEY,
       bot_id TEXT NOT NULL,
@@ -248,12 +323,41 @@ export function ensureBotHomeSchema(db: Database.Database): void {
   `)
   ensureColumn(db, 'bot_home_requests', 'source', "TEXT NOT NULL DEFAULT 'user'")
   ensureColumn(db, 'bot_home_requests', 'new_context', 'INTEGER NOT NULL DEFAULT 0')
+  ensureColumn(db, 'bot_home_requests', 'quote_text', 'TEXT')
+  ensureColumn(db, 'bot_home_requests', 'suggestion_id', 'TEXT')
+  ensureColumn(db, 'bot_home_requests', 'origin_entry_id', 'TEXT')
+  ensureColumn(db, 'bot_home_requests', 'assigned_env_id', 'TEXT')
+  ensureColumn(db, 'bot_home_requests', 'assigned_session_id', 'TEXT')
+  ensureColumn(db, 'bot_home_requests', 'transfer_history_json', 'TEXT')
+  ensureColumn(db, 'bot_home_requests', 'side_effect_recorded', 'INTEGER NOT NULL DEFAULT 0')
+  ensureColumn(db, 'bot_home_requests', 'trusted_direct_user', 'INTEGER NOT NULL DEFAULT 0')
+  ensureColumn(db, 'bot_home_requests', 'owner_generation', 'INTEGER NOT NULL DEFAULT 1')
+  ensureColumn(db, 'bot_home_entries', 'post_key', 'TEXT')
+  ensureColumn(db, 'bot_home_entries', 'post_payload_hash', 'TEXT')
+  ensureColumn(db, 'bot_home_entries', 'assigned_session_id', 'TEXT')
   ensureColumn(db, 'bot_home_invocations', 'dispatch_phase', "TEXT NOT NULL DEFAULT 'pending'")
   ensureColumn(db, 'bot_home_invocations', 'boot_id', 'TEXT')
   ensureColumn(db, 'bot_home_invocations', 'pending_remote_stop', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn(db, 'bot_learning_cursors', 'last_record_rowid', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn(db, 'bot_homes', 'legacy_migrated', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn(db, 'bot_home_interactions', 'payload_json', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'fork_source_session_id', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'supervising_parent_session_id', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'predecessor_session_id', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'settled_at', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'settlement_reason', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'successor_session_id', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'last_user_activity_at', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'last_background_activity_at', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'title', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'first_user_text', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'recent_user_texts_json', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'summary', 'TEXT')
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_home_entries_post_key
+      ON bot_home_entries(home_id, post_key)
+      WHERE post_key IS NOT NULL;
+  `)
 }
 
 export function purgeBotHomeRows(db: Database.Database, botId: string): void {
@@ -275,6 +379,9 @@ export function purgeBotHomeRows(db: Database.Database, botId: string): void {
     'bot_home_tasks',
     'bot_home_entries',
     'bot_home_requests',
+    'bot_home_suggestions',
+    'bot_home_attachments',
+    'bot_event_deliveries',
     'bot_learning_records',
     'bot_learning_cursors',
     'bot_session_roles',
@@ -304,19 +411,35 @@ export function saveBotSessionRole(db: Database.Database, binding: BotSessionRol
   db.prepare(`
     INSERT INTO bot_session_roles (
       session_id, bot_id, role, parent_run_id, return_destination,
-      runtime_config_id, runtime_revision, harness_id, provider_id, model_id, access_scope, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      runtime_config_id, runtime_revision, harness_id, provider_id, model_id, access_scope,
+      fork_source_session_id, supervising_parent_session_id, predecessor_session_id,
+      settled_at, settlement_reason, successor_session_id,
+      last_user_activity_at, last_background_activity_at,
+      title, first_user_text, recent_user_texts_json, summary, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(session_id) DO UPDATE SET
       bot_id = excluded.bot_id,
       role = excluded.role,
-      parent_run_id = excluded.parent_run_id,
-      return_destination = excluded.return_destination,
-      runtime_config_id = excluded.runtime_config_id,
-      runtime_revision = excluded.runtime_revision,
-      harness_id = excluded.harness_id,
-      provider_id = excluded.provider_id,
-      model_id = excluded.model_id,
-      access_scope = excluded.access_scope
+      parent_run_id = COALESCE(excluded.parent_run_id, bot_session_roles.parent_run_id),
+      return_destination = COALESCE(excluded.return_destination, bot_session_roles.return_destination),
+      runtime_config_id = COALESCE(excluded.runtime_config_id, bot_session_roles.runtime_config_id),
+      runtime_revision = COALESCE(excluded.runtime_revision, bot_session_roles.runtime_revision),
+      harness_id = COALESCE(excluded.harness_id, bot_session_roles.harness_id),
+      provider_id = COALESCE(excluded.provider_id, bot_session_roles.provider_id),
+      model_id = COALESCE(excluded.model_id, bot_session_roles.model_id),
+      access_scope = COALESCE(excluded.access_scope, bot_session_roles.access_scope),
+      fork_source_session_id = COALESCE(excluded.fork_source_session_id, bot_session_roles.fork_source_session_id),
+      supervising_parent_session_id = COALESCE(excluded.supervising_parent_session_id, bot_session_roles.supervising_parent_session_id),
+      predecessor_session_id = COALESCE(excluded.predecessor_session_id, bot_session_roles.predecessor_session_id),
+      settled_at = COALESCE(excluded.settled_at, bot_session_roles.settled_at),
+      settlement_reason = COALESCE(excluded.settlement_reason, bot_session_roles.settlement_reason),
+      successor_session_id = COALESCE(excluded.successor_session_id, bot_session_roles.successor_session_id),
+      last_user_activity_at = COALESCE(excluded.last_user_activity_at, bot_session_roles.last_user_activity_at),
+      last_background_activity_at = COALESCE(excluded.last_background_activity_at, bot_session_roles.last_background_activity_at),
+      title = COALESCE(excluded.title, bot_session_roles.title),
+      first_user_text = COALESCE(excluded.first_user_text, bot_session_roles.first_user_text),
+      recent_user_texts_json = COALESCE(excluded.recent_user_texts_json, bot_session_roles.recent_user_texts_json),
+      summary = COALESCE(excluded.summary, bot_session_roles.summary)
   `).run(
     binding.sessionId,
     binding.botId,
@@ -329,19 +452,24 @@ export function saveBotSessionRole(db: Database.Database, binding: BotSessionRol
     binding.providerId ?? null,
     binding.modelId ?? null,
     binding.accessScope ?? null,
+    binding.forkSourceSessionId ?? null,
+    binding.supervisingParentSessionId ?? null,
+    binding.predecessorSessionId ?? null,
+    binding.settledAt ?? null,
+    binding.settlementReason ?? null,
+    binding.successorSessionId ?? null,
+    binding.lastUserActivityAt ?? null,
+    binding.lastBackgroundActivityAt ?? null,
+    binding.title ?? null,
+    binding.firstUserText ?? null,
+    binding.recentUserTexts ? JSON.stringify(binding.recentUserTexts) : null,
+    binding.summary ?? null,
     binding.createdAt,
   )
 }
 
-export function getBotSessionRole(db: Database.Database, sessionId: string): BotSessionRoleBinding | null {
-  ensureBotHomeSchema(db)
-  const row = db.prepare(`
-    SELECT session_id, bot_id, role, parent_run_id, return_destination,
-           runtime_config_id, runtime_revision, harness_id, provider_id, model_id, access_scope, created_at
-    FROM bot_session_roles
-    WHERE session_id = ?
-  `).get(sessionId) as Record<string, unknown> | undefined
-  if (!row) return null
+function mapSessionRoleRow(row: Record<string, unknown>): BotSessionRoleBinding {
+  const recentUserTexts = parseJson<string[] | undefined>(row.recent_user_texts_json, undefined)
   return {
     sessionId: String(row.session_id),
     botId: String(row.bot_id),
@@ -354,41 +482,96 @@ export function getBotSessionRole(db: Database.Database, sessionId: string): Bot
     ...(row.provider_id ? { providerId: String(row.provider_id) } : {}),
     ...(row.model_id ? { modelId: String(row.model_id) } : {}),
     ...(row.access_scope ? { accessScope: String(row.access_scope) } : {}),
+    ...(row.fork_source_session_id ? { forkSourceSessionId: String(row.fork_source_session_id) } : {}),
+    ...(row.supervising_parent_session_id ? { supervisingParentSessionId: String(row.supervising_parent_session_id) } : {}),
+    ...(row.predecessor_session_id ? { predecessorSessionId: String(row.predecessor_session_id) } : {}),
+    ...(row.settled_at !== undefined ? { settledAt: row.settled_at ? String(row.settled_at) : null } : {}),
+    ...(row.settlement_reason ? { settlementReason: String(row.settlement_reason) } : {}),
+    ...(row.successor_session_id ? { successorSessionId: String(row.successor_session_id) } : {}),
+    ...(row.last_user_activity_at !== undefined
+      ? { lastUserActivityAt: row.last_user_activity_at ? String(row.last_user_activity_at) : null }
+      : {}),
+    ...(row.last_background_activity_at !== undefined
+      ? { lastBackgroundActivityAt: row.last_background_activity_at ? String(row.last_background_activity_at) : null }
+      : {}),
+    ...(row.title ? { title: String(row.title) } : {}),
+    ...(row.first_user_text ? { firstUserText: String(row.first_user_text) } : {}),
+    ...(recentUserTexts?.length ? { recentUserTexts } : {}),
+    ...(row.summary ? { summary: String(row.summary) } : {}),
     createdAt: String(row.created_at),
   }
+}
+
+export function getBotSessionRole(db: Database.Database, sessionId: string): BotSessionRoleBinding | null {
+  ensureBotHomeSchema(db)
+  const row = db.prepare(`
+    SELECT * FROM bot_session_roles WHERE session_id = ?
+  `).get(sessionId) as Record<string, unknown> | undefined
+  return row ? mapSessionRoleRow(row) : null
 }
 
 export function listBotSessionRoles(db: Database.Database, botId: string, role?: BotSessionRoleBinding['role']): BotSessionRoleBinding[] {
   ensureBotHomeSchema(db)
   const rows = (role
     ? db.prepare(`
-        SELECT session_id, bot_id, role, parent_run_id, return_destination,
-               runtime_config_id, runtime_revision, harness_id, provider_id, model_id, access_scope, created_at
-        FROM bot_session_roles
+        SELECT * FROM bot_session_roles
         WHERE bot_id = ? AND role = ?
-        ORDER BY created_at DESC
+        ORDER BY COALESCE(last_user_activity_at, created_at) DESC, created_at DESC
       `).all(botId, role)
     : db.prepare(`
-        SELECT session_id, bot_id, role, parent_run_id, return_destination,
-               runtime_config_id, runtime_revision, harness_id, provider_id, model_id, access_scope, created_at
-        FROM bot_session_roles
+        SELECT * FROM bot_session_roles
         WHERE bot_id = ?
-        ORDER BY created_at DESC
+        ORDER BY COALESCE(last_user_activity_at, created_at) DESC, created_at DESC
       `).all(botId)) as Array<Record<string, unknown>>
-  return rows.map((row) => ({
-    sessionId: String(row.session_id),
-    botId: String(row.bot_id),
-    role: row.role as BotSessionRoleBinding['role'],
-    ...(row.parent_run_id ? { parentRunId: String(row.parent_run_id) } : {}),
-    ...(row.return_destination ? { returnDestination: String(row.return_destination) } : {}),
-    ...(row.runtime_config_id ? { runtimeConfigId: String(row.runtime_config_id) } : {}),
-    ...(row.runtime_revision ? { runtimeRevision: String(row.runtime_revision) } : {}),
-    ...(row.harness_id ? { harnessId: row.harness_id as BotSessionRoleBinding['harnessId'] } : {}),
-    ...(row.provider_id ? { providerId: String(row.provider_id) } : {}),
-    ...(row.model_id ? { modelId: String(row.model_id) } : {}),
-    ...(row.access_scope ? { accessScope: String(row.access_scope) } : {}),
-    createdAt: String(row.created_at),
-  }))
+  return rows.map(mapSessionRoleRow)
+}
+
+export function markBotSessionRoleSettled(
+  db: Database.Database,
+  sessionId: string,
+  input: { reason: string; successorSessionId?: string; summary?: string; settledAt?: string },
+): void {
+  ensureBotHomeSchema(db)
+  const settledAt = input.settledAt ?? new Date().toISOString()
+  db.prepare(`
+    UPDATE bot_session_roles
+    SET settled_at = COALESCE(settled_at, ?),
+        settlement_reason = COALESCE(settlement_reason, ?),
+        successor_session_id = COALESCE(?, successor_session_id),
+        summary = COALESCE(?, summary)
+    WHERE session_id = ?
+  `).run(settledAt, input.reason, input.successorSessionId ?? null, input.summary ?? null, sessionId)
+}
+
+export function recordBotSessionUserActivity(
+  db: Database.Database,
+  sessionId: string,
+  input: { text?: string; timestamp?: string; title?: string },
+): void {
+  ensureBotHomeSchema(db)
+  const row = db.prepare('SELECT first_user_text, recent_user_texts_json, title FROM bot_session_roles WHERE session_id = ?')
+    .get(sessionId) as { first_user_text?: string | null; recent_user_texts_json?: string | null; title?: string | null } | undefined
+  if (!row) return
+  const now = input.timestamp ?? new Date().toISOString()
+  const cleaned = input.text?.trim() ?? ''
+  const nextFirst = row.first_user_text || (cleaned ? cleaned.slice(0, 300) : null)
+  const prevRecent = parseJson<string[]>(row.recent_user_texts_json, [])
+  const nextRecent = cleaned ? [...prevRecent, cleaned.slice(0, 240)].slice(-6) : prevRecent
+  const nextTitle = input.title?.trim() || row.title || (cleaned ? cleaned.slice(0, 80) : null)
+  db.prepare(`
+    UPDATE bot_session_roles
+    SET last_user_activity_at = ?,
+        first_user_text = ?,
+        recent_user_texts_json = ?,
+        title = COALESCE(?, title)
+    WHERE session_id = ?
+  `).run(now, nextFirst, JSON.stringify(nextRecent), nextTitle, sessionId)
+}
+
+export function recordBotSessionBackgroundActivity(db: Database.Database, sessionId: string, timestamp?: string): void {
+  ensureBotHomeSchema(db)
+  db.prepare('UPDATE bot_session_roles SET last_background_activity_at = ? WHERE session_id = ?')
+    .run(timestamp ?? new Date().toISOString(), sessionId)
 }
 
 export function parseJson<T>(raw: unknown, fallback: T): T {
@@ -416,8 +599,12 @@ export function mapHomeRow(row: Record<string, unknown>): BotHomeRow {
 export function mapEntryRow(row: Record<string, unknown>): BotHomeEntry {
   const extra = parseJson<{
     progress?: string
+    attachments?: BotHomeAttachmentRef[]
+    quoteText?: string
+    source?: BotHomeRequestSource
     widgets?: BotHomeEntry['widgets']
     artifacts?: BotHomeEntry['artifacts']
+    appView?: BotHomeAppViewRef
     sourceRole?: string
   }>(row.payload_json, {})
   return {
@@ -431,14 +618,20 @@ export function mapEntryRow(row: Record<string, unknown>): BotHomeEntry {
     authorId: String(row.author_id),
     requestId: row.request_id ? String(row.request_id) : null,
     ...(row.reply_to_entry_id ? { replyToEntryId: String(row.reply_to_entry_id) } : {}),
+    ...(extra.quoteText ? { quoteText: extra.quoteText } : {}),
+    ...(extra.source ? { source: extra.source } : {}),
+    ...(row.post_key ? { postKey: String(row.post_key) } : {}),
+    ...(row.assigned_session_id ? { assignedSessionId: String(row.assigned_session_id) } : {}),
     ...(row.task_id ? { taskId: String(row.task_id) } : {}),
     ...(row.invocation_id ? { invocationId: String(row.invocation_id) } : {}),
     ...(row.writer_token ? { writerToken: String(row.writer_token) } : {}),
     status: row.status as BotHomeEntry['status'],
     text: String(row.text),
     ...(extra.progress ? { progress: extra.progress } : {}),
+    ...(extra.attachments?.length ? { attachments: extra.attachments } : {}),
     ...(extra.widgets?.length ? { widgets: extra.widgets } : {}),
     ...(extra.artifacts?.length ? { artifacts: extra.artifacts } : {}),
+    ...(extra.appView ? { appView: extra.appView } : {}),
     ...(row.source_env_id && row.source_session_id && row.source_message_id
       ? {
           sourceRef: {
@@ -456,6 +649,7 @@ export function mapEntryRow(row: Record<string, unknown>): BotHomeEntry {
 
 export function mapRequestRow(row: Record<string, unknown>): BotHomeRequest {
   const attachments = parseJson<BotHomeRequest['attachments']>(row.attachments_json, undefined)
+  const transferHistory = parseJson<BotHomeRequestTransfer[] | undefined>(row.transfer_history_json, undefined)
   return {
     requestId: String(row.request_id),
     homeId: asBotHomeId(String(row.home_id)),
@@ -466,8 +660,25 @@ export function mapRequestRow(row: Record<string, unknown>): BotHomeRequest {
     text: String(row.text),
     ...(attachments?.length ? { attachments } : {}),
     ...(row.reply_to_entry_id ? { replyToEntryId: String(row.reply_to_entry_id) } : {}),
+    ...(row.quote_text ? { quoteText: String(row.quote_text) } : {}),
     ...(row.source ? { source: row.source as BotHomeRequest['source'] } : {}),
     ...(Number(row.new_context) === 1 ? { newContext: true } : {}),
+    ...(row.suggestion_id ? { suggestionId: String(row.suggestion_id) } : {}),
+    ...(row.origin_entry_id ? { originEntryId: String(row.origin_entry_id) } : {}),
+    ...(row.assigned_env_id && row.assigned_session_id
+      ? {
+          assignedSessionRef: {
+            environmentId: String(row.assigned_env_id),
+            sessionId: String(row.assigned_session_id),
+          },
+        }
+      : {}),
+    ...(row.owner_generation !== undefined && row.owner_generation !== null
+      ? { ownerGeneration: Number(row.owner_generation) }
+      : {}),
+    ...(transferHistory?.length ? { transferHistory } : {}),
+    ...(Number(row.side_effect_recorded) === 1 ? { sideEffectRecorded: true } : {}),
+    ...(Number(row.trusted_direct_user) === 1 ? { trustedDirectUser: true } : {}),
     ...(row.invocation_id ? { invocationId: String(row.invocation_id) } : {}),
     ...(row.task_id ? { taskId: String(row.task_id) } : {}),
     state: row.state as BotHomeRequest['state'],
@@ -564,6 +775,43 @@ export function mapInteractionRow(row: Record<string, unknown>): BotHomeInteract
   }
 }
 
+export function mapSuggestionRow(row: Record<string, unknown>): BotHomeSuggestionRecord {
+  return {
+    suggestionId: String(row.suggestion_id),
+    homeId: asBotHomeId(String(row.home_id)),
+    botId: String(row.bot_id),
+    entryId: String(row.entry_id),
+    sourceEnvironmentId: String(row.source_env_id),
+    ...(row.source_session_id ? { sourceSessionId: String(row.source_session_id) } : {}),
+    title: String(row.title),
+    tldr: String(row.tldr),
+    prompt: String(row.prompt),
+    ...(row.cwd ? { cwd: String(row.cwd) } : {}),
+    state: row.state === 'launched' ? 'launched' : 'pending',
+    ...(row.launched_request_id ? { launchedRequestId: String(row.launched_request_id) } : {}),
+    ...(row.launched_session_id ? { launchedSessionId: String(row.launched_session_id) } : {}),
+    ...(row.launched_by ? { launchedBy: String(row.launched_by) } : {}),
+    createdAt: String(row.created_at),
+    ...(row.launched_at ? { launchedAt: String(row.launched_at) } : {}),
+  }
+}
+
+export function mapEventDeliveryRow(row: Record<string, unknown>): BotBehaviorEventDeliveryRecord {
+  return {
+    eventId: String(row.event_id),
+    botId: String(row.bot_id),
+    homeId: asBotHomeId(String(row.home_id)),
+    eventType: String(row.event_type) as BotPipelineEventType,
+    ...(row.session_id ? { sessionId: String(row.session_id) } : {}),
+    payload: parseJson<BotBehaviorEvent>(row.payload_json, {} as BotBehaviorEvent),
+    status: row.status as BotBehaviorEventDeliveryRecord['status'],
+    attempts: Number(row.attempts ?? 0),
+    ...(row.last_error ? { lastError: String(row.last_error) } : {}),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  }
+}
+
 export function mapChangeRow(row: Record<string, unknown>): BotHomeChangeEvent {
   const payload = parseJson<Partial<BotHomeChangeEvent>>(row.payload_json, {})
   return {
@@ -575,6 +823,7 @@ export function mapChangeRow(row: Record<string, unknown>): BotHomeChangeEvent {
     ...(payload.task ? { task: payload.task } : {}),
     ...(payload.interaction ? { interaction: payload.interaction } : {}),
     ...(payload.readPosition ? { readPosition: payload.readPosition } : {}),
+    ...(payload.suggestion ? { suggestion: payload.suggestion } : {}),
     timestamp: String(row.created_at),
   }
 }
@@ -647,7 +896,7 @@ export function appendBotBehaviorLog(db: Database.Database, entry: BotBehaviorRu
     entry.action ?? null,
     entry.durationMs,
     entry.error ? (entry.error.match(/^Behavior timed out after [0-9]+ms$/)?.[0] ?? 'Bot script failed') : null,
-    entry.trace ? JSON.stringify(entry.trace.map(({kind}) => ({kind, target:kind.split('.').pop()}))) : null,
+    entry.trace ? JSON.stringify(entry.trace.map(({ kind }) => ({ kind, target: kind.split('.').pop() }))) : null,
     entry.revisionId ?? null,
     entry.createdAt,
   )

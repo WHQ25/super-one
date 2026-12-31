@@ -168,6 +168,10 @@ const botRooms = vi.hoisted(() => ({
   roomToolFromNode: vi.fn(async (..._args: unknown[]) => ({ content: [{ type: 'text', text: '{"status":"ok"}' }] }) as { content: Array<{ type: 'text'; text: string }>; isError?: boolean }),
 }))
 vi.mock('../mcp/bot-room-tools', () => botRooms)
+const botHomeTools = vi.hoisted(() => ({
+  botHomeToolFromNode: vi.fn(async (..._args: unknown[]) => ({ content: [{ type: 'text', text: '{"entryId":"e1"}' }] }) as { content: Array<{ type: 'text'; text: string }>; isError?: boolean }),
+}))
+vi.mock('../mcp/bot-home-tools', () => botHomeTools)
 
 import { desktopHostActionExecutor } from './host-action-executor'
 import { remoteListObserver } from './remote-list-observer'
@@ -707,6 +711,17 @@ describe('desktopHostActionExecutor', () => {
     )
     expect(refused.outcome).toBe('failed')
     expect(botRooms.roomToolFromNode).toHaveBeenLastCalledWith('room_read', {}, { environmentId: 'env-1', sessionId: 'node-work' })
+  })
+
+  it('routes remote Bot Home explicit tools to botHomeToolFromNode', async () => {
+    const out = await desktopHostActionExecutor(
+      claimed({ toolName: 'bot_home_post', toolGroup: 'superone', sessionId: 'node-home', args: { text: 'Hello' } }),
+      new AbortController().signal,
+      'conn-1',
+    )
+    expect(out).toEqual({ outcome: 'succeeded', result: { content: [{ type: 'text', text: '{"entryId":"e1"}' }] } })
+    expect(botHomeTools.botHomeToolFromNode).toHaveBeenCalledWith('bot_home_post', { text: 'Hello' }, { environmentId: 'env-1', sessionId: 'node-home' })
+    expect(mcpSurface.executeSuperoneMcpTool).not.toHaveBeenCalledWith('node-home', 'bot_home_post', expect.anything())
   })
 
   it('runs a remote collaboration child\'s mailbox tools against this desktop\'s mailbox', async () => {

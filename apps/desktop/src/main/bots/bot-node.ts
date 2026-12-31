@@ -40,6 +40,7 @@ export interface BotNodeEnvironment {
   roomTools?: boolean
   /** The node takes a bot's pause (`botPause`); one that predates it only has the bot's routines switched off. */
   pause?: boolean
+  explicitHome?: boolean
 }
 
 /** What a node-bound bot needs from the environment layer; production adapts EnvironmentHost. */
@@ -50,7 +51,7 @@ export interface BotNodePort {
   paired(environmentId: string): Promise<boolean>
   /** Register (creating when missing) the bot's home on the node as a project. */
   openHome(connectionId: string, path: string): Promise<{ projectId: string; path: string }>
-  writeFile(connectionId: string, input: { environmentId: string; projectId: string; relativePath: string; content: string }): Promise<void>
+  writeFile(connectionId: string, input: { environmentId: string; projectId: string; relativePath: string; content: string | Uint8Array }): Promise<void>
   createSession(connectionId: string, input: {
     environmentId: string
     projectId: string
@@ -237,15 +238,23 @@ export async function prepareNodeLaunch(bot: BotRow, role: Exclude<BotRole, 'voi
 }
 
 /**
- * The bot's newest session in `role` on its node, or a new one: the home
+ * The requested session, the newest matching session, or a new one: the home
  * registered, the soul and user file copied there, and the session created
  * with the bot's prompt and owner so the node gives it `notify_user`.
  */
-export async function ensureBotNodeSession(bot: BotRow, role: Exclude<BotRole, 'voice'>, opts: { superoneHome: string; fresh?: boolean; title?: string; scope?: string }): Promise<BotNodeThread> {
+export async function ensureBotNodeSession(bot: BotRow, role: Exclude<BotRole, 'voice'>, opts: { superoneHome: string; fresh?: boolean; title?: string; scope?: string; targetSessionId?: string }): Promise<BotNodeThread> {
   if (!botNodeId(bot) || !bot.spec || !bot.homePath) throw failed(`${bot.name} runs on this machine.`)
   const environmentId = (await botEnvironmentId(bot))!
   const p = await nodePort()
   const env = await p.environment(environmentId)
+  if (opts.targetSessionId !== undefined) {
+    const target = botForNodeSession(environmentId, opts.targetSessionId)
+    if (!target || target.botId !== bot.id || target.role !== role || target.harnessId !== bot.spec.runtime.harnessId
+      || target.scope !== (opts.scope ?? null)) {
+      throw failed('The requested session is not available to this Bot on its current node.')
+    }
+    return threadOf(p, env, target)
+  }
   const existing = opts.fresh ? null : newestBotNodeSession(bot.id, role, environmentId, bot.spec.runtime.harnessId, opts.scope ?? null)
   if (existing) return threadOf(p, env, existing)
   const { runtime } = bot.spec
@@ -274,6 +283,12 @@ export async function ensureBotNodeSession(bot: BotRow, role: Exclude<BotRole, '
   })
   const row = insertBotNodeSession({ sessionId, environmentId, botId: bot.id, role, harnessId: runtime.harnessId, homePath: launch.home.path, scope: opts.scope ?? null })
   return threadOf(p, env, row)
+}
+
+export async function interruptBotNodeSession(environmentId: string, sessionId: string): Promise<void> {
+  const p = await nodePort()
+  const env = await p.environment(environmentId)
+  await p.interrupt(env.connectionId, sessionId)
 }
 
 /** The bot's node, connected, with its home registered there. A sandbox is started first unless `environmentId` names its node. */

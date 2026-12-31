@@ -20,6 +20,8 @@ const NEEDS_NO_RULE: Record<string, string> = {
   'webhook_apply.path': 'project-relative webhook handler directory resolved inside the session host checkout',
   'terminal_tabs.cwd': 'terminals are the node\'s own',
   'bot_apply.projects[].path': 'bot tools are the main bot\'s, which runs on this desktop',
+  'bot_home_post.artifacts[].path': 'durable artifact metadata tagged with its source environmentId, never opens a desktop file from another computer',
+  'bot_home_post.artifacts[].url': 'durable artifact metadata link shown in Home, never opens a desktop file from another computer',
   'bot_request_secret.helpUrl': 'must be an https:// reference link shown in the secret prompt, never opens a file of this desktop',
   'layout_act.path': 'resolves on the computer the calling session runs on',
   'browser_tabs.url': 'the navigation asks for itself, as browser_navigate',

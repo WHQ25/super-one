@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import type { BotBehaviorItemView, BotBehaviorMode, BotBehaviorRepoStatus, BotBehaviorViewRef, BotBehaviorsView, BotPipelineEventType, BotPipelineManifest, BotPipelineStep } from '@superone/shared/bot-program'
-import { flattenPipelineNodes } from '@superone/shared/bot-program'
+import type { BotBehaviorItemView, BotBehaviorMode, BotBehaviorRepoStatus, BotBehaviorViewRef, BotBehaviorsView, BotPipelineManifest, BotPipelineStep } from '@superone/shared/bot-program'
+import { BOT_PIPELINE_EVENT_TYPES, flattenPipelineNodes } from '@superone/shared/bot-program'
 import { botApiFixture } from './bot-api-fixture'
 import { botFixture } from '../sidebar/bot-fixtures'
 import { BotBehaviorsPanel } from './BotBehaviorsPanel'
@@ -10,7 +10,7 @@ import { BotBehaviorsPanel } from './BotBehaviorsPanel'
 function syncStoryBehaviors(pipeline: BotPipelineManifest, prev: BotBehaviorItemView[]): BotBehaviorItemView[] {
   const prevByKey = new Map(prev.map((item) => [`${item.eventType}:${item.id}`, item]))
   const out: BotBehaviorItemView[] = []
-  for (const eventType of ['message', 'session_settled'] as BotPipelineEventType[]) {
+  for (const eventType of BOT_PIPELINE_EVENT_TYPES) {
     for (const node of flattenPipelineNodes(pipeline[eventType] ?? [])) {
       const existing = prevByKey.get(`${eventType}:${node.id}`)
       out.push({
@@ -141,10 +141,10 @@ const baseView: BotBehaviorsView = {
   skillCount: 2,
   repo: sampleRepo,
   pipeline: {
-    message: [
+    message_received: [
       {
         parallel: [
-          ['topic', 'send-to-home-session'],
+          ['topic', 'dispatch'],
           ['logger'],
         ],
       },
@@ -161,7 +161,7 @@ const baseView: BotBehaviorsView = {
       description: 'Start a fresh session on topic shift',
       source: `export const meta = {\n  name: 'Topic check',\n  description: 'Start a fresh session on topic shift',\n}\n\nexport async function run(event, ctx) {\n  if (event?.newContext) return { state: { newSession: true } }\n  return {}\n}\n`,
       absPath: '/Users/me/.superone/bots/bot-ci/behaviors/topic/index.ts',
-      eventType: 'message',
+      eventType: 'message_received',
       enabled: true,
       testFile: 'topic/index.test.ts',
       testAbsPath: '/Users/me/.superone/bots/bot-ci/behaviors/topic/index.test.ts',
@@ -172,15 +172,15 @@ const baseView: BotBehaviorsView = {
       lastTestOk: true,
     },
     {
-      id: 'send-to-home-session',
-      file: 'send-to-home-session/index.ts',
-      name: 'Send to home session',
-      description: 'Dispatch the message to the active home session using upstream branch state',
-      absPath: '/Users/me/.superone/bots/bot-ci/behaviors/send-to-home-session/index.ts',
-      eventType: 'message',
+      id: 'dispatch',
+      file: 'dispatch/index.ts',
+      name: 'Dispatch',
+      description: 'Dispatch the message to the selected Home session using upstream branch state',
+      absPath: '/Users/me/.superone/bots/bot-ci/behaviors/dispatch/index.ts',
+      eventType: 'message_received',
       enabled: true,
-      testFile: 'send-to-home-session/index.test.ts',
-      testAbsPath: '/Users/me/.superone/bots/bot-ci/behaviors/send-to-home-session/index.test.ts',
+      testFile: 'dispatch/index.test.ts',
+      testAbsPath: '/Users/me/.superone/bots/bot-ci/behaviors/dispatch/index.test.ts',
       lastStatus: 'completed',
       lastAction: 'continue',
       lastDurationMs: 6,
@@ -192,7 +192,7 @@ const baseView: BotBehaviorsView = {
       name: 'Event logger',
       description: 'Record inbound messages to audit trail',
       absPath: '/Users/me/.superone/bots/bot-ci/behaviors/logger/index.ts',
-      eventType: 'message',
+      eventType: 'message_received',
       enabled: true,
       lastStatus: 'completed',
       lastAction: 'continue',
@@ -222,7 +222,7 @@ const baseView: BotBehaviorsView = {
     {
       id: 'log-1',
       botId: 'bot-ci',
-      eventType: 'message',
+      eventType: 'message_received',
       behaviorId: 'topic',
       revisionId: 'f083bcd9a671c2f0',
       behaviorFile: 'topic/index.ts',
@@ -260,7 +260,7 @@ export const Flowchart: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Topic check')).toBeVisible()
-    await expect(canvas.getByText('Send to home session')).toBeVisible()
+    await expect(canvas.getByText('Dispatch')).toBeVisible()
     await expect(canvas.getByText('Event logger')).toBeVisible()
     await expect(canvas.getByText('Evolution')).toBeVisible()
     await expect(canvas.queryByTestId('behavior-inspector')).toBeNull()
@@ -270,7 +270,7 @@ export const Flowchart: Story = {
     await expect(canvas.getByRole('button', { name: 'Commit' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'pipeline.json' }))
     await expect(canvasElement.querySelector('[data-pipeline-inspector]')).not.toBeNull()
-    await expect(canvasElement.querySelector('[data-pipeline-inspector]')).toHaveTextContent('"send-to-home-session"')
+    await expect(canvasElement.querySelector('[data-pipeline-inspector]')).toHaveTextContent('"dispatch"')
     await userEvent.click(canvasElement.querySelector('[data-behavior-filter-trigger]')!)
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('option', { name: /^message/ }))
@@ -370,7 +370,7 @@ export const Empty: Story = {
   args: {
     initialView: {
       ...baseView,
-      pipeline: { message: [], session_settled: [] },
+      pipeline: { message_received: [], session_settled: [] },
       behaviors: [],
       logs: [],
       skillCount: 0,
@@ -398,8 +398,8 @@ const complexMessageSpecs: ComplexSpec[] = [
   { id: 'topic', name: 'Topic check', description: 'Open a new session on topic shift', enabled: true, status: 'completed', durationMs: 18, testOk: true, next: ['intent-classify'] },
   { id: 'intent-classify', name: 'Intent classify', description: 'Detect coding, ops, or chat intent', enabled: true, status: 'completed', durationMs: 24, testOk: true, next: ['model-picker', 'quick-command'] },
   { id: 'model-picker', name: 'Model picker', description: 'Select runtime tier by complexity', enabled: true, status: 'completed', durationMs: 8, testOk: true, next: ['budget-guard', 'context-trim'] },
-  { id: 'budget-guard', name: 'Budget guard', description: 'Stop dispatch when quota is spent', enabled: true, status: 'stopped', durationMs: 2, testOk: true, next: ['send-to-home-session'] },
-  { id: 'send-to-home-session', name: 'Send to home session', description: 'Dispatch the message to the active home session using upstream branch state', enabled: true, status: 'completed', durationMs: 15, testOk: true },
+  { id: 'budget-guard', name: 'Budget guard', description: 'Stop dispatch when quota is spent', enabled: true, status: 'stopped', durationMs: 2, testOk: true, next: ['dispatch'] },
+  { id: 'dispatch', name: 'Dispatch', description: 'Dispatch the message to the selected Home session using upstream branch state', enabled: true, status: 'completed', durationMs: 15, testOk: true },
   { id: 'context-trim', name: 'Context trim', description: 'Prune stale entries before handoff', enabled: false, status: 'completed', durationMs: 0, testOk: true },
   { id: 'quick-command', name: 'Quick command', description: 'Handle slash shortcuts directly', enabled: true, status: 'stopped', durationMs: 7, testOk: true },
   { id: 'pii-redact', name: 'PII redaction', description: 'Mask emails, phone numbers, API keys, and sensitive tokens across message text and parsed attachments before downstream handoff', enabled: true, status: 'failed', durationMs: 31, testOk: false, error: 'Regex timeout while scanning attachment text', next: ['notify-mobile', 'quota-sync'] },
@@ -445,7 +445,7 @@ const complexMessagePipeline: BotPipelineStep[] = [
                           'model-picker',
                           {
                             parallel: [
-                              ['budget-guard', 'send-to-home-session'],
+                              ['budget-guard', 'dispatch'],
                               [{ id: 'context-trim', enabled: false }],
                             ],
                           },
@@ -513,7 +513,7 @@ export const LargePipeline20Behaviors: Story = {
       repo: sampleRepo,
       activeError: 'pii-redact/index.ts: Regex timeout while scanning attachment text',
       pipeline: {
-        message: complexMessagePipeline,
+        message_received: complexMessagePipeline,
         session_settled: complexSettledPipeline,
       },
       behaviors: [
@@ -523,7 +523,7 @@ export const LargePipeline20Behaviors: Story = {
           name: item.name,
           description: item.description,
           absPath: `/Users/me/.superone/bots/bot-ci/behaviors/${item.id}/index.ts`,
-          eventType: 'message' as const,
+          eventType: 'message_received' as const,
           enabled: item.enabled,
           ...(item.testOk !== undefined ? {
             testFile: `${item.id}/index.test.ts`,
@@ -555,7 +555,7 @@ export const LargePipeline20Behaviors: Story = {
       logs: complexMessageSpecs.map((item, idx) => ({
         id: `log-complex-${idx}`,
         botId: 'bot-ci',
-        eventType: 'message' as const,
+        eventType: 'message_received' as const,
         behaviorId: item.id,
         behaviorFile: `${item.id}/index.ts`,
         status: item.status,
@@ -568,7 +568,7 @@ export const LargePipeline20Behaviors: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Auth check')).toBeVisible()
-    await expect(canvas.getByText('Send to home session')).toBeVisible()
+    await expect(canvas.getByText('Dispatch')).toBeVisible()
     await expect(canvas.getByText('PII redaction')).toBeVisible()
     await expect(canvas.getByText('Notify mobile')).toBeVisible()
     await expect(canvas.getByText('Evolution')).toBeVisible()

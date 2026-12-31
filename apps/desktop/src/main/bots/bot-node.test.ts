@@ -41,7 +41,7 @@ function fakePort(): typeof port {
       return { connectionId: 'conn-1', label: 'Build box', harnessIds: ready }
     },
     openHome: async (_connectionId, path) => ({ projectId: 'proj-home', path: path.replace('~', '/home/node') }),
-    writeFile: async (_connectionId, input) => { files.set(input.relativePath, input.content) },
+    writeFile: async (_connectionId, input) => { files.set(input.relativePath, typeof input.content === 'string' ? input.content : Buffer.from(input.content).toString('utf8')) },
     createSession: async (_connectionId, input) => {
       created.push(input as unknown as Record<string, unknown>)
       return { sessionId: `node-session-${++next}` }
@@ -125,6 +125,19 @@ describe('a bot on a paired node', () => {
     expect(() => bots.ensureHomeThread(row.id)).toThrow('runs on a paired machine')
   })
 
+  it('keeps an assigned node Home on replay and rejects another bot, role or harness', async () => {
+    const bot = bots.create({ spec })
+    const first = await bots.openHome(bot.id)
+    await bots.newHome(bot.id)
+    const target = { superoneHome: home, targetSessionId: first.sessionId }
+    expect((await ensureBotNodeSession(bot, 'home', target)).sessionId).toBe(first.sessionId)
+    const other = bots.create({ spec: { ...spec, name: 'Other' } })
+    await expect(ensureBotNodeSession(other, 'home', target)).rejects.toThrow(/not available/)
+    await expect(ensureBotNodeSession(bot, 'run', target)).rejects.toThrow(/not available/)
+    await expect(ensureBotNodeSession({ ...bot, spec: { ...spec, runtime: { harnessId: 'codex' } } }, 'home', target)).rejects.toThrow(/not available/)
+    expect(port.created).toHaveLength(2)
+  })
+
   it('starts a new Home Thread on the new harness after a harness change', async () => {
     const row = bots.create({ spec })
     expect((await ensureBotNodeSession(row, 'home', { superoneHome: home })).sessionId).toBe('node-session-1')
@@ -145,10 +158,7 @@ describe('a bot on a paired node', () => {
     setBotNotifier((input) => { sent.push(input); return 'delivered' })
     const reply = await notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: thread.sessionId, args: { message: 'Approve the release?' } })
     expect(reply.isError).toBeUndefined()
-    expect(sent).toEqual([{ botId: row.id, botName: 'Builder', sessionId: thread.sessionId, projectPath: thread.projectPath, message: 'Approve the release?' }])
-    expect(bots.get(row.id)?.unread).toBe(1)
-    // Opening the Home Thread is the read.
-    await bots.openHome(row.id)
+    expect(sent).toEqual([{ botId: row.id, botName: 'Builder', sessionId: `bot-home:${row.id}`, projectPath: row.homePath, message: 'Approve the release?' }])
     expect(bots.get(row.id)?.unread).toBe(0)
 
     expect((await notifyUserFromNode({ environmentId: 'env-other', connectionId: 'conn-2', sessionId: thread.sessionId, args: { message: 'x' } })).isError).toBe(true)

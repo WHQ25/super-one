@@ -194,6 +194,11 @@ export const BUILT_IN_SUPERONE_TOOL_NAMES = [
   'bot_request_secret',
   'bot_action',
   'bot_behavior',
+  'bot_home_read',
+  'bot_home_post',
+  'bot_session_list',
+  'bot_session_read',
+  'bot_session_handoff',
   ...BROWSER_TOOL_NAMES,
   ...DEVICE_AGENT_TOOL_NAMES,
   ...TERMINAL_TOOL_NAMES,
@@ -218,6 +223,8 @@ export const MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES = [
   'session_collab_detach',
   'session_suggest_task',
   'work_session_answer',
+  'bot_home_post',
+  'bot_session_handoff',
 ] as const
 
 export function superoneBareToolName(name: string): string {

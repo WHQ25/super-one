@@ -1,5 +1,6 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_ACTION_DESCRIPTION, BOT_APPLY_DESCRIPTION, BOT_BEHAVIOR_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_ACTION_DESCRIPTION, BOT_APPLY_DESCRIPTION, BOT_BEHAVIOR_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_HOME_POST_DESCRIPTION, BOT_HOME_READ_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_SESSION_HANDOFF_DESCRIPTION, BOT_SESSION_LIST_DESCRIPTION, BOT_SESSION_READ_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_PIPELINE_EVENT_TYPES } from '../bot-program'
 import { BOT_HARNESS_IDS } from '../bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX } from '../bot-rooms'
 import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '../bot-work-requests'
@@ -198,11 +199,11 @@ export const BOT_BEHAVIOR_INPUT_SCHEMA = {
     },
     target: {
       type: 'string',
-      description: 'Behavior id/relative script (e.g. "topic", "evolution/message.ts", "topic/index.test.ts") or action name for test, dry_run, or logs.',
+      description: 'Behavior id/relative script (e.g. "session-router", "evolution/message_received.ts", "dispatch/index.test.ts") or action name for test, dry_run, or logs.',
     },
     eventType: {
       type: 'string',
-      enum: ['message', 'session_settled'],
+      enum: [...BOT_PIPELINE_EVENT_TYPES],
       description: 'Pipeline event type for logs filtering or full-pipeline dry_run.',
     },
     event: {
@@ -244,6 +245,132 @@ export const BOT_BEHAVIOR_INPUT_SCHEMA = {
   required: ['action'],
   additionalProperties: false,
 }
+
+export const BOT_HOME_READ_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum entries to return (default 20, max 50).' },
+    beforePosition: { type: 'integer', minimum: 1, description: 'Return entries with position strictly below this value.' },
+  },
+  additionalProperties: false,
+}
+
+export const BOT_HOME_POST_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    text: { type: 'string', description: 'Optional Markdown prose, links, or inline media for the user.' },
+    widget: {
+      type: 'object',
+      description: 'Optional single rich Widget (mutually exclusive with appView): inline widget_code, saved template, or native @native/ui/* template with data.',
+      properties: {
+        id: { type: 'string', description: 'Optional stable widget id.' },
+        template: { type: 'string', description: 'Saved or native template id (e.g. @native/ui/media-gallery, @native/ui/files-previewer, @native/ui/before-after, @native/ui/task-suggestion).' },
+        title: { type: 'string', description: 'Short card title.' },
+        widget_code: { type: 'string', description: 'Inline HTML/CSS/JS widget code.' },
+        data: { type: 'object', description: 'Structured template input data.' },
+      },
+      additionalProperties: false,
+    },
+    appView: {
+      type: 'object',
+      description: 'Optional authorized MCP App view reference (mutually exclusive with widget).',
+      properties: {
+        viewId: { type: 'string', description: 'Authorized MCP App view id.' },
+        appId: { type: 'string', description: 'Authorized MCP App id.' },
+        resourceUri: { type: 'string', description: 'MCP App resource URI.' },
+        title: { type: 'string', description: 'Optional display title.' },
+        environmentId: { type: 'string', description: 'Source environment id (defaults to this session environment).' },
+      },
+      required: ['viewId', 'appId', 'resourceUri'],
+      additionalProperties: false,
+    },
+    artifacts: {
+      type: 'array',
+      maxItems: 20,
+      description: 'Optional durable artifact references attached to this post.',
+      items: {
+        type: 'object',
+        properties: {
+          artifactId: { type: 'string' },
+          kind: { type: 'string', enum: ['image', 'video', 'audio', 'file', 'widget', 'text', 'json'] },
+          label: { type: 'string' },
+          mimeType: { type: 'string' },
+          path: { type: 'string' },
+          url: { type: 'string' },
+          environmentId: { type: 'string' },
+          size: { type: 'integer', minimum: 0 },
+        },
+        required: ['artifactId', 'kind', 'label'],
+        additionalProperties: false,
+      },
+    },
+    replyTo: { type: 'string', description: 'Optional Home entryId this post replies to.' },
+    requestId: { type: 'string', description: 'Optional active Home requestId; defaults to the current turn request when active.' },
+    postKey: { type: 'string', description: 'Optional idempotency key to deduplicate retries of this post.' },
+  },
+  additionalProperties: false,
+}
+
+export const BOT_SESSION_LIST_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    role: { type: 'string', enum: ['home', 'work'], description: 'Session role to list (default "home").' },
+    parentSessionId: { type: 'string', description: 'Optional supervising Home session id when listing work sessions.' },
+    limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum sessions to return (default 20, max 50).' },
+  },
+  additionalProperties: false,
+}
+
+export const BOT_SESSION_READ_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    sessionId: { type: 'string', minLength: 1, description: 'Target session id from bot_session_list.' },
+    roles: {
+      type: 'array',
+      items: { type: 'string', enum: ['user', 'assistant'] },
+      description: 'Optional message roles to include (default ["user", "assistant"]).',
+    },
+    limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum recent messages to return (default 16, max 50).' },
+    includeFirst: { type: 'boolean', description: 'Include the session\'s first user message when available.' },
+  },
+  required: ['sessionId'],
+  additionalProperties: false,
+}
+
+export const BOT_SESSION_HANDOFF_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    requestId: { type: 'string', description: 'Active Home requestId to transfer; defaults to the current turn request.' },
+    target: {
+      type: 'object',
+      description: 'Destination Home session: { kind: "existing", sessionId }, { kind: "new" }, or { kind: "fork", sourceSessionId }.',
+      properties: {
+        kind: { type: 'string', enum: ['existing', 'new', 'fork'] },
+        sessionId: { type: 'string', description: 'Required when kind="existing".' },
+        sourceSessionId: { type: 'string', description: 'Required when kind="fork".' },
+      },
+      required: ['kind'],
+      additionalProperties: false,
+    },
+    reason: { type: 'string', minLength: 1, description: 'Short explanation of why the target session owns this request.' },
+    contextIds: {
+      type: 'array',
+      items: { type: 'string' },
+      maxItems: 20,
+      description: 'Optional Home entry IDs to attach as selected context for the receiving session.',
+    },
+  },
+  required: ['target', 'reason'],
+  additionalProperties: false,
+}
+
+export const HOST_ACTION_BOT_HOME_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
+  { name: 'bot_home_read', description: BOT_HOME_READ_DESCRIPTION, inputSchema: BOT_HOME_READ_INPUT_SCHEMA },
+  { name: 'bot_home_post', description: BOT_HOME_POST_DESCRIPTION, inputSchema: BOT_HOME_POST_INPUT_SCHEMA },
+  { name: 'bot_session_list', description: BOT_SESSION_LIST_DESCRIPTION, inputSchema: BOT_SESSION_LIST_INPUT_SCHEMA },
+  { name: 'bot_session_read', description: BOT_SESSION_READ_DESCRIPTION, inputSchema: BOT_SESSION_READ_INPUT_SCHEMA },
+  { name: 'bot_session_handoff', description: BOT_SESSION_HANDOFF_DESCRIPTION, inputSchema: BOT_SESSION_HANDOFF_INPUT_SCHEMA },
+]
 
 export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },

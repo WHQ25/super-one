@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
+import { ensureBotHomeSchema } from '../db/db-bot-home'
 import { ensureBotsSchema } from '../db/db-bots'
 import { ensureBotRoomsSchema } from '../db/db-bot-rooms'
 import { ensureSearchIndexSchema } from '../db/db-search-index'
@@ -29,7 +30,7 @@ describe('searchBotMessages', () => {
     computer: { kind: 'host' as const },
   }
 
-  it('returns messageId for indexed bot messages, fallback bot messages, and room messages', () => {
+  it('searches public Home and room entries without exposing indexed or unindexed private messages', () => {
     const db = memorySqlite(`
       ${CORE_TABLES_DDL}
       CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -71,15 +72,21 @@ describe('searchBotMessages', () => {
       `INSERT INTO bot_room_messages (id, room_id, seq, sender_kind, sender_bot_id, content, mentions_json, created_at) VALUES ('room-msg-1', 'room-1', 1, 'bot', 'bot-1', 'canary rollout approved in room', '[]', '2026-01-04T00:00:00.000Z')`,
     ).run()
 
+    ensureBotHomeSchema(db)
+    db.prepare(`INSERT INTO bot_home_entries (entry_id, home_id, bot_id, position, author_kind, author_id, text, created_at, updated_at)
+      VALUES (?, 'bot-home:bot-1', 'bot-1', ?, ?, 'b', ?, ?, '2026-01-05')`).run('post', 1, 'bot', 'canary rollout complete', '2026-01-02')
+    db.prepare(`INSERT INTO bot_home_entries (entry_id, home_id, bot_id, position, author_kind, author_id, text, created_at, updated_at)
+      VALUES (?, 'bot-home:bot-1', 'bot-1', ?, ?, 'u', ?, ?, '2026-01-05')`).run('question', 2, 'user', 'trigger canary rollout now', '2026-01-03')
     const hits = searchBotMessages('canary rollout', 10, db)
+    expect(hits.filter((hit) => hit.kind === 'bot').every((hit) => hit.sessionId === 'bot-home:bot-1')).toBe(true)
     expect(hits.map((hit) => ({ kind: hit.kind, messageId: hit.messageId }))).toEqual([
       { kind: 'room', messageId: 'room-msg-1' },
-      { kind: 'bot', messageId: 'msg-fallback' },
-      { kind: 'bot', messageId: 'msg-indexed' },
+      { kind: 'bot', messageId: 'question' },
+      { kind: 'bot', messageId: 'post' },
     ])
 
     const ranked = searchBotMessages('canary approved', 10, db)
-    expect(ranked.map((hit) => hit.messageId)).toEqual(['room-msg-1', 'msg-fallback', 'msg-indexed'])
+    expect(ranked.map((hit) => hit.messageId)).toEqual(['room-msg-1', 'question', 'post'])
     expect((ranked[0]?.score ?? 0)).toBeGreaterThan(ranked[1]?.score ?? 0)
   })
 })

@@ -5,36 +5,30 @@
  * tools' card or the Bots page).
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import {
   BOT_SPEC_VERSION,
   botBrowserProfileId,
   botPermissionMode,
-  botReplyPreview,
   botSlug,
   uniqueSlug,
-  type BotRole,
   type BotRuntime,
   type BotSpec,
   type BotState,
   type BotSummary,
   type DeletedBotSummary,
 } from '@superone/shared/bot'
-import type { ChatMessage, HarnessId } from '@superone/shared/agent-types'
-import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { botHomeIdFor, type BotHomeId } from '@superone/shared/bot-home'
+import { botHomeIdFor } from '@superone/shared/bot-home'
 import { ensureBotBehaviorsWorkspace } from '@superone/runtime/bot'
 import { botHomePath, createBotHome, removeBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
 import { getDb } from '../db/database'
-import { getBotSessionRole } from '../db/db-bot-home'
+import { listBotSessionRoles } from '../db/db-bot-home'
 import type { BotImportExclusions } from '@superone/shared/bot-management'
 import { newSandboxName } from '@superone/shared/bot-sandbox'
 import { clearAwayOnlyAccess, clearHostOnlyAccess } from './bot-access'
 import { installBotImport } from './bot-import'
 import {
-  botForSession,
-  botIdForProjectPath,
   archiveBotRow,
   botWorkSessionIds,
   deleteBotRoutineRows,
@@ -43,33 +37,40 @@ import {
   getBotSessionControl,
   getDeletedBotRow,
   getMainBotRow,
-  homeThreadLatestReplyPreviews,
+  botHomeSummaries,
+  type BotHomeSummary,
   homeThreadUnread,
   insertBotRow,
   listBotRows,
   listDeletedBotRows,
   listBotWorkSessions,
-  markBotSession,
   newestBotNodeSession,
   newestBotSessionId,
   purgeDeletedBotRow,
   releaseBotNodeRoutine,
   resetBotNodeUnread,
   restoreBotRow,
-  seedBotSessionLaunch,
   setBotPaused,
   setBotReviewEnabled,
   setBotSlug,
   updateBotRow,
   type BotRow,
 } from '../db/db-bots'
-import { createSession as insertSessionRow } from '../db/db-sessions'
 import { botNodeId, ensureBotNodeSession, isBotNodePaired, setNodeBotPaused } from './bot-node'
 import { deleteNodeBotRoutines, queueNodeRoutineChange, syncNodeBotRoutines } from './bot-node-routines'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import { getRoomFloor } from './bot-rooms'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
 import log from '../logger'
+
+import {
+  BotSessionService,
+  type BotServiceDeps,
+  type BotLeftComputer,
+  type BotHomeThread,
+  type BotHomeForwardResult,
+} from './bot-session-service'
+export type { BotServiceDeps, BotLeftComputer, BotHomeThread, BotHomeForwardResult, BotLifecycleListener } from './bot-session-service'
 
 export const BOTS_DISABLED_MESSAGE = 'Bots are experimental. Enable them in Settings → General → Experimental to use them.'
 
@@ -88,68 +89,51 @@ reports back.
 Keep replies short. Say when you change this file.
 `
 
-interface LiveSession {
-  isStreaming(): boolean
-  interrupt?(): Promise<unknown>
-  getPendingInteractions(): unknown[]
-  markSeen?(): void
-  readonly projectPath?: string
-  readonly snapshot?: { messages: readonly ChatMessage[] }
-}
+const SECRET_KEY_RE = /(secret|token|password|apikey|api_key|credential|cookie|auth)/i
 
-export interface BotServiceDeps {
-  onCreated?: (row: BotRow) => void
-  beforeRotate?: (botId: string, homeSessionId: string) => void
-  /** A harness change keeps the bot's own MCP servers: copied into the new harness's project config. */
-  onHarnessChange?: (homePath: string, from: HarnessId, to: HarnessId) => void
-  /**
-   * A bot is being deleted: its work sessions leave its Home Thread (their
-   * spawn grants), so the kept ones list as sessions of their own.
-   */
-  detachWorkSessions?: (sessionIds: string[]) => Promise<void> | void
-  /** The home was deleted with its checkouts: drop their worktree registrations from the bot's repositories. */
-  onHomeRemoved?: (spec: BotSpec) => void
-  /** The bot is gone for good: so are the sign-ins in the browser profile that was its own. */
-  clearBrowserProfile?: (profileId: string) => Promise<void>
-  /** After a rotation: the old thread's work sessions, messages and read positions move to the new one. */
-  afterRotate?: (botId: string, from: string, to: string) => void
-  superoneHome: () => string
-  isEnabled: () => boolean
-  isHarnessDisabled?: (harnessId: HarnessId) => boolean
-  /** The harness a new main bot runs on. */
-  defaultHarness: () => HarnessId
-  getSession: (sessionId: string) => LiveSession | null
-  disposeSession: (sessionId: string) => Promise<void>
-  sendToSession?: (sessionId: string, content: string, clientMessageId: string) => Promise<void>
-  /** A pause interrupted these work sessions of the bot: nothing else tells whoever started them. */
-  onWorkSessionsStopped?: (bot: BotRow, sessionIds: string[]) => void
-  /** A bot may run again (resumed): deliver what was held for its sessions and re-offer what its work sessions wait for. */
-  onResumed?: (botId: string, workSessionIds: string[]) => void
-}
-
-/** The computer a bot moved away from, and how many of its routines were removed there (a sandbox is stopped with its routines in it). */
-export interface BotLeftComputer {
-  computer: BotSpec['computer']['kind']
-  routines?: number
-}
-
-export interface BotHomeThread {
-  botId: string
-  sessionId: string
-  projectPath: string
-}
-
-export class BotService {
-  /** Ephemeral review forks: the bot's prompt, no bot-only tools, nobody to answer a prompt. */
-  private readonly reviewSessions = new Set<string>()
-
-  constructor(private readonly deps: BotServiceDeps) {}
-
-  markReviewSession(sessionId: string, review: boolean): void {
-    if (review) this.reviewSessions.add(sessionId)
-    else this.reviewSessions.delete(sessionId)
+function sanitizeForDiff(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeForDiff)
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) {
+      if (SECRET_KEY_RE.test(k)) continue
+      out[k] = sanitizeForDiff(v)
+    }
+    return out
   }
+  return value
+}
 
+export function computeBotConfigRevision(spec: BotSpec): string {
+  return `rev_${createHash('sha256').update(JSON.stringify(sanitizeForDiff(spec))).digest('hex').slice(0, 12)}`
+}
+
+export function diffBotSpecFields(before: BotSpec, after: BotSpec): string[] {
+  const changed = new Set<string>()
+  const walk = (a: unknown, b: unknown, prefix: string) => {
+    if (Object.is(a, b)) return
+    if (
+      a && b
+      && typeof a === 'object' && typeof b === 'object'
+      && !Array.isArray(a) && !Array.isArray(b)
+    ) {
+      const keys = new Set([...Object.keys(a as Record<string, unknown>), ...Object.keys(b as Record<string, unknown>)])
+      for (const key of keys) {
+        if (SECRET_KEY_RE.test(key)) continue
+        const path = prefix ? `${prefix}.${key}` : key
+        walk((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], path)
+      }
+      return
+    }
+    if (JSON.stringify(sanitizeForDiff(a)) !== JSON.stringify(sanitizeForDiff(b))) {
+      if (prefix) changed.add(prefix)
+    }
+  }
+  walk(before, after, '')
+  return [...changed].sort()
+}
+
+export class BotService extends BotSessionService {
   isEnabled(): boolean {
     return this.deps.isEnabled()
   }
@@ -213,9 +197,9 @@ export class BotService {
   list(): BotSummary[] {
     const rows = listBotRows()
     const unread = homeThreadUnread()
-    const previews = homeThreadLatestReplyPreviews([...unread.values()].map((entry) => entry.sessionId))
+    const summaries = botHomeSummaries()
     return rows.flatMap((row) => {
-      const summary = this.summarize(row, unread.get(row.id), previews)
+      const summary = this.summarize(row, unread.get(row.id), summaries.get(row.id))
       return summary ? [summary] : []
     })
   }
@@ -224,14 +208,13 @@ export class BotService {
     const row = getBotRow(id)
     if (!row) return null
     const localHome = homeThreadUnread().get(id)
-    const previews = localHome ? homeThreadLatestReplyPreviews([localHome.sessionId]) : new Map<string, string>()
-    return this.summarize(row, localHome, previews)
+    return this.summarize(row, localHome, botHomeSummaries(id).get(id))
   }
 
   private summarize(
     row: BotRow,
     localHome: { sessionId: string; unread: number } | undefined,
-    previews: Map<string, string>,
+    published: BotHomeSummary | undefined,
   ): BotSummary | null {
     if (!row.spec) {
       log.warn('[bots] bot %s has an unreadable definition; hidden', row.id)
@@ -240,9 +223,7 @@ export class BotService {
     const nodeId = botNodeId(row)
     const nodeHome = nodeId ? newestBotNodeSession(row.id, 'home', nodeId, row.spec.runtime.harnessId) : null
     const home = nodeId ? (nodeHome ? { sessionId: nodeHome.sessionId, unread: nodeHome.unread } : undefined) : localHome
-    const live = home?.sessionId ? this.deps.getSession(home.sessionId) : null
-    const livePreview = live?.snapshot ? botReplyPreview(live.snapshot.messages) : undefined
-    const lastReplyPreview = livePreview ?? (home?.sessionId ? previews.get(home.sessionId) : undefined)
+    const lastReplyPreview = published?.preview
     return {
       id: row.id,
       slug: row.slug,
@@ -256,7 +237,7 @@ export class BotService {
       homeId: botHomeIdFor(row.id),
       ...(home ? { homeSessionId: home.sessionId } : {}),
       state: this.state(row, home?.sessionId),
-      unread: home?.unread ?? 0,
+      unread: published?.unread ?? home?.unread ?? 0,
       ...(lastReplyPreview ? { lastReplyPreview } : {}),
       reviewEnabled: row.reviewEnabled,
       ...this.workSessions(row.id),
@@ -285,10 +266,21 @@ export class BotService {
 
   private state(row: BotRow, homeSessionId: string | undefined): BotState {
     if (row.pausedAt) return 'paused'
-    const live = homeSessionId ? this.deps.getSession(homeSessionId) : null
-    if (!live) return 'idle'
-    if (live.getPendingInteractions().length > 0) return 'waiting'
-    return live.isStreaming() ? 'working' : 'idle'
+    const candidateIds = new Set<string>()
+    if (homeSessionId) candidateIds.add(homeSessionId)
+    try {
+      for (const role of listBotSessionRoles(getDb(), row.id, 'home')) {
+        if (!role.settledAt) candidateIds.add(role.sessionId)
+      }
+    } catch { /* Fall back to the active Home thread while storage is unavailable. */ }
+    let working = false
+    for (const sid of candidateIds) {
+      const live = this.deps.getSession(sid)
+      if (!live) continue
+      if (live.getPendingInteractions().length > 0) return 'waiting'
+      if (live.isStreaming()) working = true
+    }
+    return working ? 'working' : 'idle'
   }
 
   /**
@@ -324,6 +316,7 @@ export class BotService {
     const row = insertBotRow({ id, slug, name: input.spec.name, isMain: input.isMain === true, spec: input.spec, homePath })
     if (input.announce === false) return row
     notifyBotList()
+    try { this.lifecycleListener?.onBotCreated?.({ bot: row, configRevision: computeBotConfigRevision(input.spec) }) } catch (err) { log.warn('[bots] onBotCreated listener failed: %s', String(err)) }
     if (!input.skipGreeting) {
       try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }
     }
@@ -352,6 +345,7 @@ export class BotService {
       throw err
     }
     notifyBotList()
+    try { this.lifecycleListener?.onBotCreated?.({ bot: row, configRevision: computeBotConfigRevision(input.spec) }) } catch (err) { log.warn('[bots] onBotCreated listener failed: %s', String(err)) }
     if (!input.skipGreeting) {
       try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }
     }
@@ -373,9 +367,20 @@ export class BotService {
     if (harnessChanged && row.homePath && before.spec.runtime.harnessId !== spec.runtime.harnessId) {
       try { this.deps.onHarnessChange?.(row.homePath, before.spec.runtime.harnessId, spec.runtime.harnessId) } catch (err) { log.warn('[bots] copying tools to the new harness failed: %s', String(err)) }
     }
-    // A bot on a node starts its next Home Thread there on the new harness when it is opened.
     const rotatedHome = harnessChanged && !botNodeId(row) ? this.rotateHome(id) : undefined
     notifyBotList()
+    const changedFields = diffBotSpecFields(before.spec, spec)
+    if (changedFields.length > 0) {
+      try {
+        this.lifecycleListener?.onBotUpdated?.({
+          bot: row,
+          changedFields,
+          configRevision: computeBotConfigRevision(spec),
+        })
+      } catch (err) {
+        log.warn('[bots] onBotUpdated listener failed: %s', String(err))
+      }
+    }
     return { row, ...(rotatedHome ? { rotatedHome } : {}) }
   }
 
@@ -540,6 +545,8 @@ export class BotService {
       log.warn('[bots] detaching the work sessions of %s failed: %s', id, String(err))
     }
     const { sessionIds, keptProjectPaths, roomIds } = archiveBotRow(id)
+    const archivedAt = new Date().toISOString()
+    try { this.lifecycleListener?.onBotArchived?.({ bot: row, archivedAt }) } catch (err) { log.warn('[bots] onBotArchived listener failed: %s', String(err)) }
     // A room left with one bot goes with it; an open view of any other shows the member gone.
     const floor = getRoomFloor()
     await floor?.closeUnderfilled(roomIds).catch((err: unknown) => log.warn('[bots] closing the rooms %s left behind failed: %s', id, String(err)))
@@ -590,10 +597,23 @@ export class BotService {
     writeBotJson(deleted.homePath, spec)
     const row = restoreBotRow(id, { slug: uniqueSlug(botSlug(name), (candidate) => slugs.has(candidate)), spec })
     if (!row?.homePath) throw Object.assign(new Error(`Deleted bot not found: ${id}`), { code: 'not_found' })
-    // A bot on a node gets its new thread there when it is opened.
-    if (!botNodeId(row)) this.createBotSession(row, 'home')
+    if (!botNodeId(row)) this.createHomeSession(row.id, { reason: 'restore' })
+    const restoredAt = new Date().toISOString()
+    const archivedAt = deleted.deletedAt || restoredAt
+    const archiveDurationMs = Math.max(0, Date.parse(restoredAt) - Date.parse(archivedAt) || 0)
     log.info('[bots] restored %s (%s)', row.id, row.name)
     notifyBotList()
+    try {
+      this.lifecycleListener?.onBotRestored?.({
+        bot: row,
+        archivedAt,
+        restoredAt,
+        archiveDurationMs,
+        configRevision: computeBotConfigRevision(spec),
+      })
+    } catch (err) {
+      log.warn('[bots] onBotRestored listener failed: %s', String(err))
+    }
     return row
   }
 
@@ -614,6 +634,7 @@ export class BotService {
     // Cookies are sign-ins: they go with the bot's data. Archived, they stay for a restore.
     await this.deps.clearBrowserProfile?.(botBrowserProfileId(id)).catch((err: unknown) => log.warn('[bots] clearing the browser profile of %s failed: %s', id, String(err)))
     const { deletedSessionIds, projectPaths } = purgeDeletedBotRow(id)
+    try { this.lifecycleListener?.onBotPurged?.({ botId: id }) } catch (err) { log.warn('[bots] onBotPurged listener failed: %s', String(err)) }
     if (deletedSessionIds.length) notifySessionsDeleted(deletedSessionIds)
     for (const projectPath of projectPaths) notifySessionList(projectPath)
     log.info('[bots] purged %s (%s)', id, deleted.name)
@@ -652,12 +673,34 @@ export class BotService {
         await syncNodeBotRoutines(row, { environmentId })
       })
     }
-    setBotPaused(id, paused ? new Date().toISOString() : null)
+    const now = new Date().toISOString()
+    const previousPausedAt = row.pausedAt
+    setBotPaused(id, paused ? now : null)
     notifyBotList()
     const controlled = botWorkSessionIds(id).filter((sessionId) => getBotSessionControl(sessionId) === 'bot')
     if (!paused) {
+      const pausedAt = previousPausedAt || now
+      const pauseDurationMs = Math.max(0, Date.parse(now) - Date.parse(pausedAt) || 0)
+      try {
+        this.lifecycleListener?.onBotResumed?.({
+          bot: { ...row, pausedAt: null },
+          pausedAt,
+          resumedAt: now,
+          pauseDurationMs,
+        })
+      } catch (err) {
+        log.warn('[bots] onBotResumed listener failed: %s', String(err))
+      }
       try { this.deps.onResumed?.(id, controlled) } catch (err) { log.warn('[bots] resuming %s: %s', id, String(err)) }
       return { stoppedWorkSessions: 0 }
+    }
+    try {
+      this.lifecycleListener?.onBotPaused?.({
+        bot: { ...row, pausedAt: now },
+        pausedAt: now,
+      })
+    } catch (err) {
+      log.warn('[bots] onBotPaused listener failed: %s', String(err))
     }
     if (stoppedOnNode) log.info('[bots] paused %s: its node stopped %d work session(s)', id, stoppedOnNode)
     const stopped: string[] = []
@@ -707,32 +750,39 @@ export class BotService {
     return { botId, sessionId: thread.sessionId, projectPath: thread.projectPath }
   }
 
-  async forwardToBot(botId: string, content: string): Promise<BotHomeThread> {
+  async forwardToBot(botId: string, content: string, opts?: { sessionId?: string }): Promise<BotHomeForwardResult> {
     const row = this.requireBot(botId)
     if (this.harnessDisabled(row)) {
       throw Object.assign(new Error(`${row.name} is disabled: its harness (${row.spec!.runtime.harnessId}) is switched off. Enable it in Settings → Harnesses or switch the bot to another harness.`), { code: 'failed_precondition' })
     }
-    const { getBotRuntimeHost } = await import('./bot-runtime-host')
-    const evo = getBotRuntimeHost()
-    if (evo) {
-      const principal = { principalId: 'desktop:owner', kind: 'desktop_window' as const }
-      const sent = evo.home.sendHome({ botId, clientMessageId: randomUUID(), text: content, source: 'forward' }, principal)
-      if (!sent.deduplicated) {
-        await evo.router.dispatchHomeSend({
-          botId,
-          requestId: sent.request.requestId,
-          invocationId: sent.invocation.invocationId,
-          principal,
-        })
+    const targetSessionId = opts?.sessionId
+    if (targetSessionId) {
+      const owner = this.sessionBot(targetSessionId)
+      if (!owner || owner.bot.id !== botId || owner.review) {
+        throw Object.assign(new Error(`Session ${targetSessionId} is not an authorized session of bot ${botId}.`), { code: 'foreign_reference' })
       }
-      const latestHomeSession = newestBotSessionId(botId, 'home')
-      return { botId, sessionId: latestHomeSession ?? sent.entry.entryId, projectPath: row.homePath! }
+      if (!botNodeId(row) && this.deps.sendToSession) {
+        await this.deps.sendToSession(targetSessionId, content, randomUUID())
+        return { botId, sessionId: targetSessionId, projectPath: row.homePath! }
+      }
+    }
+    if (this.lifecycleListener?.forwardHome) {
+      const forwarded = await this.lifecycleListener.forwardHome({ botId, content })
+      return {
+        botId,
+        sessionId: forwarded.sessionId,
+        projectPath: row.homePath!,
+        entryId: forwarded.entryId,
+        requestId: forwarded.requestId,
+      }
     }
     const thread = await this.openHome(botId)
     const nodeId = botNodeId(row)
     if (nodeId) {
       const { getEnvironmentHost } = await import('../environment/environment-host')
-      await getEnvironmentHost().sendSessionMessage(nodeId, {
+      const { connectedEnvironment } = await import('../session/collaboration-remote')
+      const { connectionId } = await connectedEnvironment(nodeId)
+      await getEnvironmentHost().sendSessionMessage(connectionId, {
         sessionId: thread.sessionId,
         text: content,
         echoUserMessage: true,
@@ -764,96 +814,6 @@ export class BotService {
   markSessionSeen(sessionId: string): void {
     this.deps.getSession(sessionId)?.markSeen?.()
   }
-
-  ensureHomeThread(botId: string): BotHomeThread & { homeId: BotHomeId } {
-    const row = this.requireLocalBot(botId)
-    const sessionId = newestBotSessionId(botId, 'home')
-    return sessionId ? { botId, homeId: botHomeIdFor(botId), sessionId, projectPath: row.homePath! } : this.rotateHome(botId)
-  }
-
-  rotateHome(botId: string): BotHomeThread & { homeId: BotHomeId } {
-    const row = this.requireLocalBot(botId)
-    const previous = newestBotSessionId(botId, 'home')
-    if (previous) {
-      try { this.deps.beforeRotate?.(botId, previous) } catch (err) { log.warn('[bots] review before rotation failed: %s', String(err)) }
-    }
-    const sessionId = this.createBotSession(row, 'home')
-    if (previous) {
-      try { this.deps.afterRotate?.(botId, previous, sessionId) } catch (err) { log.warn('[bots] moving work sessions to the new Home Thread failed: %s', String(err)) }
-    }
-    notifyBotList()
-    return { botId, homeId: botHomeIdFor(botId), sessionId, projectPath: row.homePath! }
-  }
-
-  /** A session row of this bot, seeded with the bot's runtime so the composer opens on it. */
-  createBotSession(row: BotRow, role: BotRole, title?: string): string {
-    if (!row.spec || !row.homePath) throw new Error(`Bot not found: ${row.id}`)
-    if (botNodeId(row)) throw onNode(row)
-    const sessionId = randomUUID()
-    const { runtime } = row.spec
-    insertSessionRow(row.homePath, sessionId, title ?? row.name, false, undefined, undefined, baseSessionProviderId(runtime.harnessId, runtime.acpAgentId))
-    markBotSession(sessionId, { botId: row.id, role })
-    seedBotSessionLaunch(sessionId, runtime)
-    return sessionId
-  }
-
-  sessionBot(sessionId: string, projectPath?: string): { bot: BotRow; role: BotRole; review?: true } | null {
-    if (this.reviewSessions.has(sessionId)) {
-      const path = projectPath ?? this.deps.getSession(sessionId)?.projectPath
-      const botId = path ? botIdForProjectPath(path) : null
-      const bot = botId ? getBotRow(botId) : null
-      return bot ? { bot, role: 'review', review: true } : null
-    }
-    try {
-      const persistedRole = getBotSessionRole(getDb(), sessionId)
-      if (persistedRole) {
-        const bot = getBotRow(persistedRole.botId)
-        if (!bot) return null
-        return {
-          bot,
-          role: persistedRole.role,
-          ...(persistedRole.role === 'review' ? { review: true as const } : {}),
-        }
-      }
-    } catch { /* Continue with the session ownership fallback. */ }
-    const ref = botForSession(sessionId)
-    if (ref) {
-      const bot = getBotRow(ref.botId)
-      return bot ? { bot, role: ref.role } : null
-    }
-    const path = projectPath ?? this.deps.getSession(sessionId)?.projectPath
-    const botId = path ? botIdForProjectPath(path) : null
-    const bot = botId ? getBotRow(botId) : null
-    return bot ? { bot, role: 'home' } : null
-  }
-
-  claimSession(sessionId: string, projectPath: string): void {
-    if (botForSession(sessionId)) return
-    try {
-      const persistedRole = getBotSessionRole(getDb(), sessionId)
-      if (persistedRole) {
-        markBotSession(sessionId, { botId: persistedRole.botId, role: persistedRole.role })
-        return
-      }
-    } catch { /* Continue with the session ownership fallback. */ }
-    const botId = botIdForProjectPath(projectPath)
-    if (!botId) return
-    markBotSession(sessionId, { botId, role: 'home' })
-    notifyBotList()
-  }
-
-  /** Sessions this desktop runs itself: a bot on a node has none here. */
-  private requireLocalBot(botId: string): BotRow {
-    const row = this.requireBot(botId)
-    if (botNodeId(row)) throw onNode(row)
-    return row
-  }
-
-  private requireBot(botId: string): BotRow {
-    const row = getBotRow(botId)
-    if (!row?.spec || !row.homePath) throw new Error(`Bot not found: ${botId}`)
-    return row
-  }
 }
 
 function errorText(err: unknown): string {
@@ -873,11 +833,6 @@ function runSettingsDiffer(a: BotRuntime, b: BotRuntime): boolean {
 
 function changedUnderReview(): Error {
   return Object.assign(new Error('The bot changed while it was under review.'), { code: 'aborted' })
-}
-
-function onNode(row: BotRow): Error {
-  const where = row.spec?.computer.kind === 'sandbox' ? 'in a sandbox' : 'on a paired machine'
-  return Object.assign(new Error(`${row.name} runs ${where}; this works only for bots on this machine.`), { code: 'failed_precondition' })
 }
 
 let service: BotService | null = null

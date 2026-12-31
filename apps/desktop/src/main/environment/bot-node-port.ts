@@ -45,7 +45,7 @@ export function environmentHostBotNodePort(): BotNodePort {
       const gw = host.getGateway(env.environmentId)
       // Asked for when the list above did not leave one: a pause must not be taken for unsupported because the answer lagged.
       const capabilities = gw instanceof RemoteEnvironmentGateway ? (gw.cachedDescriptor ?? await gw.getDescriptor().catch(() => null))?.capabilities : undefined
-      return { connectionId: env.connectionId, label: env.label, harnessIds: env.harnessIds, roomTools: capabilities?.botRoomTools === true, pause: capabilities?.botPause === true }
+      return { connectionId: env.connectionId, label: env.label, harnessIds: env.harnessIds, roomTools: capabilities?.botRoomTools === true, pause: capabilities?.botPause === true, explicitHome: capabilities?.botExplicitHome === true }
     },
     async paired(environmentId) {
       return (await host.listEnvironments({ includeDescriptors: false })).some((item) => isEnvironment(item, environmentId))

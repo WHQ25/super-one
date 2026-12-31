@@ -38,6 +38,7 @@ Native templates fall into two categories:
 | `@native/ui/before-after` | **Before/after image comparison** — render an interactive draggable slider comparing an older image against a newer one (ideal for UI diffs, image generation iterations, and visual edits) |
 | `@native/ui/files-previewer` | **General file previewer** — render an inline carousel for code, PDFs, Markdown, notebooks, Office files, 3D models, or mixed code+docs+screenshots, each with a note |
 | `@native/ui/view` | **Declarative native interactive UI** — render KPIs, comparison cards, interactive sliders/toggles/selects/tabs with live `{{ expr }}` formulas, sortable/searchable tables, and bar/line/pie charts natively on desktop and phone with zero iframe overhead |
+| `@native/ui/task-suggestion` | **User-launched task suggestion card** — present a proposed follow-up task with `data: { title, tldr, prompt, cwd? }` that runs only when the user clicks to launch it |
 
 Call `widget_list_templates` for each one's exact `data` shape — that list is generated from the
 running build, so it is authoritative and this page is not.

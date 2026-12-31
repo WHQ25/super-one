@@ -40,6 +40,7 @@ import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { cn } from '@superone/ui/lib/utils'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import type { BotBehaviorItemView, BotBehaviorMode, BotBehaviorViewRef, BotBehaviorsView, BotPipelineEventType, BotPipelineManifest } from '@superone/shared/bot-program'
+import { BOT_BEHAVIOR_EVENT_BY_TYPE } from '@superone/shared/bot-program'
 import { HighlightedCodeBlock } from '@/components/chat/markdown/CodeBlock'
 import { codePlugin } from '@/components/chat/markdown/code-plugins'
 import { BehaviorCodeCard } from './BehaviorCodeCard'
@@ -69,7 +70,7 @@ export function BotBehaviorsPanel({
   const [error, setError] = useState<string | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [selectedKey, setSelectedKey] = useState<string | null>(
-    initialSelectedNodeId ? `message:${initialSelectedNodeId}` : null,
+    initialSelectedNodeId ? `message_received:${initialSelectedNodeId}` : null,
   )
   const [filterMode, setFilterMode] = useState<'event' | 'behavior'>('event')
   const [selectedEvents, setSelectedEvents] = useState<BotPipelineEventType[]>([...EVENTS])
@@ -351,6 +352,8 @@ export function BotBehaviorsPanel({
   const filterButtonLabel = filterMode === 'behavior' && activeBehaviorGroup
     ? activeBehaviorGroup.name
     : t(`${P}.filter`)
+  const eventDescription = (eventType: BotPipelineEventType) =>
+    t(`${P}.events.${eventType}`, { defaultValue: BOT_BEHAVIOR_EVENT_BY_TYPE[eventType].description })
   const toggleEventFilter = (eventType: BotPipelineEventType) => {
     setFilterMode('event')
     setSelectedBehaviorId(null)
@@ -528,7 +531,7 @@ export function BotBehaviorsPanel({
                     <CommandGroup>
                       {EVENTS.map((eventType) => {
                         const count = view.behaviors.filter((item) => item.eventType === eventType).length
-                        const description = t(`${P}.events.${eventType}`)
+                        const description = eventDescription(eventType)
                         const isChecked = selectedEvents.includes(eventType)
                         return (
                           <CommandItem
@@ -658,7 +661,7 @@ export function BotBehaviorsPanel({
                     const layout = layoutBehaviorTree(eventType, allNodes)
                     return (
                       <section key={eventType} className="space-y-2" data-behavior-event={eventType}>
-                        <p className="text-[11px] font-medium text-muted-foreground">{t(`${P}.events.${eventType}`)}</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">{eventDescription(eventType)}</p>
                         {layout.nodes.length > 0 ? (
                           <div
                             className="relative"
@@ -672,7 +675,7 @@ export function BotBehaviorsPanel({
                             />
                             <EventNodeCard
                               eventType={eventType}
-                              description={t(`${P}.events.${eventType}`)}
+                              description={eventDescription(eventType)}
                               selected={selectedEvent === eventType}
                               dimmed={Boolean(highlightedBehaviorId)}
                               style={{
@@ -707,7 +710,7 @@ export function BotBehaviorsPanel({
                           <div className="flex items-center gap-3">
                             <EventNodeCard
                               eventType={eventType}
-                              description={t(`${P}.events.${eventType}`)}
+                              description={eventDescription(eventType)}
                               selected={selectedEvent === eventType}
                               dimmed={Boolean(highlightedBehaviorId)}
                               onSelect={() => setSelectedKey(`event:${eventType}`)}
@@ -810,7 +813,7 @@ export function BotBehaviorsPanel({
                 </div>
                 <div className="space-y-1">
                   <p className="text-[11px] font-medium text-muted-foreground">{t(`${P}.eventDoc.fallthroughLabel`)}</p>
-                  <p className="leading-relaxed text-foreground">{t(`${P}.eventDoc.fallthroughs.${selectedEvent}`)}</p>
+                  <p className="leading-relaxed text-foreground">{t(`${P}.eventDoc.fallthroughs.${BOT_BEHAVIOR_EVENT_BY_TYPE[selectedEvent].delivery}`)}</p>
                 </div>
               </div>
             </aside>

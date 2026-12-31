@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { botHomeIdFor } from '@superone/shared/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import {
   TaskBudgetController,
@@ -38,6 +39,7 @@ export function createBotLearning(deps: {
   bots: BotService
   home: BotHomeService
   behaviors: () => BotBehaviorsService
+  homePost?: (botId: string, payload: unknown) => Promise<unknown>
   serializeSessionTurn: <T>(id: string, fn: () => Promise<T>) => Promise<T>
 }) {
   const { bots, home, sessions } = deps
@@ -127,14 +129,35 @@ export function createBotLearning(deps: {
     recover: (botId): Promise<void> => receipts.recover(botId, assertCanRun(botId, true).homePath, lifetime.signal),
     dispatch: async (sample, signal, onRevision) => {
       const budget = new TaskBudgetController(assertCanRun(sample.botId, true).spec.budget)
+      const settledAt = new Date().toISOString()
+      const reason = sample.reason ?? (sample.status === 'rotated' ? 'replaced' : sample.status)
       try {
         return await deps
           .behaviors()
           .executePipeline(
             sample.botId,
             'session_settled',
-            { type: 'session_settled', ...sample, settledAt: new Date().toISOString() },
-            { signal: AbortSignal.any([signal, budget.signal]), budget, onRevision },
+            {
+              type: 'session_settled',
+              eventId: `evt_settled_${sample.sessionId}`,
+              botId: sample.botId,
+              homeId: botHomeIdFor(sample.botId),
+              environmentId: 'local',
+              occurredAt: settledAt,
+              sessionId: sample.sessionId,
+              role: sample.role,
+              status: sample.status,
+              reason,
+              ...(sample.successorSessionId ? { successorSessionId: sample.successorSessionId } : {}),
+              ...(sample.summary ? { summary: sample.summary } : {}),
+              settledAt,
+            },
+            {
+              signal: AbortSignal.any([signal, budget.signal]),
+              budget,
+              onRevision,
+              ...(deps.homePost ? { homePost: (payload: unknown) => deps.homePost!(sample.botId, payload) } : {}),
+            },
           )
       } finally {
         budget.dispose()
@@ -158,12 +181,12 @@ export function createBotLearning(deps: {
 
   function readEvidence(botId: string, sessionId: string) {
     const row = learningRecord(botId, JSON.stringify(['evidence', botId, sessionId]))
-    return row ? { sessionId, role: 'work', messages: row.data as Evidence[] } : null
+    return row ? { sessionId, role: 'work' as const, messages: row.data as Evidence[] } : null
   }
 
   const taskSettled: Settled = (input) => {
     if (!enabled(input.botId) || /^\/learn(?:\s|$)/i.test(input.requestText?.trim() ?? '')) return
-    const { botId, invocationId, routeKind, status, codeRevision } = input
+    const { botId, invocationId, routeKind, status } = input
     const entries = db
       .prepare(
         'SELECT entry_id, author_kind, text FROM bot_home_entries WHERE bot_id=? AND request_id=? ORDER BY position',
@@ -181,17 +204,6 @@ export function createBotLearning(deps: {
         runtimeModel: input.runtimeModel,
       },
       input,
-    )
-    if (status === 'cancelled') return
-    evidence(
-      botId,
-      'task:' + invocationId,
-      [
-        { role: 'system', text: `Route ${routeKind}, ${status}, revision ${codeRevision}` },
-        ...entries.map((e) => ({ role: e.author_kind, text: e.text })),
-        ...(input.error ? [{ role: 'error', text: input.error }] : []),
-      ],
-      status === 'failed',
     )
   }
 
@@ -278,7 +290,7 @@ export function createBotLearning(deps: {
         if (!reserved.ok) throw new Error(reserved.reason)
         reservation = reserved.reservation
         budget.assertWithinLimits(assertCanRun(botId, automatic).spec.budget)
-        const workId = bots.createBotSession(row, 'work', title)
+        const workId = bots.createBotSession(row, 'work', title, { isReview: true })
         const session = sessions.createSession({
           id: workId,
           projectPath: row.homePath,
@@ -492,7 +504,6 @@ export function createBotLearning(deps: {
     }
   }
 
-  let unsubscribe: (() => void) | undefined
   function start() {
     const rows = db
       .prepare("SELECT record_id,bot_id,payload_json FROM bot_learning_records WHERE kind='reviewing'")
@@ -507,12 +518,6 @@ export function createBotLearning(deps: {
         })
     }
     queue.resume()
-    unsubscribe = sessions.onAny((id, event, replay) => {
-      if (replay || event.type !== 'status_change' || event.status !== 'idle') return
-      const owner = bots.sessionBot(id)
-      if (owner?.role === 'work' && !owner.review)
-        void queue.enqueue({ botId: owner.bot.id, sessionId: id, role: 'work', status: 'completed' })
-    })
   }
 
   return {
@@ -529,7 +534,6 @@ export function createBotLearning(deps: {
     evidence,
     start,
     dispose() {
-      unsubscribe?.()
       lifetime.abort()
       queue.dispose()
     },

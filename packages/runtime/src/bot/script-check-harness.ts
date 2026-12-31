@@ -1,4 +1,3 @@
-// Evaluated inside the restricted check realm. Only JSON crosses this boundary.
 export const checkHarness = String.raw`
 export function createMockBehaviorContext(options, calls = []) {
   const trace = []
@@ -63,29 +62,51 @@ export function createMockBehaviorContext(options, calls = []) {
     home: {
       read: async (input) => {
         trace.push({ kind: 'home.read', target: 'read', detail: input })
-        return { entries: [] }
+        return options?.homeRead ? await options.homeRead(input) : { entries: [] }
       },
-      pending: async () => [],
-      progress: async (text) => {
-        trace.push({ kind: 'log', target: 'progress', detail: text })
-      },
-      send: async (input) => {
-        trace.push({ kind: 'home.send', target: 'send', detail: input })
-        return options?.homeSend ? await options.homeSend(input) : { mocked: true }
-      },
-      reply: async (input) => {
-        trace.push({ kind: 'home.reply', target: 'reply', detail: input })
-        return { mocked: true }
-      },
-      ask: async (input) => {
-        trace.push({ kind: 'home.reply', target: 'ask', detail: input })
-        return { mocked: true }
+      post: async (input) => {
+        trace.push({ kind: 'home.post', target: 'post', detail: input })
+        return options?.homePost ? await options.homePost(input) : { entryId: 'dry-run-post', deduplicated: false }
       },
     },
     sessions: {
+      list: async (input) => {
+        trace.push({ kind: 'sessions.list', target: input?.role || 'home', detail: input })
+        return options?.sessionsList ? await options.sessionsList(input) : []
+      },
+      inspect: async (sessionId) => {
+        trace.push({ kind: 'sessions.inspect', target: sessionId })
+        return options?.sessionsInspect
+          ? await options.sessionsInspect(sessionId)
+          : {
+              sessionRef: { environmentId: 'local', sessionId },
+              busy: false,
+              hasPendingInteractions: false,
+              contextTokens: 0,
+              contextWindow: null,
+              contextRatio: null,
+              cacheState: 'unknown',
+              cacheExpiresAt: null,
+              lastActivityAt: null,
+            }
+      },
       read: async (sessionId, input) => {
         trace.push({ kind: 'sessions.read', target: sessionId, detail: input })
-        return { sessionId, role: 'work', messages: [{ role: 'user', text: 'mocked message' }] }
+        return options?.sessionsRead
+          ? await options.sessionsRead(sessionId, input)
+          : { sessionId, role: 'work', messages: [{ role: 'user', text: 'mocked message' }] }
+      },
+      send: async (input) => {
+        trace.push({ kind: 'sessions.send', target: input?.target?.kind || 'new', detail: input })
+        return options?.sessionsSend
+          ? await options.sessionsSend(input)
+          : {
+              accepted: true,
+              sessionRef: { environmentId: 'local', sessionId: input?.target?.sessionId || 'dry-run-session' },
+              targetKind: input?.target?.kind || 'new',
+              invocationId: 'dry-run-inv',
+              requestId: 'dry-run-req',
+            }
       },
       spawn: async (input) => {
         trace.push({ kind: 'sessions.spawn', target: 'spawn', detail: input })

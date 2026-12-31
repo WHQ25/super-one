@@ -167,8 +167,52 @@ export function formatPendingContext(items: readonly PendingHomeContextItem[]): 
   if (items.length === 0) return ''
   return [
     '<superone-bot-home-context>',
-    'Recent messages handled directly in Bot Home since your last turn:',
+    'Selected Bot Home entries referenced for this request:',
     ...items.map((item) => `- ${item.summary}`),
+    '</superone-bot-home-context>',
+  ].join('\n')
+}
+
+export function buildSelectedHomeContext(input: {
+  botId: string
+  contextIds?: readonly string[]
+  quoteText?: string
+  replyToEntryId?: string
+}): string {
+  const ids = [...new Set([...(input.contextIds ?? []), ...(input.replyToEntryId ? [input.replyToEntryId] : [])])]
+    .filter((id) => typeof id === 'string' && id.trim().length > 0)
+  if (ids.length === 0 && !input.quoteText?.trim()) return ''
+  const db = getDb()
+  const lines: string[] = []
+  if (ids.length > 0) {
+    const placeholders = ids.map(() => '?').join(', ')
+    const rows = db.prepare(`
+      SELECT entry_id, author_kind, text, payload_json
+      FROM bot_home_entries
+      WHERE bot_id = ? AND entry_id IN (${placeholders})
+      ORDER BY position ASC
+    `).all(input.botId, ...ids) as Array<{
+      entry_id: string
+      author_kind: string
+      text: string
+      payload_json: string | null
+    }>
+    for (const row of rows) {
+      const role = row.author_kind === 'user' ? 'user' : row.author_kind === 'system' ? 'system' : 'bot'
+      const text = row.text.trim().slice(0, 800)
+      const extra = summarizeEntryPayload(row.payload_json)
+      const body = [text, extra].filter(Boolean).join(' ')
+      if (body) lines.push(`- [${row.entry_id}] ${role}: ${body}`)
+    }
+  }
+  if (input.quoteText?.trim()) {
+    lines.push(`- Quoted excerpt${input.replyToEntryId ? ` (${input.replyToEntryId})` : ''}: "${input.quoteText.trim().slice(0, 600)}"`)
+  }
+  if (lines.length === 0) return ''
+  return [
+    '<superone-bot-home-context>',
+    'Referenced Bot Home context for this request (do not assume unrelated Home sessions):',
+    ...lines,
     '</superone-bot-home-context>',
   ].join('\n')
 }
@@ -207,7 +251,7 @@ function extractChatMessageText(rawContent: string): string {
   return rawContent
 }
 
-export function migrateLegacyBotHome(botId: string, homeService: BotHomeService): void {
+export function migrateLegacyBotHome(botId: string, homeService: Pick<BotHomeService, 'migrateLegacyHomeSessions'>): void {
   const db = getDb()
   const hasSessions = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").get()
   const hasMessages = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'chat_messages'").get()

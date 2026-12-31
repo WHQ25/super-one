@@ -25,6 +25,7 @@ import {
   type SessionTitleHost,
 } from './superone-mcp-builtins'
 import { registerWidgetTools } from '../generative-ui/mcp-server'
+import { isBotHomeExplicitSession } from './bot-home-tools'
 import { shortensWidgetResult } from '../generative-ui/widget-short-result'
 import {
   clearBrowserToolHandlers,
@@ -434,6 +435,7 @@ export function createSuperoneMcpServer(sessionId: string, projectPath?: string)
   registerWidgetTools(server, {
     projectPath,
     sessionId,
+    omitWidgetShow: isBotHomeExplicitSession(sessionId),
     isShownOnDesktop: isShownOnDesktop(sessionId),
     shortensResult: shortensSessionWidgetResult(sessionId),
     // A bot saves widget templates into its own home (bots/bot-widget-templates.ts).

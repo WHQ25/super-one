@@ -40,25 +40,46 @@ export async function botOwnTemplates(sessionId: string, connectionId: string | 
   if (!connectionId || connectionId === 'local') {
     const bot = localBotOf(sessionId)
     if (!bot?.homePath) return null
-    // A project is read only when the user gave it to this bot: one of its checkouts, or the repository itself.
-    const granted = workingDir !== undefined
-      && (isBotCheckoutPath(bot, workingDir) || !!bot.spec?.projects?.some((project) => resolve(project.path) === resolve(workingDir)))
-    return {
-      roots: {
-        project: bot.homePath,
-        readOnly: [...(granted ? [{ scope: 'project' as const, root: workingDir }] : []), { scope: 'user' as const, root: superoneHome() }],
-      },
-    }
+    return localTemplates(bot, workingDir)
   }
   const bot = await nodeSessionBot(connectionId, sessionId)
   return bot ? nodeTemplates(bot, sessionId, connectionId, only) : null
+}
+
+function localTemplates(bot: BotRow, workingDir?: string): OwnTemplates {
+  // A project is read only when the user gave it to this bot: one of its checkouts, or the repository itself.
+  const granted = workingDir !== undefined
+    && (isBotCheckoutPath(bot, workingDir) || !!bot.spec?.projects?.some((project) => resolve(project.path) === resolve(workingDir)))
+  return {
+    roots: {
+      project: bot.homePath!,
+      readOnly: [...(granted ? [{ scope: 'project' as const, root: workingDir }] : []), { scope: 'user' as const, root: superoneHome() }],
+    },
+  }
+}
+
+export async function botPostTemplates(
+  bot: BotRow,
+  environmentId: string,
+  sessionId: string | undefined,
+  workingDir: string | undefined,
+  only: string,
+): Promise<OwnTemplates> {
+  if ((botNodeId(bot) ?? 'local') !== environmentId) throw new Error('Bot template environment changed.')
+  if (environmentId !== 'local') return readNodeTemplates(bot, sessionId, environmentId, only)
+  if (!bot.homePath) throw new Error('Bot template folder unavailable.')
+  return localTemplates(bot, workingDir)
 }
 
 async function nodeTemplates(bot: BotRow, sessionId: string, connectionId: string, only: string | undefined): Promise<OwnTemplates> {
   // A session the bot left on a computer it moved away from: its home, and its templates, went with it.
   if (!botNodeId(bot)) throw new Error(`${bot.name} no longer runs on this computer, so its widget templates are not here. Write the widget with widget_code instead.`)
   const { getEnvironmentHost } = await import('../environment/environment-host')
-  const node = await resolveBotNode(bot, getEnvironmentHost().environmentIdOf(connectionId) ?? undefined)
+  return readNodeTemplates(bot, sessionId, getEnvironmentHost().environmentIdOf(connectionId) ?? undefined, only)
+}
+
+async function readNodeTemplates(bot: BotRow, sessionId: string | undefined, environmentId: string | undefined, only?: string): Promise<OwnTemplates> {
+  const node = await resolveBotNode(bot, environmentId)
   const file = (projectId: string, id: string, name: string) => ({ environmentId: node.environmentId, projectId, relativePath: `${NODE_TEMPLATES}/${id}/${name}` })
 
   /** Copy a node project's templates into a folder here, laid out as the store reads a project. */
@@ -87,7 +108,7 @@ async function nodeTemplates(bot: BotRow, sessionId: string, connectionId: strin
   try {
     await copy(node.home.projectId, own)
     // On its node a bot's session runs in its home or in a repository of its own: that one is read as well.
-    const worksIn = await nodeSessionProject(node.environmentId, sessionId)
+    const worksIn = sessionId && await nodeSessionProject(node.environmentId, sessionId)
     if (worksIn && worksIn !== node.home.projectId) await copy(worksIn, project)
   } catch (err) {
     rmSync(scratch, { recursive: true, force: true })

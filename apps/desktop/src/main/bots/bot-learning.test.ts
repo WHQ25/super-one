@@ -59,7 +59,7 @@ describe('Bot learning and release recovery', () => {
         control.onCreate()
         return 'review-' + prompts.length
       },
-      sessionBot: (id: string) => (control.unreadable.has(id) ? null : { bot: row, role: 'work' }),
+      sessionBot: (id: string) => (control.unreadable.has(id) ? null : { bot: row, role: id === 'h' ? 'home' : 'work' }),
     } as unknown as BotService
     const listeners = new Set<Parameters<SessionManager['onAny']>[0]>()
     const emit = (id: string, event: AgentEvent) => {
@@ -206,17 +206,18 @@ describe('Bot learning and release recovery', () => {
   })
 
   it('keeps remote learning off this desktop and gives the user a visible error', async () => {
-    const { row, prompts, send, page } = learningFixture()
+    const { row, prompts, send } = learningFixture()
     row.spec!.computer = { kind: 'remote', environmentId: 'remote-1' }
-    expect((await send('/learn remote'))?.status).toBe('failed')
+    const res = await send('/learn remote')
+    expect(res?.status).toBe('failed')
+    expect(res?.error).toMatch(/Learning is unavailable/)
     expect(prompts).toEqual([])
-    expect(page().join('')).toMatch(/Learning is unavailable/)
   })
 
   it('distinguishes draft edits from deployments and redacts the persistent trace', async () => {
     const { control, homePath, host, botId, send, sends, page } = learningFixture()
     control.review = async () => {
-      writeFileSync(join(homePath, 'behaviors/topic/index.ts'), 'export function run(){}')
+      writeFileSync(join(homePath, 'behaviors/session-router/index.ts'), 'export function run(){}')
     }
     const run = await send('/learn sk-fakeprivatevalue123456789')
     expect(page().join('')).toMatch(/Draft changed/)
@@ -235,16 +236,16 @@ describe('Bot learning and release recovery', () => {
       mkdirSync(dir)
       writeFileSync(
         join(dir, 'index.ts'),
-        "export async function run(event,ctx){if(event.text==='ping'){await ctx.home.reply({text:'pong'});return {stop:true}}}",
+        "export async function run(event,ctx){if(event.text==='ping'){await ctx.home.post({text:'pong'});return {stop:true}}}",
       )
       writeFileSync(
         join(dir, 'index.test.ts'),
-        "export async function test(t){t.equal((await t.runBehavior('./index.ts',{text:'ping'})).stop,true)}",
+        "export async function test(t){t.equal((await t.runBehavior('./index.ts',{type:'message_received',text:'ping'})).stop,true)}",
       )
       mkdirSync(join(homePath, 'memory'), { recursive: true })
       writeFileSync(join(homePath, 'memory/prefs.md'), 'Prefer compact answers')
       await host.behaviors.savePipeline(botId, {
-        message: ['evolution', 'answer', 'topic', 'send-to-home-session'],
+        message_received: ['evolution', 'answer', 'session-router', 'dispatch'],
         session_settled: ['evolution'],
       })
       await host.behaviors.deploy(botId, 'publish answer', id)
@@ -274,15 +275,15 @@ describe('Bot learning and release recovery', () => {
     )
     writeFileSync(
       join(dir, 'index.test.ts'),
-      "export async function test(t) { t.ok(await t.runBehavior('./index.ts', { type: 'message' })) }",
+      "export async function test(t) { t.ok(await t.runBehavior('./index.ts', { type: 'message_received' })) }",
     )
     await host.behaviors.savePipeline(botId, {
-      message: ['leaky', 'send-to-home-session'],
+      message_received: ['leaky', 'dispatch'],
       session_settled: ['evolution'],
     })
     await host.behaviors.deploy(botId, 'deploy leaky')
 
-    const failed = await host.behaviors.executePipeline(botId, 'message', { type: 'message', text: 'boom', fail: true })
+    const failed = await host.behaviors.executePipeline(botId, 'message_received', { type: 'message_received', text: 'boom', fail: true })
     expect(failed.error).not.toContain('secretvalue9876543210')
     expect(failed.error).toContain('[REDACTED]')
     const persisted = host.behaviors.getLogs(botId, { behavior: 'leaky', status: 'failed' })
@@ -304,10 +305,10 @@ describe('Bot learning and release recovery', () => {
     writeFileSync(join(dir, 'index.ts'), code)
     writeFileSync(
       join(dir, 'index.test.ts'),
-      "export async function test(t){t.ok(await t.runBehavior('./index.ts',{type:'message',text:'ping'}))}",
+      "export async function test(t){t.ok(await t.runBehavior('./index.ts',{type:'message_received',text:'ping'}))}",
     )
     await host.behaviors.savePipeline(botId, {
-      message: ['probe', 'send-to-home-session'],
+      message_received: ['probe', 'dispatch'],
       session_settled: ['evolution'],
     })
     return host.behaviors.deploy(botId, 'publish handler')
@@ -340,7 +341,7 @@ describe('Bot learning and release recovery', () => {
     f.row.reviewEnabled = false
     await installHandler(
       f,
-      "export async function run(e,ctx){await ctx.kv.set('count',(await ctx.kv.get('count')||0)+1);await new Promise(r=>setTimeout(r,350));await ctx.home.reply('ok');return {stop:true}}",
+      "export async function run(e,ctx){await ctx.kv.set('count',(await ctx.kv.get('count')||0)+1);await new Promise(r=>setTimeout(r,350));await ctx.home.post('ok');return {stop:true}}",
     )
     const done = f.send('hello')
     const count = () => getBotKv(hostTest.db, f.botId, 'count')
@@ -356,7 +357,8 @@ describe('Bot learning and release recovery', () => {
       { timeout: 2000 },
     )
     expect(count()).toBe(1)
-    expect(f.page().join('')).toMatch(/interrupted/i)
+    const invPayload = hostTest.db.prepare('SELECT payload_json FROM bot_home_invocations').get() as { payload_json?: string }
+    expect(invPayload.payload_json ?? '').toMatch(/interrupted/i)
   }, 15000)
 
   it.each(['timeout', 'abort'])(
@@ -505,7 +507,7 @@ describe('Bot learning and release recovery', () => {
     f.row.reviewEnabled = false
     await installHandler(
       f,
-      "export async function run(e,ctx){await new Promise(r=>setTimeout(r,1100));await ctx.kv.set('expired',true);await ctx.home.reply('late');return {stop:true}}",
+      "export async function run(e,ctx){await new Promise(r=>setTimeout(r,1100));await ctx.kv.set('expired',true);await ctx.home.post('late');return {stop:true}}",
     )
     f.row.spec!.budget = { maxDurationMs: 350 }
     const res = await f.send('go')

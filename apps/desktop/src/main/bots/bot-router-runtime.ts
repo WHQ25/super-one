@@ -3,10 +3,14 @@ import type { BotSpec } from '@superone/shared/bot'
 import type { BotHomeArtifactRef, BotHomeId, QualifiedSessionRef } from '@superone/shared/bot-home'
 import type {
   BotContextInspectResult,
+  BotMessageRoutedEvent,
   BotNamedRuntimeConfig,
   BotProgramRunHandle,
   BotRouterEvent,
   BotRuntimeCapabilityView,
+  BotSessionSendInput,
+  BotSessionSendResult,
+  BotSessionSendTarget,
   BotSessionSettledEvent,
   BotSessionRoleBinding,
   BotUsageSnapshot,
@@ -42,14 +46,17 @@ export interface BotHarnessDispatchInput {
   bot: BotRouterBotMeta
   event: BotRouterEvent
   runtime: EffectiveBotRuntime
+  target?: BotSessionSendTarget
   newContext: boolean
   contextMode?: 'auto' | 'all' | 'none'
   contextIds?: string[]
+  routedReason?: 'dispatch' | 'handoff'
   invocationId: string
   taskId: string
-  writerToken: string
-  replyEntryId: string
+  writerToken?: string
+  replyEntryId?: string
   signal: AbortSignal
+  onSessionAssigned?: (sessionRef: QualifiedSessionRef) => void
   onHandoffAccepted?: (sessionRef: QualifiedSessionRef) => void
   onDelta: (text: string) => void
   onProgress: (text: string) => void
@@ -117,7 +124,27 @@ export interface BotHomeRouterDeps {
   }>
   dispatchToHarness: (
     input: BotHarnessDispatchInput,
-  ) => Promise<{ sessionRef: QualifiedSessionRef; text?: string; usage?: Partial<BotUsageSnapshot> }>
+  ) => Promise<{ sessionRef: QualifiedSessionRef; text?: string; usage?: Partial<BotUsageSnapshot>; forkFallbackUsed?: boolean }>
+  resolveSessionTarget?: (input: {
+    bot: BotRouterBotMeta
+    runtime: EffectiveBotRuntime
+    target: BotSessionSendTarget
+    reason?: 'dispatch' | 'handoff'
+  }) => Promise<{ sessionRef: QualifiedSessionRef; forkFallbackUsed?: boolean; created?: boolean; resumed?: boolean }>
+  onInterruptSession?: (bot: BotRouterBotMeta, sessionRef: QualifiedSessionRef) => Promise<void>
+  onMessageRouted?: (event: BotMessageRoutedEvent) => void
+  onDestinationAccepted?: (info: {
+    botId: string
+    sessionId: string
+    targetKind: BotSessionSendTarget['kind']
+    acceptedAt: string
+    isCorrection: boolean
+    requestId: string
+    entryPosition: number
+    ownerGeneration: number
+  }) => void
+  prepareHomePost?: import('./bot-home-publication').PreparePublication
+  checkExplicitHostCapability?: (bot: BotRouterBotMeta) => { supported: boolean; reason?: string } | Promise<{ supported: boolean; reason?: string }>
   runConsultation?: (input: BotConsultationInput) => Promise<BotConsultationResult>
   inspectSession?: (botId: string, sessionId?: string) => Promise<BotContextInspectResult | null>
   listPendingContext?: (input: {
@@ -149,11 +176,12 @@ export interface BotHomeRouterDeps {
   executeMessagePipeline?: (input: {
     bot: BotRouterBotMeta
     event: BotRouterEvent
+    trustedDirectUser?: boolean
     budget: TaskBudgetController
     onEffect: (durable?: boolean) => void
     onRevision: (revision: string) => void
-    homeSend: (payload: unknown) => Promise<unknown>
-    homeReply: (payload: unknown) => Promise<unknown>
+    sessionsSend: (payload: BotSessionSendInput) => Promise<BotSessionSendResult>
+    homePost: (payload: unknown) => Promise<unknown>
   }) => Promise<{ stopped: boolean; pipelineError?: boolean; error?: string }>
   onSessionSettled?: (input: {
     botId: string
@@ -260,8 +288,8 @@ export function isSessionCompatibleForReuse(
   if (binding.harnessId !== expected.runtime.harnessId) return false
   if ((binding.providerId ?? undefined) !== expected.runtime.providerId) return false
   if ((binding.modelId ?? undefined) !== expected.runtime.model) return false
-  if (binding.runtimeConfigId !== expected.runtime.runtimeConfigId) return false
-  if (binding.runtimeRevision !== expected.runtime.runtimeRevision) return false
+  if ((binding.runtimeConfigId ?? 'default') !== expected.runtime.runtimeConfigId) return false
+  if (binding.runtimeRevision && binding.runtimeRevision !== expected.runtime.runtimeRevision) return false
   if (expected.accessScope && binding.accessScope && binding.accessScope !== expected.accessScope) return false
   return true
 }

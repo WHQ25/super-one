@@ -116,6 +116,9 @@ const SUPERONE_READ_NAMES = new Set<string>([
   'computer_zoom',
   'computer_query',
   'computer_wait_for',
+  'bot_home_read',
+  'bot_session_list',
+  'bot_session_read',
 ])
 
 export function classifyHostActionTool(name: string): {

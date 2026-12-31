@@ -35,7 +35,7 @@ import { HOST_ACTION_TERMINAL_DESCRIPTORS } from '@superone/shared/environment/h
 import { HOST_ACTION_AUTOMATION_DESCRIPTORS } from '@superone/shared/environment/host-action-automation-descriptors'
 import { HOST_ACTION_MINIAPP_DESCRIPTORS } from '@superone/shared/environment/host-action-miniapp-descriptors'
 import { HOST_ACTION_SETUP_DESCRIPTORS } from '@superone/shared/environment/host-action-setup-descriptors'
-import { HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
+import { HOST_ACTION_BOT_HOME_DESCRIPTORS, HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
 import { withMeshTargets, type HostActionSuperoneToolDescriptor } from '@superone/shared/environment/host-action-superone-descriptors'
 import { WIDGET_SAVE_DESCRIPTOR } from '@superone/shared/environment/host-action-widget-descriptors'
 import type { SessionBotOwner } from '@superone/runtime/session'
@@ -146,6 +146,7 @@ export interface RegisterHostActionToolsOptions {
   mesh?: MeshToolAdvertisement
   nodeHome?: string
   useLocalHostTools?: (sessionId: string) => boolean
+  omitWidgetShow?: boolean
 }
 
 function toolResultJson(value: unknown, isError = false) {
@@ -179,6 +180,8 @@ export function createHostActionMcpServer(
   const server = new McpServer({ name: 'superone-host-action', version: '1.0.0' })
   const memory = opts?.memory ?? new InteractionMemoryStore()
   const mesh = opts?.mesh?.()
+  const owner = opts?.resolveBotOwner?.(superoneSessionId)
+  const isBotHome = owner?.role === 'home'
   registerHostActionTools(server, superoneSessionId, requestHostAction, {
     resolveHarnessId: opts?.resolveHarnessId,
     memory,
@@ -186,6 +189,7 @@ export function createHostActionMcpServer(
     mesh,
     nodeHome: opts?.nodeHome,
     useLocalHostTools: opts?.useLocalHostTools,
+    omitWidgetShow: isBotHome,
   })
   const memoryFor = () => {
     const actor = opts?.resolveActor?.(superoneSessionId)
@@ -199,13 +203,12 @@ export function createHostActionMcpServer(
   if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal, mesh !== undefined)
   if (opts?.automation) registerNodeAutomationTools(server, superoneSessionId, opts.automation, mesh !== undefined)
   if (opts?.miniApp) registerNodeMiniAppTools(server, superoneSessionId, opts.miniApp, mesh !== undefined)
-  const owner = opts?.resolveBotOwner?.(superoneSessionId)
   if (owner && owner.role !== 'work') {
     registerBotHostTools(server, superoneSessionId, requestHostAction)
+    if (isBotHome) registerBotHomeExplicitHostTools(server, superoneSessionId, requestHostAction)
     if (opts?.botWork) registerBotWorkTool(server, superoneSessionId, opts.botWork)
     if (opts?.botToolsReload) registerBotToolsReloadTool(server, superoneSessionId, opts.botToolsReload)
   }
-  // A bot keeps widget templates of its own in its home here, so every session of a bot may save one.
   if (owner) registerHostTool(server, superoneSessionId, requestHostAction, WIDGET_SAVE_DESCRIPTOR, 'unsafe')
   if (opts?.collab) {
     registerNodeCollabTools(
@@ -214,6 +217,7 @@ export function createHostActionMcpServer(
       opts.externalMailbox || opts.mailboxHost
         ? forwardExternalMailboxCollab(opts.collab, requestHostAction, opts.externalMailbox, opts.mailboxHost)
         : opts.collab,
+      { omitSuggestTask: isBotHome },
     )
   }
   return server
@@ -243,8 +247,8 @@ export function registerHostActionTools(
   opts?: RegisterHostActionToolsOptions,
 ): void {
   for (const tool of advertisedHostTools(listHostActionSuperoneTools(), opts?.mesh)) {
-    // Defensive: catalog already excludes node-local tools.
     if (isNodeLocalSuperoneTool(tool.name)) continue
+    if (opts?.omitWidgetShow && tool.name === 'widget_show') continue
     const inputSchema = jsonSchemaToZodShape(tool.inputSchema)
     server.registerTool(
       tool.name,
@@ -337,6 +341,21 @@ function registerBotWorkTool(server: McpServer, superoneSessionId: string, answe
       return collabErrorResult(err)
     }
   })
+}
+
+const BOT_HOME_EXPLICIT_REPLAY: Record<string, HostActionReplayPolicy> = {
+  bot_home_read: 'safe',
+  bot_home_post: 'unsafe',
+  bot_session_list: 'safe',
+  bot_session_read: 'safe',
+  bot_session_handoff: 'unsafe',
+}
+
+function registerBotHomeExplicitHostTools(server: McpServer, superoneSessionId: string, requestHostAction: HostActionRequestFn): void {
+  for (const tool of HOST_ACTION_BOT_HOME_DESCRIPTORS) {
+    const replayPolicy = BOT_HOME_EXPLICIT_REPLAY[tool.name]
+    if (replayPolicy) registerHostTool(server, superoneSessionId, requestHostAction, tool, replayPolicy)
+  }
 }
 
 function registerBotHostTools(server: McpServer, superoneSessionId: string, requestHostAction: HostActionRequestFn): void {
@@ -461,8 +480,9 @@ export function registerNodeCollabTools(
   server: McpServer,
   superoneSessionId: string,
   collab: NodeCollabToolHandlers,
+  opts?: { omitSuggestTask?: boolean },
 ): void {
-  if (collab.suggestTask) {
+  if (collab.suggestTask && !opts?.omitSuggestTask) {
     const descriptor = collabDescriptor('session_suggest_task')
     server.registerTool('session_suggest_task', { description: descriptor.description, inputSchema: jsonSchemaToZodShape(descriptor.inputSchema) }, async args => {
       try { return toolResultJson(await collab.suggestTask!(superoneSessionId, args)) }

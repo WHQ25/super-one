@@ -14,7 +14,7 @@ vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordS
 
 import { ensureBotsSchema, getBotSessionControl, markBotSession, markGrantsBotParent } from '../db/db-bots'
 import { BotService } from './bot-service'
-import { handbackBotWorkSession, takeOverBotWorkSession } from './bot-work'
+import { handbackBotWorkSession, setBotWorkControlChangeListener, takeOverBotWorkSession } from './bot-work'
 
 let db: Database.Database
 let home: string
@@ -142,5 +142,69 @@ describe('bot work session takeover and handback', () => {
     const homeThread = bots.ensureHomeThread(bot.id)
     await expect(takeOverBotWorkSession(bots, homeThread.sessionId)).rejects.toThrow(/Not a bot work session/)
     await expect(handbackBotWorkSession(bots, homeThread.sessionId)).rejects.toThrow(/Not a bot work session/)
+  })
+
+  it('hands back a taken-over work session to its original supervising Home session A even after peer Home sessions B and C exist', async () => {
+    const bots = makeService()
+    const bot = bots.create({ spec, skipGreeting: true })
+    const homeA = bots.ensureHomeThread(bot.id)
+    const homeB = bots.createHomeSession(bot.id)
+    const homeC = bots.createHomeSession(bot.id)
+    expect(homeB.sessionId).not.toBe(homeA.sessionId)
+    expect(homeC.sessionId).not.toBe(homeB.sessionId)
+
+    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('p1', '/work/app', 'app', '2026-01-01')").run()
+    db.prepare("INSERT INTO sessions (id, project_id, title, created_at) VALUES ('work-a', 'p1', 'Worker A', '2026-01-02')").run()
+    markBotSession('work-a', { botId: bot.id, role: 'work' })
+
+    const store = new CollaborationStore(db)
+    const grantId = store.createGrant({
+      kind: 'spawn',
+      parentSessionId: homeA.sessionId,
+      childSessionId: 'work-a',
+      agentId: 'claude',
+      config: { launchId: 'launch-a', title: 'Worker A' },
+    })
+    store.markStarted(grantId)
+    markGrantsBotParent(homeA.sessionId, ['launch-a'], bot.id)
+
+    const controlEvents: Array<Record<string, unknown>> = []
+    setBotWorkControlChangeListener((ev) => {
+      controlEvents.push(ev as unknown as Record<string, unknown>)
+    })
+    try {
+      await takeOverBotWorkSession(bots, 'work-a')
+      expect(sent.at(-1)?.sessionId).toBe(homeA.sessionId)
+
+      await handbackBotWorkSession(bots, 'work-a', 'resume note')
+      const reattached = store.spawnGrantForChild('work-a')
+      expect(reattached?.parent_session_id).toBe(homeA.sessionId)
+      expect(sent.at(-1)?.sessionId).toBe(homeA.sessionId)
+      expect(controlEvents.map((e) => e.reason)).toEqual(['takeover', 'handback'])
+      expect(controlEvents[1]?.newParentSessionId).toBe(homeA.sessionId)
+    } finally {
+      setBotWorkControlChangeListener(null)
+    }
+  })
+
+  it('never falls through to a user-authored Home forward when taking over a work session with no authorized active parent', async () => {
+    const bots = makeService()
+    const bot = bots.create({ spec, skipGreeting: true })
+    const homeForwardCalls: string[] = []
+    bots.setLifecycleListener({
+      forwardHome: async ({ content }) => {
+        homeForwardCalls.push(content)
+        return { sessionId: null, entryId: 'e-unexpected', requestId: 'r-unexpected' }
+      },
+    })
+
+    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('p1', '/work/app', 'app', '2026-01-01')").run()
+    db.prepare("INSERT INTO sessions (id, project_id, title, created_at) VALUES ('work-orphan', 'p1', 'Orphan Worker', '2026-01-02')").run()
+    markBotSession('work-orphan', { botId: bot.id, role: 'work' })
+
+    const res = await takeOverBotWorkSession(bots, 'work-orphan')
+    expect(res).toEqual({ botControl: 'user' })
+    expect(sent).toHaveLength(0)
+    expect(homeForwardCalls).toHaveLength(0)
   })
 })

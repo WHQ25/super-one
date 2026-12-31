@@ -1,4 +1,4 @@
-import { redactText } from './bot-learning-context'
+import { redactSecrets, redactText } from './bot-learning-context'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,10 +23,15 @@ import type {
   BotBehaviorViewRef,
   BotBehaviorsSummary,
   BotBehaviorsView,
+  BotContextInspectResult,
   BotPipelineEventType,
   BotPipelineManifest,
   BotPipelineNode,
   BotPipelineStep,
+  BotSessionListItem,
+  BotSessionReadResult,
+  BotSessionSendInput,
+  BotSessionSendResult,
 } from '@superone/shared/bot-program'
 import { flattenPipelineNodes, isPipelineParallel, normalizePipelineNode } from '@superone/shared/bot-program'
 import {
@@ -99,22 +104,33 @@ export interface BotBehaviorsServiceDeps {
     bot: BotBehaviorBotMeta,
     input: { prompt: string; choices: string[]; context?: string },
   ) => Promise<{ choice: string | null; unresolved: boolean }>
-  homeSend?: (input: { bot: BotBehaviorBotMeta; event: unknown; payload: unknown }) => Promise<unknown>
-  homeReply?: (input: { bot: BotBehaviorBotMeta; event: unknown; payload: unknown }) => Promise<unknown>
+  homePost?: (input: { bot: BotBehaviorBotMeta; event: unknown; payload: unknown }) => Promise<unknown>
   homeRead?: (input: {
     bot: BotBehaviorBotMeta
     limit?: number
   }) => Promise<BotBehaviorHomeReadResult> | BotBehaviorHomeReadResult
+  sessionsList?: (input: {
+    bot: BotBehaviorBotMeta
+    role?: string
+    parentSessionId?: string
+    limit?: number
+  }) => Promise<BotSessionListItem[]> | BotSessionListItem[]
+  sessionInspect?: (input: {
+    bot: BotBehaviorBotMeta
+    sessionId: string
+  }) => Promise<BotContextInspectResult | null>
   sessionRead?: (input: {
     bot: BotBehaviorBotMeta
     sessionId: string
+    roles?: string[]
     limit?: number
-  }) => Promise<{
-    sessionId: string
-    role?: string
-    messages: Array<{ role: string; text: string }>
-    reactions?: BotBehaviorReactionSummary[]
-  } | null>
+    includeFirst?: boolean
+  }) => Promise<BotSessionReadResult | null>
+  sessionsSend?: (input: {
+    bot: BotBehaviorBotMeta
+    event: unknown
+    payload: BotSessionSendInput
+  }) => Promise<BotSessionSendResult>
   sessionSpawn?: (input: {
     bot: BotBehaviorBotMeta
     title?: string
@@ -144,8 +160,8 @@ export interface PipelineExecutionHooks {
   invocationId?: string
   onRevision?: (revision: string) => void
   onEffect?: (durable?: boolean) => void
-  homeSend?: (payload: unknown) => Promise<unknown>
-  homeReply?: (payload: unknown) => Promise<unknown>
+  homePost?: (payload: unknown) => Promise<unknown>
+  sessionsSend?: (payload: BotSessionSendInput) => Promise<BotSessionSendResult>
 }
 
 export interface PipelineExecutionResult {
@@ -168,6 +184,12 @@ function countAgentSkills(homePath: string): number {
   }
 }
 
+// A decision can use another provider. Keep the routing budget intact while
+// masking recognizable credentials in the request and its history.
+function decisionInput<T extends { context?: string }>(input: T): T {
+  return input.context ? { ...input, context: redactSecrets(input.context) } : input
+}
+
 export class BotBehaviorsService {
   private readonly lastTests = new Map<string, { ok: boolean; error?: string }>()
   private readonly activeErrors = new Map<string, string>()
@@ -187,6 +209,19 @@ export class BotBehaviorsService {
   getMode(botId: string): BotBehaviorMode {
     const raw = getBotKv(this.deps.db(), botId, BEHAVIORS_MODE_KV_KEY)
     return raw === 'default' ? 'default' : 'custom'
+  }
+
+  async hasEventSubscription(botId: string, eventType: BotPipelineEventType): Promise<boolean> {
+    const bot = this.deps.resolveBot(botId)
+    if (!bot) return false
+    const behaviorsDir = botBehaviorsDir(bot.homePath)
+    if (!existsSync(behaviorsDir)) return false
+    const runtimeDir = await resolveBehaviorRuntimeDir(bot.homePath, this.getMode(botId))
+    const manifestResult = readPipelineManifest(runtimeDir)
+    if (!manifestResult.ok) return false
+    const steps = manifestResult.value[eventType]
+    if (!steps || steps.length === 0) return false
+    return flattenPipelineNodes(steps).some((node) => node.enabled !== false)
   }
 
   private testKey(botId: string, scope: 'behaviors' | 'actions', file: string): string {
@@ -219,6 +254,7 @@ export class BotBehaviorsService {
           actionsDir: workspaceActionsDir,
           ...(bot.userPath ? { userPath: bot.userPath } : {}),
           ...(bot.machinePath ? { machinePath: bot.machinePath } : {}),
+          reviewEnabled: bot.reviewEnabled === true,
           hasDecisionModel: Boolean(bot.spec.decisionModel || bot.spec.decisionModels?.length),
         }),
       },
@@ -250,14 +286,14 @@ export class BotBehaviorsService {
         models: async () => [bot.spec.decisionModel, ...(bot.spec.decisionModels ?? [])].filter(Boolean),
         boolean: async (input: { prompt: string; context?: string }) => {
           const res = this.deps.decisionBoolean
-            ? await this.deps.decisionBoolean(bot, input)
+            ? await this.deps.decisionBoolean(bot, decisionInput(input))
             : { answer: null, unresolved: true }
           trace.push({ kind: 'decision', target: 'boolean' })
           return res
         },
         choose: async (input: { prompt: string; choices: string[]; context?: string }) => {
           const res = this.deps.decisionChoose
-            ? await this.deps.decisionChoose(bot, input)
+            ? await this.deps.decisionChoose(bot, decisionInput(input))
             : { choice: null, unresolved: true }
           trace.push({ kind: 'decision', target: 'choose' })
           return res
@@ -297,28 +333,49 @@ export class BotBehaviorsService {
             ...(res.reactions && res.reactions.length > 0 ? { reactions: res.reactions } : {}),
           }
         },
-        send: async (payload: unknown) => {
+        post: async (payload: unknown) => {
           assertActive()
           hooks?.onEffect?.()
-          trace.push({ kind: 'home.send', target: 'send' })
-          if (hooks?.homeSend) return hooks.homeSend(payload)
-          if (!this.deps.homeSend) return { status: 'skipped', reason: 'home_send_unavailable' }
-          return this.deps.homeSend({ bot, event, payload })
-        },
-        reply: async (payload: unknown) => {
-          assertActive()
-          hooks?.onEffect?.()
-          trace.push({ kind: 'home.reply', target: 'reply' })
-          if (hooks?.homeReply) return hooks.homeReply(payload)
-          if (!this.deps.homeReply) return { status: 'skipped', reason: 'home_reply_unavailable' }
-          return this.deps.homeReply({ bot, event, payload })
+          trace.push({ kind: 'home.post', target: 'post' })
+          if (hooks?.homePost) return hooks.homePost(payload)
+          if (!this.deps.homePost) return { status: 'skipped', reason: 'home_post_unavailable' }
+          return this.deps.homePost({ bot, event, payload })
         },
       },
       sessions: {
-        read: async (sessionId: string, input?: { limit?: number }) => {
+        list: async (input?: { role?: string; parentSessionId?: string; limit?: number }) => {
+          trace.push({ kind: 'sessions.list', target: input?.role ?? 'home' })
+          if (!this.deps.sessionsList) return []
+          return this.deps.sessionsList({
+            bot,
+            ...(input?.role ? { role: input.role } : {}),
+            ...(input?.parentSessionId ? { parentSessionId: input.parentSessionId } : {}),
+            ...(input?.limit !== undefined ? { limit: input.limit } : {}),
+          })
+        },
+        inspect: async (sessionId: string) => {
+          trace.push({ kind: 'sessions.inspect', target: sessionId })
+          if (!this.deps.sessionInspect) return null
+          return this.deps.sessionInspect({ bot, sessionId })
+        },
+        read: async (sessionId: string, input?: { roles?: string[]; limit?: number; includeFirst?: boolean }) => {
           trace.push({ kind: 'sessions.read', target: sessionId })
           if (!this.deps.sessionRead) return null
-          return this.deps.sessionRead({ bot, sessionId, limit: input?.limit })
+          return this.deps.sessionRead({
+            bot,
+            sessionId,
+            ...(input?.roles ? { roles: input.roles } : {}),
+            ...(input?.limit !== undefined ? { limit: input.limit } : {}),
+            ...(input?.includeFirst !== undefined ? { includeFirst: input.includeFirst } : {}),
+          })
+        },
+        send: async (payload: BotSessionSendInput) => {
+          assertActive()
+          hooks?.onEffect?.()
+          trace.push({ kind: 'sessions.send', target: payload?.target?.kind ?? 'new' })
+          if (hooks?.sessionsSend) return hooks.sessionsSend(payload)
+          if (!this.deps.sessionsSend) throw new Error('Session dispatch unavailable')
+          return this.deps.sessionsSend({ bot, event, payload })
         },
         spawn: async (input: {
           title?: string
@@ -482,7 +539,12 @@ export class BotBehaviorsService {
       return { runs, stopped: false, ...(firstError ? { firstError } : {}) }
     }
 
-    const result = await runSequence(manifestResult.value[eventType] ?? [], {})
+    const steps = manifestResult.value[eventType]
+    if (!steps || steps.length === 0) {
+      return { eventType, stopped: false, runs: [] }
+    }
+
+    const result = await runSequence(steps, {})
 
     if (!result.firstError && this.activeErrors.has(botId) && result.runs.every((r) => r.status !== 'failed')) {
       this.activeErrors.delete(botId)
@@ -524,7 +586,7 @@ export class BotBehaviorsService {
     const manifestResult = readPipelineManifest(displayDir)
     const pipeline: BotPipelineManifest = manifestResult.ok
       ? manifestResult.value
-      : { message: [], session_settled: [] }
+      : {}
     const logs = listBotBehaviorLogs(this.deps.db(), botId, { limit: 200 })
     const latestByEventAndId = new Map<string, BotBehaviorRunLog>()
     for (const log of logs) {
@@ -680,6 +742,7 @@ export class BotBehaviorsService {
         actionsDir: botActionsDir(bot.homePath),
         ...(bot.userPath ? { userPath: bot.userPath } : {}),
         ...(bot.machinePath ? { machinePath: bot.machinePath } : {}),
+        reviewEnabled: bot.reviewEnabled === true,
         hasDecisionModel: Boolean(bot.spec.decisionModel || bot.spec.decisionModels?.length),
       },
     })
@@ -710,6 +773,7 @@ export class BotBehaviorsService {
         actionsDir: botActionsDir(bot.homePath),
         ...(bot.userPath ? { userPath: bot.userPath } : {}),
         ...(bot.machinePath ? { machinePath: bot.machinePath } : {}),
+        reviewEnabled: bot.reviewEnabled === true,
         hasDecisionModel: Boolean(bot.spec.decisionModel || bot.spec.decisionModels?.length),
       },
     })

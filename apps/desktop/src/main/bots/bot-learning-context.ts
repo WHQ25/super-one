@@ -138,10 +138,14 @@ export function readRecentReactionSummaries(botId: string, sessionId: string, li
   }
 }
 
-export function redactText(input: string): string {
+export function redactSecrets(input: string): string {
   let out = input
   for (const pattern of SECRET_PATTERNS) {
     out = out.replace(pattern, '[REDACTED]')
   }
-  return out.slice(0, 2000)
+  return out
+}
+
+export function redactText(input: string): string {
+  return redactSecrets(input).slice(0, 2000)
 }

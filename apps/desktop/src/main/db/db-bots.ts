@@ -7,8 +7,8 @@ import { purgeBotHomeRows } from './db-bot-home'
 /**
  * Bots on this desktop (docs/features/bots.md). A bot's home is a `projects`
  * row with `owner_bot_id` set, which no project list shows; its sessions carry
- * `bot_id` and `bot_role`. The Home Thread is never a stored pointer: it is the
- * bot's newest `bot_role = 'home'` session.
+ * `bot_id` and `bot_role`. A bot can have several Home sessions. Its
+ * visible conversation is stored separately in bot_home_entries.
  *
  * The DDL lives here so the migration and the tests build the same schema.
  */
@@ -859,33 +859,31 @@ export function homeThreadUnread(): Map<string, { sessionId: string; unread: num
   return new Map(rows.map((row) => [row.bot_id, { sessionId: row.id, unread: Number(row.bot_unread ?? 0) }]))
 }
 
-export function homeThreadLatestReplyPreviews(sessionIds: readonly string[]): Map<string, string> {
-  const unique = [...new Set(sessionIds.filter(Boolean))]
-  const previews = new Map<string, string>()
-  if (!unique.length) return previews
+export interface BotHomeSummary {
+  preview?: string
+  unread: number
+}
+
+/** Sidebar and contact search share the public conversation across all Home sessions. */
+export function botHomeSummaries(botId?: string): Map<string, BotHomeSummary> {
   const db = getDb()
-  try {
-    const placeholders = unique.map(() => '?').join(',')
-    const rows = db.prepare(`
-      SELECT session_id, content_json FROM chat_messages
-      WHERE session_id IN (${placeholders})
-        AND role = 'assistant'
-        AND COALESCE(provider_id, '') <> 'system'
-      ORDER BY sort_order DESC, rowid DESC
-    `).all(...unique) as Array<{ session_id: string; content_json: string }>
-    for (const row of rows) {
-      if (previews.has(row.session_id)) continue
-      try {
-        const preview = extractReplyPreviewText(JSON.parse(row.content_json))
-        if (preview) previews.set(row.session_id, preview)
-      } catch {
-        // an unparseable message just has no preview
-      }
-    }
-  } catch {
-    // best effort: previews are decoration; the bot list renders without them
-  }
-  return previews
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_homes'").get()) return new Map()
+  const rows = db.prepare(`
+    SELECT h.bot_id,
+      (SELECT e.text FROM bot_home_entries e WHERE e.home_id = h.home_id
+       AND e.author_kind = 'bot' AND e.status = 'completed'
+       ORDER BY e.position DESC LIMIT 1) AS preview,
+      (SELECT COUNT(*) FROM bot_home_entries e WHERE e.home_id = h.home_id
+       AND e.author_kind <> 'user' AND e.position > MAX(
+         COALESCE((SELECT MAX(r.last_position) FROM bot_home_read_positions r WHERE r.home_id = h.home_id), 0),
+         COALESCE((SELECT MAX(u.position) FROM bot_home_entries u WHERE u.home_id = h.home_id AND u.author_kind = 'user'), 0)
+       )) AS unread
+    FROM bot_homes h ${botId ? 'WHERE h.bot_id = ?' : ''}
+  `).all(...(botId ? [botId] : [])) as Array<{ bot_id: string; preview: string | null; unread: number }>
+  return new Map(rows.map((row) => [row.bot_id, {
+    preview: extractReplyPreviewText([{ type: 'text', text: row.preview }]),
+    unread: row.unread,
+  }]))
 }
 
 /** One more message the user has not seen in this Home Thread; false when the session is not one. */

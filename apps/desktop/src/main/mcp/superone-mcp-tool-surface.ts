@@ -61,9 +61,15 @@ import {
 import { abandonHeldDeliveries, collectArtifacts, takeArtifacts, takeHeldDeliveries, type ArtifactRef } from './artifact-registry'
 import type { DeliveryHandle } from '../db/db-session-deliveries'
 import { randomUUID } from 'node:crypto'
-import { BOT_HOME_WORK_TOOL_NAMES, BOT_SESSION_TOOL_NAMES, BOT_TOOL_NAMES } from './superone-mcp-builtin-defs'
+import { BOT_HOME_AGENT_TOOL_NAMES, BOT_HOME_WORK_TOOL_NAMES, BOT_SESSION_TOOL_NAMES, BOT_TOOL_NAMES } from './superone-mcp-builtin-defs'
 import { isBotHomeWorkSession, isBotOwnSession, isMainBotHomeSession } from './bot-tool-registration'
+import {
+  BOT_HOME_DISABLED_SUGGEST_TASK_ERROR,
+  BOT_HOME_DISABLED_WIDGET_SHOW_ERROR,
+  isBotHomeExplicitSession,
+} from './bot-home-tools'
 import { memoryStoreForSession } from '../bots/bot-memory-store'
+import { assertAndRecordActiveSessionToolEffect } from '../bots/bot-home-side-effects'
 import { getBotService } from '../bots/bot-service'
 
 const WIDGET_LIST_TEMPLATES_NAME = 'widget_list_templates'
@@ -74,10 +80,13 @@ export function listSuperoneMcpTools(sessionId: string): SuperoneMcpToolDescript
   const browserAndComputerUseDenied = isCodexBrowserAndComputerUseDenied(sessionId)
   const botTools = isMainBotHomeSession(sessionId)
   const botSessionTools = isBotOwnSession(sessionId)
+  const botHomeExplicit = isBotHomeExplicitSession(sessionId)
   const botHomeWorkTools = !botSessionTools && isBotHomeWorkSession(sessionId, getSessionHost()?.getSession(sessionId)?.projectPath)
   const tools = [
     ...BUILT_IN_SUPERONE_TOOL_DEFS.filter((tool) =>
       (botTools || !BOT_TOOL_NAMES.some((name) => name === tool.name))
+      && (botHomeExplicit || !BOT_HOME_AGENT_TOOL_NAMES.some((name) => name === tool.name))
+      && (!botHomeExplicit || tool.name !== 'session_suggest_task')
       && (
         botSessionTools
         || (botHomeWorkTools && BOT_HOME_WORK_TOOL_NAMES.some((name) => name === tool.name))
@@ -86,8 +95,9 @@ export function listSuperoneMcpTools(sessionId: string): SuperoneMcpToolDescript
     ...(browserAndComputerUseDenied ? [] : getBrowserToolDescriptors()),
     ...getMiniappFixedToolDescriptors() as SuperoneMcpToolDescriptor[],
     ...getMcpAppToolDescriptors(),
-    // The same descriptors a remote node advertises, so the two cannot drift apart.
-    ...HOST_ACTION_WIDGET_DESCRIPTORS,
+    ...(botHomeExplicit
+      ? HOST_ACTION_WIDGET_DESCRIPTORS.filter((tool) => tool.name !== WIDGET_SHOW_NAME)
+      : HOST_ACTION_WIDGET_DESCRIPTORS),
     WIDGET_SAVE_DESCRIPTOR,
   ]
   // Computer Use is opt-in (default off). P0 exposes the 6-tool contract only when enabled.
@@ -163,14 +173,20 @@ export function executeSuperoneMcpTool(
   toolName: string,
   args: Record<string, unknown>,
   signal?: AbortSignal,
-  /**
-   * Owning remote connection when this runs as a Host Action. Only the
-   * files-previewer widget uses it — to reach the node session's live cwd and
-   * stat its files where they live (inline-files-previewer.md §2.2).
-   */
   connectionId?: string,
 ) {
-  return logToolFailure(sessionId, toolName, () => runSuperoneMcpTool(sessionId, toolName, args, signal, connectionId))
+  return logToolFailure(sessionId, toolName, async () => {
+    try {
+      const environmentId = isRemoteSessionCall(connectionId)
+        ? (await import('../environment/environment-host')).getEnvironmentHost().environmentIdOf(connectionId!)
+        : 'local'
+      if (environmentId) assertAndRecordActiveSessionToolEffect(sessionId, toolName, args, environmentId)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { content: [{ type: 'text' as const, text: `Error: ${message}` }], isError: true }
+    }
+    return runSuperoneMcpTool(sessionId, toolName, args, signal, connectionId)
+  })
 }
 
 function localMemoryPlatform(): string | undefined {
@@ -269,6 +285,19 @@ async function runSuperoneMcpTool(
   if (toolName === WIDGET_SAVE_NAME) {
     const projectPath = getSessionHost()?.getSession(sessionId)?.projectPath
     return executeWidgetSaveTool(args, { projectPath, ownTemplates })
+  }
+
+  if (toolName === WIDGET_SHOW_NAME || toolName === 'session_suggest_task') {
+    let remoteEnvId: string | null = null
+    if (isRemoteSessionCall(connectionId)) {
+      const { getEnvironmentHost } = await import('../environment/environment-host')
+      remoteEnvId = getEnvironmentHost().environmentIdOf(connectionId!)
+      if (!remoteEnvId) return { content: [{ type: 'text' as const, text: '[Error] Remote session is unavailable.' }], isError: true }
+    }
+    if (isBotHomeExplicitSession(sessionId, remoteEnvId)) {
+      const text = toolName === WIDGET_SHOW_NAME ? BOT_HOME_DISABLED_WIDGET_SHOW_ERROR : BOT_HOME_DISABLED_SUGGEST_TASK_ERROR
+      return { content: [{ type: 'text' as const, text }], isError: true }
+    }
   }
 
   if (toolName === WIDGET_SHOW_NAME) {

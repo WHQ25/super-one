@@ -1,5 +1,6 @@
 import { INTERACTION_MEMORY_TOOL_DEFS } from '@superone/shared/interaction-memory'
-import { BROWSER_TOOL_NAMES, DEVICE_AGENT_TOOL_NAMES, MCP_APP_TOOL_NAMES, isStaticHostOwnedSuperoneBareName } from '@superone/shared/superone-host-owned-tools'
+import { BROWSER_TOOL_NAMES, DEVICE_AGENT_TOOL_NAMES, MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES, MCP_APP_TOOL_NAMES, isStaticHostOwnedSuperoneBareName } from '@superone/shared/superone-host-owned-tools'
+import { HOST_ACTION_BOT_HOME_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
 import { isNodeLocalSuperoneTool, listHostActionSuperoneTools } from '@superone/shared/environment/host-action-browser-catalog'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getDeviceAgentToolDescriptors } from '../device-agent/tools'
@@ -411,5 +412,30 @@ describe('browser memory registration policy', () => {
       expect(BUILT_IN_SUPERONE_TOOL_NAMES).toContain(def.name)
       expect(isStaticHostOwnedSuperoneBareName(def.name)).toBe(true)
     }
+  })
+
+  it('keeps Bot Home explicit tool descriptors aligned, concise, and correctly classified', () => {
+    const names = HOST_ACTION_BOT_HOME_DESCRIPTORS.map((d) => d.name)
+    expect(names).toEqual([
+      'bot_home_read',
+      'bot_home_post',
+      'bot_session_list',
+      'bot_session_read',
+      'bot_session_handoff',
+    ])
+    for (const def of HOST_ACTION_BOT_HOME_DESCRIPTORS) {
+      expect(BUILT_IN_SUPERONE_TOOL_DEFS.find((d) => d.name === def.name)).toEqual(def)
+      expect(DESKTOP_ONLY_SUPERONE_TOOL_NAMES).toContain(def.name)
+      expect(BUILT_IN_SUPERONE_TOOL_NAMES).toContain(def.name)
+      expect(isStaticHostOwnedSuperoneBareName(def.name)).toBe(true)
+      expect(def.description.length, `${def.name} description length`).toBeLessThanOrEqual(700)
+    }
+    expect(MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES).toContain('bot_home_post')
+    expect(MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES).toContain('bot_session_handoff')
+    expect(classifyHostActionTool('bot_home_read').replayPolicy).toBe('safe')
+    expect(classifyHostActionTool('bot_session_list').replayPolicy).toBe('safe')
+    expect(classifyHostActionTool('bot_session_read').replayPolicy).toBe('safe')
+    expect(classifyHostActionTool('bot_home_post').replayPolicy).toBe('unsafe')
+    expect(classifyHostActionTool('bot_session_handoff').replayPolicy).toBe('unsafe')
   })
 })

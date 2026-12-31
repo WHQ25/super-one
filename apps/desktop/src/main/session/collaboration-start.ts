@@ -1,4 +1,5 @@
 import { getBotRow, grantBotParent, markBotSession } from '../db/db-bots'
+import { getBotService } from '../bots/bot-service'
 import { isBotCheckoutPath } from '../bots/bot-checkouts'
 import { notifyBotList, notifySessionList } from './session-list-watch'
 /**
@@ -441,7 +442,17 @@ async function startSessionAgentImpl(
   const isWorktreeSession = worktreeEnabled || resolve(cwd) !== resolve(projectPath)
   const worktreePath = isWorktreeSession ? cwd : undefined
   createSessionRecord(projectPath, childSessionId, title, isWorktreeSession, gitBranch ?? undefined, worktreePath, providerRowId)
-  if (parentBot) markBotSession(childSessionId, { botId: parentBot.id, role: 'work' })
+  if (parentBot) {
+    markBotSession(childSessionId, { botId: parentBot.id, role: 'work' })
+    getBotService()?.recordWorkSessionCreated({
+      bot: parentBot,
+      sessionId: childSessionId,
+      parentSessionId: grant.parent_session_id,
+      title,
+      ...(config.apiProviderId ? { providerId: config.apiProviderId } : {}),
+      ...(config.model ? { modelId: config.model } : {}),
+    })
+  }
   let child: Session
   const previousActiveId = host.getActiveSession(projectPath)?.id ?? null
   try {

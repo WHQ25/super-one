@@ -1,39 +1,95 @@
+import {
+  BotHomeRemoteConvergence,
+  publishRemoteOutcomeToHome,
+  resolveSettledAttribution,
+} from './bot-home-remote-convergence'
+import { behaviorPostInput, publishBotHomePost } from './bot-home-publication'
+import { randomUUID } from 'node:crypto'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import type { BotSpec } from '@superone/shared/bot'
+import type { BotHomeId, BotHomePrincipal, QualifiedSessionRef } from '@superone/shared/bot-home'
 import type {
-  BotHomeArtifactRef,
-  BotHomeEntry,
-  BotHomeId,
-  BotHomePrincipal,
-  QualifiedSessionRef,
-} from '@superone/shared/bot-home'
-import type {
+  BotMessageRoutedEvent,
   BotProgramRunHandle,
   BotRouterEvent,
   BotRuntimeCapabilityView,
+  BotSessionSendTarget,
   BotSessionSettledEvent,
-  BotUsageSnapshot,
 } from '@superone/shared/bot-program'
 import { TaskBudgetController } from '@superone/runtime/bot'
 import { estimateTokens } from '../decision/decide'
-import { getBotKv, listBotSessionRoles, saveBotSessionRole, setBotKv } from '../db/db-bot-home'
+import { listBotSessionRoles, saveBotSessionRole } from '../db/db-bot-home'
 
-import { resolveEffectiveRuntime, type BotRouterBotMeta, type EffectiveBotRuntime, type BotHomeRouterDeps, computeRuntimeRevision } from './bot-router-runtime'
+import {
+  resolveEffectiveRuntime,
+  type BotRouterBotMeta,
+  type EffectiveBotRuntime,
+  type BotHomeRouterDeps,
+  computeRuntimeRevision,
+} from './bot-router-runtime'
 export * from './bot-router-runtime'
 
 export class BotHomeRouter {
   private readonly internalHandoffs = new Set<string>()
   private readonly taskBudgets = new Map<string, TaskBudgetController>()
-  private readonly activeReplyWriters = new Map<string, { entryId: string; writerToken: string }>()
   private readonly pendingHomeQuestions = new Map<string, { taskId?: string; resolve: (answer: unknown) => void; reject: (err: Error) => void }>()
   private readonly activeRemoteRuns = new Map<string, BotRouterBotMeta>()
   private readonly activeRemoteInvocations = new Map<string, BotRouterBotMeta>()
   private readonly executedRuntimeByInvocation = new Map<string, EffectiveBotRuntime>()
-  private readonly remoteEventCursors = new Map<string, number>()
-  private readonly remoteConvergenceTimers = new Map<string, ReturnType<typeof setInterval>>()
-  private readonly remoteCatchUpInFlight = new Set<string>()
+  private readonly remote: BotHomeRemoteConvergence
+  private readonly botIntakeQueues = new Map<string, Promise<unknown>>()
 
-  constructor(private readonly deps: BotHomeRouterDeps) {}
+  constructor(private readonly deps: BotHomeRouterDeps) {
+    this.remote = new BotHomeRemoteConvergence(deps, this.activeRemoteRuns)
+  }
+
+  private serializeBotIntake<T>(botId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.botIntakeQueues.get(botId) ?? Promise.resolve()
+    const next = prev.catch(() => undefined).then(fn)
+    this.botIntakeQueues.set(botId, next)
+    const cleanup = () => {
+      if (this.botIntakeQueues.get(botId) === next) this.botIntakeQueues.delete(botId)
+    }
+    next.then(cleanup, cleanup)
+    return next
+  }
+
+  private emitMessageRouted(input: {
+    bot: BotRouterBotMeta
+    homeId: BotHomeId
+    requestId: string
+    entryId: string
+    sessionId: string
+    reason: 'dispatch' | 'handoff'
+    ownerGeneration: number
+    previousSessionId?: string
+    transferReason?: string
+  }): void {
+    const eventId = `evt_routed_${input.requestId}_g${input.ownerGeneration}_${input.sessionId}`
+    try {
+      const existing = this.deps.db()
+        .prepare('SELECT 1 FROM bot_event_deliveries WHERE event_id = ?')
+        .get(eventId)
+      if (existing) return
+    } catch { /* The dispatcher also checks the durable event ID. */ }
+    const event: BotMessageRoutedEvent = {
+      type: 'message_routed',
+      eventId,
+      botId: input.bot.botId,
+      homeId: input.homeId,
+      environmentId: input.bot.environmentId,
+      occurredAt: new Date().toISOString(),
+      sessionId: input.sessionId,
+      role: 'home',
+      correlationId: input.requestId,
+      requestId: input.requestId,
+      entryId: input.entryId,
+      reason: input.reason,
+      ...(input.previousSessionId ? { previousSessionId: input.previousSessionId } : {}),
+      ...(input.transferReason ? { transferReason: input.transferReason } : {}),
+    }
+    this.deps.onMessageRouted?.(event)
+  }
 
   deliverInteractionAnswer(questionId: string, answer: unknown): boolean {
     const waiter = this.pendingHomeQuestions.get(questionId)
@@ -146,7 +202,7 @@ export class BotHomeRouter {
     const sessionId = input.sessionId.trim()
     if (!sessionId) return null
     const bot = this.deps.resolveBot(input.botId)
-    if (!bot || !bot.reviewEnabled) return null
+    if (!bot) return null
     if (bot.environmentId !== 'local') throw Object.assign(new Error('Remote learning is unavailable'), {code:'capability_unavailable'})
     const now = new Date().toISOString()
     const revision = await this.deps.onSessionSettled?.({
@@ -182,26 +238,30 @@ export class BotHomeRouter {
     return ctrl
   }
 
-  private ensureReplyWriter(botId: string, event: Pick<BotRouterEvent, 'requestId' | 'entryId' | 'taskId' | 'invocationId'>): { entryId: string; writerToken: string } {
-    const existing = this.activeReplyWriters.get(event.invocationId)
-    if (existing) return existing
-    const created = this.deps.home.beginReply({
-      botId,
-      requestId: event.requestId,
-      replyToEntryId: event.entryId,
-      taskId: event.taskId,
-      invocationId: event.invocationId,
-    })
-    const pair = { entryId: created.entry.entryId, writerToken: created.writerToken }
-    this.activeReplyWriters.set(event.invocationId, pair)
-    return pair
-  }
-
   private async executeAgentHandoff(
     bot: BotRouterBotMeta,
     event: BotRouterEvent,
-    options?: { taskId?: string; runtimeId?: string; newContext?: boolean; contextMode?: 'auto' | 'all' | 'none'; contextIds?: string[] },
-  ): Promise<{ kind: 'agent_handoff'; sessionRef: QualifiedSessionRef; invocationId: string; entryId: string; text?: string }> {
+    options?: {
+      taskId?: string
+      runtimeId?: string
+      target?: BotSessionSendTarget
+      requestedTargetKind?: BotSessionSendTarget['kind']
+      newContext?: boolean
+      contextMode?: 'auto' | 'all' | 'none'
+      contextIds?: string[]
+      routedReason?: 'dispatch' | 'handoff'
+      previousSessionId?: string
+      transferReason?: string
+      ownerGeneration?: number
+    },
+  ): Promise<{ kind: 'agent_handoff'; sessionRef: QualifiedSessionRef; invocationId: string; entryId: string; text?: string; forkFallbackUsed?: boolean }> {
+    const capabilityCheck = await this.deps.checkExplicitHostCapability?.(bot)
+    if (capabilityCheck && !capabilityCheck.supported) {
+      throw Object.assign(
+        new Error(capabilityCheck.reason || `Host ${bot.environmentId} does not support explicit Bot Home mode.`),
+        { code: 'capability_unavailable' },
+      )
+    }
     const runtime = resolveEffectiveRuntime(bot, options?.runtimeId)
     this.executedRuntimeByInvocation.set(event.invocationId, runtime)
     const availability = this.deps.isRuntimeAvailable?.(bot, runtime)
@@ -218,11 +278,53 @@ export class BotHomeRouter {
       throw Object.assign(new Error(reserved.reason), { code: reserved.code })
     }
 
-    const writer = this.ensureReplyWriter(bot.botId, event)
+    const expectedGeneration = options?.ownerGeneration ?? this.deps.home.getRequest(event.requestId)?.ownerGeneration ?? 1
+    const isStillOwner = () => {
+      const current = this.deps.home.getRequest(event.requestId)
+      return !current || (current.ownerGeneration ?? 1) === expectedGeneration
+    }
+
     const newContext = options?.newContext === true || event.newContext === true || event.text.trim() === '/new'
+    const resolvedTarget: BotSessionSendTarget = options?.target ?? { kind: 'new' }
     this.internalHandoffs.add(event.invocationId)
     let completed = false
     let reportedError: string | null = null
+    let assignedRecorded = false
+    let acceptanceRecorded = false
+    const recordAssignment = (sessionRef: QualifiedSessionRef) => {
+      if (assignedRecorded || !isStillOwner()) return
+      assignedRecorded = true
+      this.deps.home.assignRequestSession(event.requestId, sessionRef)
+      this.deps.home.linkTaskSession(taskId, sessionRef, true)
+      this.emitMessageRouted({
+        bot,
+        homeId: event.homeId,
+        requestId: event.requestId,
+        entryId: event.entryId,
+        sessionId: sessionRef.sessionId,
+        reason: options?.routedReason ?? 'dispatch',
+        ownerGeneration: expectedGeneration,
+        ...(options?.previousSessionId ? { previousSessionId: options.previousSessionId } : {}),
+        ...(options?.transferReason ? { transferReason: options.transferReason } : {}),
+      })
+    }
+    const recordAcceptance = (sessionRef: QualifiedSessionRef) => {
+      if (acceptanceRecorded || !isStillOwner()) return
+      recordAssignment(sessionRef)
+      acceptanceRecorded = true
+      this.deps.home.markInvocationHandoffAccepted(event.invocationId, sessionRef)
+      const userEntry = this.deps.home.getUserEntryForRequest(event.requestId)
+      this.deps.onDestinationAccepted?.({
+        botId: bot.botId,
+        sessionId: sessionRef.sessionId,
+        targetKind: options?.requestedTargetKind ?? resolvedTarget.kind,
+        acceptedAt: new Date().toISOString(),
+        isCorrection: options?.routedReason === 'handoff',
+        requestId: event.requestId,
+        entryPosition: userEntry?.position ?? 0,
+        ownerGeneration: expectedGeneration,
+      })
+    }
     try {
       if (budget.signal.aborted || this.deps.home.getInvocationStatus(event.invocationId) === 'cancelled') {
         throw Object.assign(new Error('Invocation cancelled'), { code: 'cancelled' })
@@ -231,56 +333,39 @@ export class BotHomeRouter {
         bot,
         event,
         runtime,
+        target: resolvedTarget,
         newContext,
         ...(options?.contextMode ? { contextMode: options.contextMode } : {}),
         ...(options?.contextIds ? { contextIds: options.contextIds } : {}),
+        ...(options?.routedReason ? { routedReason: options.routedReason } : {}),
         invocationId: event.invocationId,
         taskId,
-        writerToken: writer.writerToken,
-        replyEntryId: writer.entryId,
         signal: budget.signal,
-        onHandoffAccepted: (sessionRef) => {
-          this.deps.home.markInvocationHandoffAccepted(event.invocationId, sessionRef)
-        },
-        onDelta: (delta) => {
-          this.deps.home.updateReply({
-            entryId: writer.entryId,
-            writerToken: writer.writerToken,
-            appendDelta: delta,
-          })
-        },
-        onProgress: (progress) => {
-          this.deps.home.updateReply({
-            entryId: writer.entryId,
-            writerToken: writer.writerToken,
-            progress,
-          })
-        },
+        onSessionAssigned: recordAssignment,
+        onHandoffAccepted: recordAcceptance,
+        onDelta: () => {},
+        onProgress: () => {},
         onComplete: (done) => {
           completed = true
           reserved.reservation.release(done.usage)
-          this.deps.home.finishReply({
-            entryId: writer.entryId,
-            writerToken: writer.writerToken,
-            status: 'completed',
-            ...(done.text !== undefined ? { text: done.text } : {}),
-            ...(done.artifacts?.length ? { artifacts: done.artifacts } : {}),
-          })
-          this.deps.home.linkTaskSession(taskId, done.sessionRef, true)
+          recordAcceptance(done.sessionRef)
         },
         onError: (message) => {
           completed = true
           reportedError = message
           reserved.reservation.release()
-          this.deps.home.finishReply({
-            entryId: writer.entryId,
-            writerToken: writer.writerToken,
-            status: 'failed',
-            text: message,
-          })
         },
       })
 
+      if (!isStillOwner()) {
+        reserved.reservation.release(dispatchResult.usage ?? { pricingKnown: false, costUsd: null })
+        return {
+          kind: 'agent_handoff',
+          sessionRef: dispatchResult.sessionRef,
+          invocationId: event.invocationId,
+          entryId: event.entryId,
+        }
+      }
       if (reportedError !== null) {
         throw Object.assign(new Error(reportedError), { code: 'turn_failed' })
       }
@@ -288,15 +373,8 @@ export class BotHomeRouter {
         throw Object.assign(new Error('Invocation cancelled'), { code: 'cancelled' })
       }
       if (!completed) {
-        this.deps.home.markInvocationHandoffAccepted(event.invocationId, dispatchResult.sessionRef)
+        recordAcceptance(dispatchResult.sessionRef)
         reserved.reservation.release(dispatchResult.usage ?? { pricingKnown: false, costUsd: null })
-        this.deps.home.finishReply({
-          entryId: writer.entryId,
-          writerToken: writer.writerToken,
-          status: 'completed',
-          ...(dispatchResult.text !== undefined ? { text: dispatchResult.text } : {}),
-        })
-        this.deps.home.linkTaskSession(taskId, dispatchResult.sessionRef, true)
       }
       saveBotSessionRole(this.deps.db(), {
         sessionId: dispatchResult.sessionRef.sessionId,
@@ -314,20 +392,12 @@ export class BotHomeRouter {
         kind: 'agent_handoff',
         sessionRef: dispatchResult.sessionRef,
         invocationId: event.invocationId,
-        entryId: writer.entryId,
-        ...(dispatchResult.text !== undefined ? { text: dispatchResult.text } : {}),
+        entryId: event.entryId,
+        ...(dispatchResult.forkFallbackUsed ? { forkFallbackUsed: true } : {}),
       }
     } catch (err) {
-      const cancelled = this.deps.home.getInvocationStatus(event.invocationId) === 'cancelled'
-        || (err as { code?: string })?.code === 'cancelled'
       if (!completed) {
         reserved.reservation.release()
-        this.deps.home.finishReply({
-          entryId: writer.entryId,
-          writerToken: writer.writerToken,
-          status: cancelled ? 'cancelled' : 'failed',
-          ...(cancelled ? {} : { text: err instanceof Error ? err.message : String(err) }),
-        })
       }
       throw err
     } finally {
@@ -335,283 +405,170 @@ export class BotHomeRouter {
     }
   }
 
-  private extractRemoteOutcome(result: unknown): {
-    text?: string
-    sessionRef?: QualifiedSessionRef
-    widgets?: BotHomeEntry['widgets']
-    artifacts?: BotHomeArtifactRef[]
-  } {
-    if (typeof result === 'string') return { text: result }
-    if (!result || typeof result !== 'object') return {}
-    const obj = result as Record<string, unknown>
-    const sessionRef = obj.sessionRef && typeof obj.sessionRef === 'object'
-      ? (obj.sessionRef as QualifiedSessionRef)
-      : undefined
-    const text = typeof obj.text === 'string' ? obj.text : undefined
-    const widgets = Array.isArray(obj.widgets) ? (obj.widgets as BotHomeEntry['widgets']) : undefined
-    const artifacts = Array.isArray(obj.artifacts) ? (obj.artifacts as BotHomeArtifactRef[]) : undefined
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(sessionRef ? { sessionRef } : {}),
-      ...(widgets ? { widgets } : {}),
-      ...(artifacts ? { artifacts } : {}),
-    }
+  private isRequestOwnerCurrent(requestId: string, expectedGeneration: number): boolean {
+    const current = this.deps.home.getRequest(requestId)
+    return !current || (current.ownerGeneration ?? 1) === expectedGeneration
   }
 
-  private hasPublishedBotReply(invocationId: string): boolean {
-    const row = this.deps.db()
-      .prepare(`SELECT 1 FROM bot_home_entries WHERE invocation_id = ? AND author_kind != 'user' LIMIT 1`)
-      .get(invocationId)
-    return Boolean(row)
-  }
-
-  private publishRemoteOutcomeToHome(
-    bot: BotRouterBotMeta,
-    meta: { requestId: string; entryId: string; taskId: string; invocationId: string },
-    status: 'completed' | 'failed' | 'cancelled',
-    result: unknown,
-    error?: string,
-  ): void {
-    if (this.deps.home.getInvocationStatus(meta.invocationId) === 'cancelled') return
-    const extracted = this.extractRemoteOutcome(result)
-    if (extracted.sessionRef) {
-      this.deps.home.markInvocationHandoffAccepted(meta.invocationId, extracted.sessionRef)
-      this.deps.home.linkTaskSession(meta.taskId, extracted.sessionRef, true)
+  async handoffRequest(input: {
+    botId: string
+    requestId: string
+    fromSessionId: string
+    target: BotSessionSendTarget
+    reason: string
+    contextIds?: string[]
+  }): Promise<{ transferred: true; sessionRef: QualifiedSessionRef; forkFallbackUsed?: boolean }> {
+    const bot = this.deps.resolveBot(input.botId)
+    if (!bot) throw Object.assign(new Error(`Bot not found: ${input.botId}`), { code: 'not_found' })
+    const persistedRequest = this.deps.home.getRequest(input.requestId)
+    if (!persistedRequest || persistedRequest.botId !== bot.botId) {
+      throw Object.assign(new Error(`Request not found: ${input.requestId}`), { code: 'foreign_reference' })
     }
-    if (this.hasPublishedBotReply(meta.invocationId)) return
-    const text = status === 'failed'
-      ? (error ?? extracted.text ?? 'Remote bot run failed')
-      : extracted.text
-    if (text === undefined && !extracted.widgets?.length && !extracted.artifacts?.length) return
-    const writer = this.ensureReplyWriter(bot.botId, meta)
-    this.deps.home.finishReply({
-      entryId: writer.entryId,
-      writerToken: writer.writerToken,
-      status,
-      text: text ?? '',
-      ...(extracted.widgets ? { widgets: extracted.widgets } : {}),
-      ...(extracted.artifacts ? { artifacts: extracted.artifacts } : {}),
+    if (persistedRequest.state === 'cancelled' || (persistedRequest.invocationId && this.deps.home.getInvocationStatus(persistedRequest.invocationId) === 'cancelled')) {
+      throw Object.assign(new Error('Request was cancelled'), { code: 'cancelled' })
+    }
+    if (
+      !persistedRequest.assignedSessionRef
+      || persistedRequest.assignedSessionRef.sessionId !== input.fromSessionId
+      || persistedRequest.assignedSessionRef.environmentId !== bot.environmentId
+    ) {
+      throw Object.assign(new Error(`Session ${bot.environmentId}:${input.fromSessionId} does not own request ${input.requestId}.`), { code: 'handoff_rejected' })
+    }
+    if ((persistedRequest.transferHistory?.length ?? 0) >= 1) {
+      throw Object.assign(new Error(`Request ${input.requestId} has already been transferred once.`), { code: 'already_transferred' })
+    }
+    if (
+      persistedRequest.state !== 'accepted' && persistedRequest.state !== 'dispatched'
+    ) {
+      throw Object.assign(new Error(`Request ${input.requestId} is already ${persistedRequest.state}.`), { code: 'handoff_rejected' })
+    }
+    if (persistedRequest.invocationId) {
+      const invStatus = this.deps.home.getInvocationStatus(persistedRequest.invocationId)
+      if (invStatus === 'completed' || invStatus === 'failed' || invStatus === 'cancelled') {
+        throw Object.assign(new Error(`Request ${input.requestId} invocation is already ${invStatus}.`), { code: 'handoff_rejected' })
+      }
+    }
+    if (persistedRequest.sideEffectRecorded) {
+      throw Object.assign(new Error(`Request ${input.requestId} already recorded side effects and cannot be transferred.`), { code: 'side_effect_recorded' })
+    }
+    const capabilityCheck = await this.deps.checkExplicitHostCapability?.(bot)
+    if (capabilityCheck && !capabilityCheck.supported) {
+      throw Object.assign(
+        new Error(capabilityCheck.reason || `Host ${bot.environmentId} does not support explicit Bot Home mode.`),
+        { code: 'capability_unavailable' },
+      )
+    }
+    const runtime = resolveEffectiveRuntime(bot)
+    const availability = this.deps.isRuntimeAvailable?.(bot, runtime)
+    if (availability && !availability.available) {
+      throw Object.assign(new Error(`Runtime '${runtime.runtimeConfigId}' is ${availability.reason}`), { code: 'capability_unavailable' })
+    }
+
+    let toSessionRef: QualifiedSessionRef
+    let forkFallbackUsed = false
+    if (this.deps.resolveSessionTarget) {
+      const resolved = await this.deps.resolveSessionTarget({ bot, runtime, target: input.target, reason: 'handoff' })
+      toSessionRef = resolved.sessionRef
+      forkFallbackUsed = resolved.forkFallbackUsed === true
+    } else if (input.target.kind === 'existing') {
+      toSessionRef = { environmentId: bot.environmentId, sessionId: input.target.sessionId, projectPath: bot.homePath }
+    } else {
+      throw Object.assign(new Error('Session target resolver is unavailable for handoff.'), { code: 'failed_precondition' })
+    }
+
+    const { request } = this.deps.home.transferRequestOwnership({
+      botId: bot.botId,
+      requestId: persistedRequest.requestId,
+      fromSessionId: input.fromSessionId,
+      fromEnvironmentId: bot.environmentId,
+      toSessionRef,
+      reason: input.reason,
+      actorSessionId: input.fromSessionId,
     })
-  }
 
-  private resolveSettledAttribution(input: {
-    bot: BotRouterBotMeta
-    finalStatus: 'completed' | 'failed' | 'cancelled'
-    run?: BotProgramRunHandle | null
-    localUsage?: BotUsageSnapshot
-    executedRuntime?: EffectiveBotRuntime
-  }): {
-    routeKind: 'agent_handoff' | 'local_reply' | 'remote' | 'failed'
-    runtimeModel?: string
-    usage: BotUsageSnapshot
-  } {
-    const telemetry = input.run?.telemetry
-    if (telemetry) {
-      return {
-        routeKind: input.finalStatus === 'failed' ? 'failed' : telemetry.routeKind,
-        ...(telemetry.runtimeModel ? { runtimeModel: telemetry.runtimeModel } : {}),
-        usage: telemetry.usage,
-      }
+    await this.deps.onInterruptSession?.(bot, {
+      environmentId: bot.environmentId,
+      sessionId: input.fromSessionId,
+      projectPath: bot.homePath,
+    }).catch(() => undefined)
+
+    if (request.invocationId && this.deps.home.getInvocationStatus(request.invocationId) === 'cancelled') {
+      throw Object.assign(new Error('Request was cancelled during transfer'), { code: 'cancelled' })
     }
-    const isRemote = input.bot.environmentId !== 'local'
-    if (isRemote) {
-      const unknownUsage: BotUsageSnapshot = input.run?.usage ?? {
-        inputTokens: 0,
-        outputTokens: 0,
-        cachedInputTokens: 0,
-        costUsd: null,
-        pricingKnown: false,
-        calls: 0,
-        retries: 0,
-        durationMs: 0,
-      }
-      const isHandoffResult = input.run?.result && typeof input.run.result === 'object' && (input.run.result as { kind?: string }).kind === 'agent_handoff'
-      const defaultRt = resolveEffectiveRuntime(input.bot)
-      return {
-        routeKind: input.finalStatus === 'failed' ? 'failed' : isHandoffResult ? 'agent_handoff' : 'remote',
-        ...(isHandoffResult ? { runtimeModel: defaultRt.model ?? defaultRt.harnessId } : {}),
-        usage: unknownUsage,
-      }
+
+    const userEntry = this.deps.home.getUserEntryForRequest(request.requestId)
+    const handoffEvent: BotRouterEvent = {
+      type: 'message_received',
+      eventId: `evt_${randomUUID()}`,
+      environmentId: bot.environmentId,
+      occurredAt: new Date().toISOString(),
+      requestId: request.requestId,
+      homeId: request.homeId,
+      botId: bot.botId,
+      entryId: userEntry?.entryId ?? `entry_${request.requestId}`,
+      taskId: request.taskId ?? `task_${request.requestId}`,
+      invocationId: request.invocationId ?? `inv_${request.requestId}`,
+      clientMessageId: request.clientMessageId,
+      text: request.text,
+      ...(request.attachments?.length ? { attachments: request.attachments } : {}),
+      ...(request.replyToEntryId ? { replyToEntryId: request.replyToEntryId } : {}),
+      ...(request.quoteText ? { quoteText: request.quoteText } : {}),
+      source: request.source ?? 'user',
+      ...(request.newContext ? { newContext: true } : {}),
+      ...(request.suggestionId ? { suggestionId: request.suggestionId } : {}),
+      ...(request.originEntryId ? { originEntryId: request.originEntryId } : {}),
+      principal: { principalId: request.principalId, kind: 'host' },
+      receivedAt: request.createdAt,
     }
-    const usage = input.localUsage ?? {
-      inputTokens: 0,
-      outputTokens: 0,
-      cachedInputTokens: 0,
-      costUsd: null,
-      pricingKnown: false,
-      calls: 0,
-      retries: 0,
-      durationMs: 0,
+
+    const nextGeneration = request.ownerGeneration ?? 2
+    try {
+      const result = await this.executeAgentHandoff(bot, handoffEvent, {
+        target: { kind: 'existing', sessionId: toSessionRef.sessionId },
+        requestedTargetKind: input.target.kind,
+        ...(input.contextIds?.length ? { contextIds: input.contextIds } : {}),
+        routedReason: 'handoff',
+        previousSessionId: input.fromSessionId,
+        transferReason: input.reason,
+        ownerGeneration: nextGeneration,
+      })
+      if (
+        request.invocationId
+        && this.isRequestOwnerCurrent(request.requestId, nextGeneration)
+        && this.deps.home.getInvocationStatus(request.invocationId) !== 'cancelled'
+      ) {
+        this.deps.home.completeInvocation(request.invocationId, 'completed', { result })
+      }
+    } catch (err) {
+      if (
+        request.invocationId
+        && this.isRequestOwnerCurrent(request.requestId, nextGeneration)
+        && this.deps.home.getInvocationStatus(request.invocationId) !== 'cancelled'
+      ) {
+        this.deps.home.completeInvocation(request.invocationId, 'failed', {
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+      throw err
     }
-    const isHandoffResult = input.run?.result && typeof input.run.result === 'object' && (input.run.result as { kind?: string }).kind === 'agent_handoff'
-    const routeKind: 'agent_handoff' | 'local_reply' | 'failed' = input.finalStatus === 'failed'
-      ? 'failed'
-      : (isHandoffResult || input.executedRuntime)
-        ? 'agent_handoff'
-        : 'local_reply'
-    const runtimeModel = input.executedRuntime
-      ? (input.executedRuntime.model ?? input.executedRuntime.harnessId)
-      : (usage.calls > 0 ? (resolveEffectiveRuntime(input.bot).model ?? resolveEffectiveRuntime(input.bot).harnessId) : undefined)
+
     return {
-      routeKind,
-      ...(runtimeModel ? { runtimeModel } : {}),
-      usage,
+      transferred: true,
+      sessionRef: toSessionRef,
+      ...(forkFallbackUsed ? { forkFallbackUsed: true } : {}),
     }
   }
 
-  private hasPendingRemoteWork(botId: string): boolean {
-    return this.deps.home.listUncertainDispatches(botId).length > 0
-      || this.deps.home.listPendingRemoteStops(botId).length > 0
-  }
-
-  scheduleRemoteConvergence(botId: string, intervalMs = this.deps.remoteConvergenceIntervalMs ?? 1500): void {
-    if (this.remoteConvergenceTimers.has(botId)) return
-    const timer = setInterval(() => {
-      void this.catchUpRemoteBot(botId).then(() => {
-        if (!this.hasPendingRemoteWork(botId)) {
-          this.stopRemoteConvergence(botId)
-        }
-      }).catch(() => undefined)
-    }, intervalMs)
-    this.remoteConvergenceTimers.set(botId, timer)
+  scheduleRemoteConvergence(botId: string, intervalMs?: number): void {
+    this.remote.schedule(botId, intervalMs)
   }
 
   stopRemoteConvergence(botId: string): void {
-    const timer = this.remoteConvergenceTimers.get(botId)
-    if (timer) {
-      clearInterval(timer)
-      this.remoteConvergenceTimers.delete(botId)
-    }
+    this.remote.stop(botId)
   }
 
-  async catchUpRemoteBot(botId: string): Promise<{ processed: number; latestSeq: number }> {
-    const bot = this.deps.resolveBot(botId)
-    if (!bot || bot.environmentId === 'local') {
-      this.stopRemoteConvergence(botId)
-      return { processed: 0, latestSeq: 0 }
-    }
-    if (this.remoteCatchUpInFlight.has(botId)) {
-      return { processed: 0, latestSeq: this.remoteEventCursors.get(botId) ?? 0 }
-    }
-    this.remoteCatchUpInFlight.add(botId)
-    try {
-      let processed = 0
-      if (this.deps.stopOnRemote) {
-        for (const pendingStop of this.deps.home.listPendingRemoteStops(botId)) {
-          try {
-            await this.deps.stopOnRemote({
-              bot,
-              ...(pendingStop.runId ? { runId: pendingStop.runId } : {}),
-              invocationId: pendingStop.invocationId,
-              reason: 'Cancelled from Home',
-            })
-            this.deps.home.markPendingRemoteStop(pendingStop.invocationId, false)
-            processed += 1
-          } catch { /* Keep the stop pending for the next reconnect. */ }
-        }
-      }
-      if (!this.deps.pollRemoteEvents) {
-        if (this.hasPendingRemoteWork(botId)) this.scheduleRemoteConvergence(botId)
-        return { processed, latestSeq: 0 }
-      }
-      const afterSeq = this.remoteEventCursors.get(botId) ?? 0
-      const polled = await this.deps.pollRemoteEvents({ bot, afterSeq })
-      for (const ev of polled.events) {
-        if (ev.kind === 'reply' && ev.invocationId) {
-          const invRow = this.deps.db()
-            .prepare(`
-              SELECT i.task_id, r.request_id
-              FROM bot_home_invocations i
-              LEFT JOIN bot_home_requests r ON r.invocation_id = i.invocation_id
-              WHERE i.invocation_id = ?
-            `)
-            .get(ev.invocationId) as { task_id?: string; request_id?: string } | undefined
-          const userEntry = invRow?.request_id ? this.deps.home.getUserEntryForRequest(invRow.request_id) : null
-          this.publishRemoteOutcomeToHome(
-            bot,
-            {
-              requestId: invRow?.request_id ?? ev.invocationId,
-              entryId: userEntry?.entryId ?? '',
-              taskId: invRow?.task_id ?? ev.runId,
-              invocationId: ev.invocationId,
-            },
-            'completed',
-            ev.payload,
-          )
-          processed += 1
-        } else if ((ev.kind === 'completed' || ev.kind === 'failed') && ev.invocationId) {
-          const payload = (ev.payload && typeof ev.payload === 'object' ? ev.payload : {}) as { handle?: BotProgramRunHandle }
-          const handle = payload.handle
-          const invRow = this.deps.db()
-            .prepare(`
-              SELECT i.home_id, i.task_id, i.status, r.request_id, r.text AS request_text
-              FROM bot_home_invocations i
-              LEFT JOIN bot_home_requests r ON r.invocation_id = i.invocation_id
-              WHERE i.invocation_id = ?
-            `)
-            .get(ev.invocationId) as { home_id?: string; task_id?: string; request_id?: string; request_text?: string; status?: string } | undefined
-          const finalStatus: 'completed' | 'failed' | 'cancelled' = handle?.status === 'completed'
-            ? 'completed'
-            : handle?.status === 'cancelled'
-              ? 'cancelled'
-              : 'failed'
-          const userEntry = invRow?.request_id ? this.deps.home.getUserEntryForRequest(invRow.request_id) : null
-          this.publishRemoteOutcomeToHome(
-            bot,
-            {
-              requestId: invRow?.request_id ?? ev.invocationId,
-              entryId: userEntry?.entryId ?? '',
-              taskId: invRow?.task_id ?? ev.runId,
-              invocationId: ev.invocationId,
-            },
-            finalStatus,
-            handle?.result,
-            handle?.error,
-          )
-          const settledNow = this.deps.home.completeInvocation(ev.invocationId, finalStatus, {
-            result: handle?.result,
-            ...(finalStatus === 'failed' && handle?.error ? { error: handle.error } : {}),
-          })
-          if (settledNow && invRow?.home_id && invRow.task_id && invRow.request_id) {
-            const attr = this.resolveSettledAttribution({
-              bot,
-              finalStatus,
-              run: handle,
-            })
-            await this.deps.onTaskSettled?.({
-              botId: bot.botId,
-              homeId: invRow.home_id as BotHomeId,
-              taskId: invRow.task_id,
-              requestId: invRow.request_id,
-              invocationId: ev.invocationId,
-              codeRevision: handle?.codeRevision ?? 'remote',
-              status: finalStatus,
-              usage: attr.usage,
-              requestText: invRow.request_text ?? '',
-              routeKind: attr.routeKind,
-              ...(attr.runtimeModel ? { runtimeModel: attr.runtimeModel } : {}),
-              ...(handle?.fallbackFromError ? { fallbackFromError: handle.fallbackFromError } : {}),
-              ...(finalStatus === 'failed' && handle?.error ? { error: handle.error } : {}),
-            })
-          }
-          this.activeRemoteRuns.delete(ev.runId)
-          processed += 1
-        }
-      }
-      const lastAppliedSeq = polled.events.at(-1)?.seq ?? afterSeq
-      if (lastAppliedSeq > afterSeq) {
-        this.remoteEventCursors.set(botId, lastAppliedSeq)
-        await this.deps.pollRemoteEvents({ bot, ackSeq: lastAppliedSeq }).catch(() => undefined)
-      }
-      return { processed, latestSeq: polled.latestSeq }
-    } finally {
-      this.remoteCatchUpInFlight.delete(botId)
-      if (this.hasPendingRemoteWork(botId)) {
-        this.scheduleRemoteConvergence(botId)
-      } else {
-        this.stopRemoteConvergence(botId)
-      }
-    }
+  catchUpRemoteBot(botId: string) {
+    return this.remote.catchUp(botId)
   }
 
   async dispatchHomeSend(input: {
@@ -646,12 +603,16 @@ export class BotHomeRouter {
       text: persistedRequest.text,
       ...(persistedRequest.attachments?.length ? { attachments: persistedRequest.attachments } : {}),
       ...(persistedRequest.replyToEntryId ? { replyToEntryId: persistedRequest.replyToEntryId } : {}),
+      ...(persistedRequest.quoteText ? { quoteText: persistedRequest.quoteText } : {}),
+      ...(persistedRequest.suggestionId ? { suggestionId: persistedRequest.suggestionId } : {}),
+      ...(persistedRequest.originEntryId ? { originEntryId: persistedRequest.originEntryId } : {}),
       source: persistedRequest.source ?? 'user',
       ...(persistedRequest.newContext || input.newContext ? { newContext: true } : {}),
       principal: input.principal,
       receivedAt: persistedRequest.createdAt,
     }
 
+    const initialOwnerGeneration = persistedRequest.ownerGeneration ?? 1
     const budget = this.budgetForTask(bot, claimed.taskId)
     const defaultRuntime = resolveEffectiveRuntime(bot)
     let trackedRemoteRunId: string | null = null
@@ -683,110 +644,161 @@ export class BotHomeRouter {
         const runHandoff = async (opts?: {
           runtimeId?: string
           taskId?: string
+          target?: BotSessionSendTarget
+          requestedTargetKind?: BotSessionSendTarget['kind']
           newContext?: boolean
           contextMode?: 'auto' | 'all' | 'none'
           contextIds?: string[]
+          routedReason?: 'dispatch' | 'handoff'
+          previousSessionId?: string
+          transferReason?: string
         }) => {
-          affected=true
-          const shouldRotate = opts?.newContext === true || persistedRequest.newContext === true || input.newContext === true
-          const previousHomeSessionId = shouldRotate ? (this.deps.getCurrentHomeSessionId?.(bot.botId) ?? null) : null
-          const existingTopic = getBotKv(this.deps.db(), bot.botId, 'currentTopic')
+          affected = true
           const handoff = await this.executeAgentHandoff(bot, event, {
             runtimeId: opts?.runtimeId,
             taskId: opts?.taskId,
-            newContext: shouldRotate,
+            target: opts?.target,
+            ...(opts?.requestedTargetKind ? { requestedTargetKind: opts.requestedTargetKind } : {}),
+            newContext: opts?.newContext === true || persistedRequest.newContext === true || input.newContext === true,
             contextMode: opts?.contextMode,
             contextIds: opts?.contextIds,
+            ...(opts?.routedReason ? { routedReason: opts.routedReason } : {}),
+            ...(opts?.previousSessionId ? { previousSessionId: opts.previousSessionId } : {}),
+            ...(opts?.transferReason ? { transferReason: opts.transferReason } : {}),
+            ownerGeneration: initialOwnerGeneration,
           })
-          if (persistedRequest.text.trim() && (shouldRotate || typeof existingTopic !== 'string' || !existingTopic.trim())) {
-            setBotKv(this.deps.db(), bot.botId, 'currentTopic', persistedRequest.text.trim().slice(0, 240))
-          }
-          if (previousHomeSessionId && previousHomeSessionId !== handoff.sessionRef.sessionId) {
-            void this.dispatchSessionSettled({
-              botId: bot.botId,
-              sessionId: previousHomeSessionId,
-              role: 'home',
-              status: 'rotated',
-              summary: typeof existingTopic === 'string' ? existingTopic : undefined,
-            }).catch(() => undefined)
-          }
           handoffResult = handoff
           return handoff
         }
         const remote = bot.environmentId !== 'local'
         const unsupported = remote && /^\/learn(?:\s|$)/i.test(event.text.trim())
-        const pipelineResult = remote
-          ? {stopped:unsupported,error:unsupported ? 'Learning is unavailable on this execution environment.' : undefined}
-          : this.deps.executeMessagePipeline
-          ? await this.deps.executeMessagePipeline({
-              bot,
-              event,
-              budget,
-              onEffect: (durable) => {
-                if (durable) this.deps.home.markInvocationEffectUncertain(claimed.invocationId)
-                affected = true
-              },
-              onRevision: revision => {
-                activeRevision=revision
-                this.deps.db().prepare('UPDATE bot_home_invocations SET program_revision=? WHERE invocation_id=?').run(revision,claimed.invocationId)
-                this.deps.home.setHomeRevisions(bot.botId,revision)
-              },
-              homeSend: async (payload) => {
-                const p = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
-                const contextMode = p.context === 'auto' || p.context === 'all' || p.context === 'none' ? p.context : undefined
-                const contextIds = Array.isArray(p.contextIds) ? p.contextIds.filter((id): id is string => typeof id === 'string') : undefined
-                return runHandoff({
-                  ...(typeof p.runtime === 'string' ? { runtimeId: p.runtime } : {}),
-                  ...(typeof p.taskId === 'string' ? { taskId: p.taskId } : {}),
-                  ...(p.newSession === true ? { newContext: true } : {}),
-                  ...(contextMode ? { contextMode } : {}),
-                  ...(contextIds ? { contextIds } : {}),
-                })
-              },
-              homeReply: async (payload) => {
-                budget.signal.throwIfAborted()
-                affected=true
-                this.deps.home.markInvocationHandoffAccepted(claimed.invocationId)
-                const text = typeof payload === 'string'
-                  ? payload
-                  : payload && typeof payload === 'object' && typeof (payload as Record<string, unknown>).text === 'string'
-                    ? String((payload as Record<string, unknown>).text)
-                    : ''
-                const started = this.deps.home.beginReply({
-                  botId: bot.botId,
-                  homeId: claimed.homeId,
-                  requestId: persistedRequest.requestId,
-                  replyToEntryId: event.entryId,
-                  taskId: claimed.taskId,
-                  invocationId: claimed.invocationId,
-                  initialText: text,
-                })
-                this.deps.home.finishReply({
-                  entryId: started.entry.entryId,
-                  writerToken: started.writerToken,
-                  status: 'completed',
-                  text,
-                })
-                replied = true
-                return { entryId: started.entry.entryId }
-              },
-            })
-          : { stopped: false, pipelineError: true as const, error: 'Message behavior pipeline is not configured.' }
-        let fallbackFromError:string|undefined
+        let pendingDispatch: Promise<unknown> | null = null
+        let pipelineResult: { stopped: boolean; pipelineError?: boolean; error?: string }
+        if (persistedRequest.assignedSessionRef) {
+          pipelineResult = { stopped: false }
+          const lastTransfer = persistedRequest.transferHistory?.at(-1)
+          const isTransferReplay = Boolean(
+            lastTransfer && lastTransfer.toSessionId === persistedRequest.assignedSessionRef.sessionId,
+          )
+          await runHandoff({
+            target: { kind: 'existing', sessionId: persistedRequest.assignedSessionRef.sessionId },
+            ...(isTransferReplay && lastTransfer
+              ? {
+                  routedReason: 'handoff',
+                  previousSessionId: lastTransfer.fromSessionId,
+                  transferReason: lastTransfer.reason,
+                }
+              : {}),
+          })
+        } else {
+          pipelineResult = await this.serializeBotIntake(bot.botId, async () => {
+          if (remote) {
+            return {
+              stopped: unsupported,
+              error: unsupported ? 'Learning is unavailable on this execution environment.' : undefined,
+            }
+          }
+          if (!this.deps.executeMessagePipeline) {
+            return { stopped: false, pipelineError: true as const, error: 'Message behavior pipeline is not configured.' }
+          }
+          return this.deps.executeMessagePipeline({
+            bot,
+            event,
+            trustedDirectUser: persistedRequest.trustedDirectUser === true,
+            budget,
+            onEffect: (durable) => {
+              if (durable) this.deps.home.markInvocationEffectUncertain(claimed.invocationId)
+              affected = true
+            },
+            onRevision: (revision) => {
+              activeRevision = revision
+              this.deps.db().prepare('UPDATE bot_home_invocations SET program_revision=? WHERE invocation_id=?').run(revision, claimed.invocationId)
+              this.deps.home.setHomeRevisions(bot.botId, revision)
+            },
+            sessionsSend: async (payload) => {
+              if (this.deps.checkExplicitHostCapability) {
+                const cap = await this.deps.checkExplicitHostCapability(bot)
+                if (!cap.supported) {
+                  throw Object.assign(new Error(cap.reason || 'Remote host does not support explicit Bot Home tools.'), { code: 'capability_unavailable' })
+                }
+              }
+              const target = payload?.target ?? { kind: 'new' as const }
+              const runtime = resolveEffectiveRuntime(bot, typeof payload?.runtime === 'string' ? payload.runtime : undefined)
+              let resolvedRef: QualifiedSessionRef | undefined
+              let forkFallbackUsed = false
+              if (this.deps.resolveSessionTarget) {
+                const resolved = await this.deps.resolveSessionTarget({ bot, runtime, target, reason: 'dispatch' })
+                resolvedRef = resolved.sessionRef
+                forkFallbackUsed = resolved.forkFallbackUsed === true
+                this.deps.home.assignRequestSession(persistedRequest.requestId, resolvedRef)
+              }
+              const effectiveTarget: BotSessionSendTarget = resolvedRef
+                ? { kind: 'existing', sessionId: resolvedRef.sessionId }
+                : target
+              pendingDispatch = runHandoff({
+                ...(typeof payload?.runtime === 'string' ? { runtimeId: payload.runtime } : {}),
+                target: effectiveTarget,
+                requestedTargetKind: target.kind,
+                ...(target.kind === 'new' ? { newContext: true } : {}),
+                ...(Array.isArray(payload?.contextIds) ? { contextIds: payload.contextIds } : {}),
+              })
+              pendingDispatch.catch(() => undefined)
+              if (!resolvedRef) {
+                const awaited = await pendingDispatch as { sessionRef: QualifiedSessionRef; forkFallbackUsed?: boolean }
+                resolvedRef = awaited.sessionRef
+                forkFallbackUsed = awaited.forkFallbackUsed === true
+              }
+              return {
+                accepted: true,
+                sessionRef: resolvedRef,
+                targetKind: target.kind,
+                invocationId: claimed.invocationId,
+                requestId: persistedRequest.requestId,
+                ...(forkFallbackUsed ? { forkFallbackUsed: true } : {}),
+              }
+            },
+            homePost: async (payload) => {
+              budget.signal.throwIfAborted()
+              const committed = await publishBotHomePost(
+                this.deps.home,
+                { ...behaviorPostInput(bot.botId, bot.environmentId, payload), requestId: persistedRequest.requestId },
+                this.deps.prepareHomePost,
+                { taskId: claimed.taskId, invocationId: claimed.invocationId },
+                () => {
+                  budget.signal.throwIfAborted()
+                  affected = true
+                  this.deps.home.markInvocationHandoffAccepted(claimed.invocationId)
+                },
+              )
+              replied = true
+              const suggestionId = committed.entry.widgets?.[0]?.suggestionId
+              return {
+                entryId: committed.entry.entryId,
+                deduplicated: committed.deduplicated,
+                ...(suggestionId ? { suggestionId } : {}),
+              }
+            },
+          })
+        })
+        }
+        if (pendingDispatch) {
+          await pendingDispatch
+        }
+        let fallbackFromError: string | undefined
         if (!affected && !pipelineResult.stopped && !budget.signal.aborted) {
-          fallbackFromError=pipelineResult.error
-          await runHandoff()
+          if (pipelineResult.error) {
+            fallbackFromError = pipelineResult.error
+          }
+          await runHandoff({
+            target: { kind: 'new' },
+            requestedTargetKind: 'new',
+            ...(persistedRequest.replyToEntryId ? { contextIds: [persistedRequest.replyToEntryId] } : {}),
+          })
         }
         const cancelled = this.deps.home.getInvocationStatus(claimed.invocationId) === 'cancelled'
         const failure = budget.signal.aborted && !cancelled
           ? String(budget.signal.reason)
           : fallbackFromError ? undefined : pipelineResult.error
-        if (failure && !cancelled && !this.activeReplyWriters.has(claimed.invocationId)) {
-          const writer=this.ensureReplyWriter(bot.botId,event)
-          this.deps.home.finishReply({...writer,status:'failed',text:unsupported
-            ? 'Learning is unavailable on this execution environment.'
-            : 'Bot behavior failed. Check the run log and any completed actions before retrying.'})
-        }
         const now = new Date().toISOString()
         run = {
           runId: `pipeline_${claimed.invocationId}`,
@@ -813,6 +825,9 @@ export class BotHomeRouter {
           finishedAt: now,
         }
       }
+      if (!this.isRequestOwnerCurrent(persistedRequest.requestId, initialOwnerGeneration)) {
+        return null
+      }
       const alreadyCancelled = this.deps.home.getInvocationStatus(claimed.invocationId) === 'cancelled'
       const finalStatus = alreadyCancelled
         ? 'cancelled'
@@ -823,28 +838,29 @@ export class BotHomeRouter {
             : 'failed'
       if (bot.environmentId !== 'local' && this.deps.routeOnRemote) {
         if (!alreadyCancelled) {
-          this.publishRemoteOutcomeToHome(
-            bot,
+          publishRemoteOutcomeToHome(
+            this.deps,
             {
               requestId: persistedRequest.requestId,
               entryId: event.entryId,
               taskId: claimed.taskId,
               invocationId: claimed.invocationId,
             },
-            finalStatus,
             run.result,
-            run.error,
           )
         }
         if (trackedRemoteRunId) this.activeRemoteRuns.delete(trackedRemoteRunId)
         this.activeRemoteInvocations.delete(claimed.invocationId)
+      }
+      if (!this.isRequestOwnerCurrent(persistedRequest.requestId, initialOwnerGeneration)) {
+        return run
       }
       const settledNow = !alreadyCancelled && this.deps.home.completeInvocation(claimed.invocationId, finalStatus, {
         result: run.result,
         ...(finalStatus === 'failed' && run.error ? { error: run.error } : {}),
       })
       const executedRuntime = this.executedRuntimeByInvocation.get(claimed.invocationId)
-      const attr = this.resolveSettledAttribution({
+      const attr = resolveSettledAttribution({
         bot,
         finalStatus,
         run,
@@ -884,6 +900,9 @@ export class BotHomeRouter {
         this.scheduleRemoteConvergence(bot.botId)
         throw err
       }
+      if (!this.isRequestOwnerCurrent(persistedRequest.requestId, initialOwnerGeneration)) {
+        return null
+      }
       const alreadyCancelled = this.deps.home.getInvocationStatus(claimed.invocationId) === 'cancelled'
       const executedRuntime = this.executedRuntimeByInvocation.get(claimed.invocationId) ?? defaultRuntime
       const settledNow = !alreadyCancelled && this.deps.home.completeInvocation(claimed.invocationId, 'failed', { error })
@@ -905,7 +924,6 @@ export class BotHomeRouter {
       }
       throw err
     } finally {
-      this.activeReplyWriters.delete(claimed.invocationId)
       this.executedRuntimeByInvocation.delete(claimed.invocationId)
       budget.dispose()
       this.taskBudgets.delete(claimed.taskId)
@@ -915,7 +933,6 @@ export class BotHomeRouter {
   dispose(): void {
     for (const budget of this.taskBudgets.values()) budget.cancel('Host stopped')
     this.taskBudgets.clear()
-    for (const timer of this.remoteConvergenceTimers.values()) clearInterval(timer)
-    this.remoteConvergenceTimers.clear()
+    this.remote.dispose()
   }
 }

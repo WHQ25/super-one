@@ -2,13 +2,16 @@ import { resolve } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { BOT_ACTION_DESCRIPTION, BOT_APPLY_DESCRIPTION, BOT_BEHAVIOR_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
-import { BOT_ACTION_INPUT_SCHEMA, BOT_APPLY_INPUT_SCHEMA, BOT_BEHAVIOR_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, BOT_REQUEST_SECRET_DESCRIPTION_MAX, BOT_REQUEST_SECRET_INPUT_SCHEMA, BOT_REQUEST_SECRET_LABEL_MAX, BOT_SECRET_NAME_PATTERN, BOT_TOOLS_RELOAD_CONTINUE_MAX, BOT_TOOLS_RELOAD_INPUT_SCHEMA, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA, WORK_SESSION_ANSWER_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_ACTION_INPUT_SCHEMA, BOT_APPLY_INPUT_SCHEMA, BOT_BEHAVIOR_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, BOT_REQUEST_SECRET_DESCRIPTION_MAX, BOT_REQUEST_SECRET_INPUT_SCHEMA, BOT_REQUEST_SECRET_LABEL_MAX, BOT_SECRET_NAME_PATTERN, BOT_TOOLS_RELOAD_CONTINUE_MAX, BOT_TOOLS_RELOAD_INPUT_SCHEMA, HOST_ACTION_BOT_HOME_DESCRIPTORS, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA, WORK_SESSION_ANSWER_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_PIPELINE_EVENT_TYPES, type BotPipelineEventType } from '@superone/shared/bot-program'
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_MAX } from '@superone/shared/bot-rooms'
 import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '@superone/shared/bot-work-requests'
 import { projectPathOfSession } from '../db/db-sessions'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { getBotService } from '../bots/bot-service'
+import { isBotHomeExplicitSession } from './bot-home-tools'
+import { jsonSchemaToZodShape } from './json-schema-zod'
 
 /** Bot management belongs to the main bot's Home Thread; no other session sees these tools. */
 export function isMainBotHomeSession(sessionId: string): boolean {
@@ -71,7 +74,7 @@ function registerBotHomeTools(server: McpServer, deps: BuiltInSuperoneToolDeps):
         action: z.enum(['status', 'logs', 'test', 'dry_run', 'commit', 'deploy', 'rollback', 'set_mode']).describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'action')),
         scope: z.enum(['behaviors', 'actions', 'pipeline', 'all']).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'scope')),
         target: z.string().optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'target')),
-        eventType: z.enum(['message', 'session_settled']).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'eventType')),
+        eventType: z.enum(BOT_PIPELINE_EVENT_TYPES as [BotPipelineEventType, ...BotPipelineEventType[]]).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'eventType')),
         event: z.unknown().optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'event')),
         state: z.record(z.string(), z.unknown()).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'state')),
         kv: z.record(z.string(), z.unknown()).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'kv')),
@@ -84,6 +87,37 @@ function registerBotHomeTools(server: McpServer, deps: BuiltInSuperoneToolDeps):
     },
     async (args) => (await import('./bot-behavior-tools')).botBehaviorHandler(args, deps),
   )
+}
+
+function registerBotHomeExplicitTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
+  if (!isBotHomeExplicitSession(deps.sessionId)) return
+  for (const descriptor of HOST_ACTION_BOT_HOME_DESCRIPTORS) {
+    server.registerTool(
+      descriptor.name,
+      {
+        description: descriptor.description,
+        inputSchema: jsonSchemaToZodShape(descriptor.inputSchema),
+      },
+      async (args, extra) => {
+        const callDeps = { ...deps, signal: extra?.signal ?? deps.signal }
+        const mod = await import('./bot-home-tools')
+        switch (descriptor.name) {
+          case 'bot_home_read':
+            return mod.botHomeReadHandler(args as Record<string, unknown>, callDeps)
+          case 'bot_home_post':
+            return mod.botHomePostHandler(args as Record<string, unknown>, callDeps)
+          case 'bot_session_list':
+            return mod.botSessionListHandler(args as Record<string, unknown>, callDeps)
+          case 'bot_session_read':
+            return mod.botSessionReadHandler(args as Record<string, unknown>, callDeps)
+          case 'bot_session_handoff':
+            return mod.botSessionHandoffHandler(args as Record<string, unknown>, callDeps)
+          default:
+            return { content: [{ type: 'text' as const, text: `[Error] Unknown Bot Home tool: ${descriptor.name}` }], isError: true as const }
+        }
+      },
+    )
+  }
 }
 
 export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
@@ -178,6 +212,7 @@ export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperone
     async (args, extra) => (await import('./bot-secret-tools')).botRequestSecretHandler(args, { ...deps, signal: extra?.signal ?? deps.signal }),
   )
   registerBotHomeTools(server, deps)
+  registerBotHomeExplicitTools(server, deps)
 }
 
 function field(schema: { properties: Record<string, { description?: string }> }, name: string): string {

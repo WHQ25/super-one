@@ -1,4 +1,5 @@
 import { registerBotSessionTools, registerBotTools } from './bot-tool-registration'
+import { isBotHomeExplicitSession } from './bot-home-tools'
 import { memoryStoreForSession } from '../bots/bot-memory-store'
 import { ENVIRONMENT_GET_INFO_DESCRIPTION, ARCHIVE_ENVIRONMENT_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
 import { INTERACTION_MEMORY_TOOL_DEFS, memoryActor } from '@superone/shared/interaction-memory'
@@ -445,6 +446,21 @@ export async function executeBuiltInSuperoneTool(
     case 'bot_behavior':
       return import('./bot-behavior-tools').then(({ botBehaviorHandler }) =>
         botBehaviorHandler(args, deps))
+    case 'bot_home_read':
+      return import('./bot-home-tools').then(({ botHomeReadHandler }) =>
+        botHomeReadHandler(args, deps))
+    case 'bot_home_post':
+      return import('./bot-home-tools').then(({ botHomePostHandler }) =>
+        botHomePostHandler(args, deps))
+    case 'bot_session_list':
+      return import('./bot-home-tools').then(({ botSessionListHandler }) =>
+        botSessionListHandler(args, deps))
+    case 'bot_session_read':
+      return import('./bot-home-tools').then(({ botSessionReadHandler }) =>
+        botSessionReadHandler(args, deps))
+    case 'bot_session_handoff':
+      return import('./bot-home-tools').then(({ botSessionHandoffHandler }) =>
+        botSessionHandoffHandler(args, deps))
     case 'bot_delete':
       return import('./bot-tools').then(({ botDeleteHandler }) => botDeleteHandler(args as { ids: string[] }, deps))
     case 'session_collab_list_agents':
@@ -626,9 +642,11 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
     layout_snapshot: layoutSnapshotHandler,
     layout_act: layoutActHandler,
   }
+  const botHomeExplicit = isBotHomeExplicitSession(deps.sessionId)
   for (const def of BUILT_IN_SUPERONE_TOOL_DEFS) {
     const handler = sharedSchemaHandlers[def.name as SharedSchemaTool]
     if (!handler) continue
+    if (botHomeExplicit && def.name === 'session_suggest_task') continue
     server.registerTool(def.name, { description: def.description, inputSchema: jsonSchemaToZodShape(def.inputSchema) },
       (args, extra) => handler(args as never, { ...deps, signal: extra.signal ?? deps.signal }))
   }

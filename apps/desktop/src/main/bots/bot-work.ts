@@ -15,7 +15,10 @@ import { botPermissionCeiling, permissionModeRank, permissionModeWithin, type Bo
 import { codexPresetForPermissionMode } from '@superone/shared/harness/harness-sandbox'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { detachSpawnChild } from '@superone/runtime/collaboration'
+import { getDb } from '../db/database'
+import { getBotSessionRole, saveBotSessionRole } from '../db/db-bot-home'
 import {
+  botForSession,
   getBotSessionControl,
   listBotWorkSessionsToReattach,
   markGrantsBotParent,
@@ -232,7 +235,7 @@ function requireWorkSessionOwner(bots: BotService, sessionId: string): BotRow {
  * Make a work session an independent top-level session: its spawn grant
  * becomes a handoff, so it leaves its parent's children and mailbox.
  */
-export function detachBotWorkSession(sessionId: string): void {
+export function detachBotWorkSession(sessionId: string, emitEvent = true): void {
   const store = collaborationStore()
   const grant = store.spawnGrantForChild(sessionId)
   if (!grant) return
@@ -242,25 +245,118 @@ export function detachBotWorkSession(sessionId: string): void {
     notifyCollaborationMailboxChanged(grant.parent_session_id)
     notifyCollaborationMailboxChanged(result.sessionId)
     notifyCollaborationSessionsChanged()
+    if (emitEvent) {
+      const role = getBotSessionRole(getDb(), sessionId)
+      const botId = role?.botId ?? botForSession(sessionId)?.botId ?? null
+      if (botId) {
+        const previousController = getBotSessionControl(sessionId) === 'user' ? 'user' : 'bot'
+        controlChangeListener?.({
+          botId,
+          sessionId,
+          previousController,
+          newController: 'user',
+          previousParentSessionId: grant.parent_session_id,
+          newParentSessionId: null,
+          reason: 'detach',
+        })
+      }
+    }
   }
+}
+
+export type BotWorkControlChangeListener = (event: {
+  botId: string
+  sessionId: string
+  previousController: 'bot' | 'user'
+  newController: 'bot' | 'user'
+  previousParentSessionId: string | null
+  newParentSessionId: string | null
+  reason: 'takeover' | 'handback' | 'replace' | 'detach'
+}) => void
+
+let controlChangeListener: BotWorkControlChangeListener | null = null
+
+export function setBotWorkControlChangeListener(listener: BotWorkControlChangeListener | null): void {
+  controlChangeListener = listener
+}
+
+function resolveHandbackParentSessionId(bots: BotService, bot: BotRow, workSessionId: string): string | null {
+  const db = getDb()
+  const workRole = getBotSessionRole(db, workSessionId)
+  let candidate = workRole?.supervisingParentSessionId ?? null
+  const visited = new Set<string>()
+  while (candidate && !visited.has(candidate)) {
+    visited.add(candidate)
+    const owner = bots.sessionBot(candidate)
+    if (owner && owner.bot.id === bot.id && owner.role === 'home' && !owner.review) {
+      const parentRole = getBotSessionRole(db, candidate)
+      if (!parentRole?.settledAt) return candidate
+      candidate = parentRole.successorSessionId ?? null
+      continue
+    }
+    break
+  }
+  return null
 }
 
 export async function takeOverBotWorkSession(bots: BotService, sessionId: string): Promise<{ botControl: 'user' }> {
   const bot = requireWorkSessionOwner(bots, sessionId)
   const previousControl = getBotSessionControl(sessionId)
+  const previousParentSessionId = collaborationStore().spawnGrantForChild(sessionId)?.parent_session_id ?? null
+  if (previousParentSessionId) {
+    saveBotSessionRole(getDb(), {
+      sessionId,
+      botId: bot.id,
+      role: 'work',
+      supervisingParentSessionId: previousParentSessionId,
+      createdAt: new Date().toISOString(),
+    })
+  }
   setBotSessionControl(sessionId, 'user')
-  // What the session waits for is the user's from here on.
   getBotWorkRequests()?.release(sessionId)
-  detachBotWorkSession(sessionId)
+  detachBotWorkSession(sessionId, false)
   notifySessionList(projectPathOfSession(sessionId), sessionId)
   notifyBotList()
   if (previousControl !== 'user') {
+    controlChangeListener?.({
+      botId: bot.id,
+      sessionId,
+      previousController: 'bot',
+      newController: 'user',
+      previousParentSessionId,
+      newParentSessionId: null,
+      reason: 'takeover',
+    })
     const title = sessionTitle(sessionId)?.trim() || sessionId.slice(0, 8)
     const notice = `The user took over work session "${title}" (${sessionId}). You no longer control or need to manage this session.`
-    try {
-      await bots.forwardToBot(bot.id, notice)
-    } catch (err) {
-      log.warn('[bots] failed to notify bot %s of work session takeover %s: %s', bot.id, sessionId, String(err))
+    const parentOwner = previousParentSessionId ? bots.sessionBot(previousParentSessionId) : null
+    const parentRole = previousParentSessionId ? getBotSessionRole(getDb(), previousParentSessionId) : null
+    const parentSettled = (() => {
+      if (!previousParentSessionId) return true
+      if (parentRole?.settledAt) return true
+      try {
+        const r = getDb().prepare('SELECT is_settled FROM sessions WHERE id = ?').get(previousParentSessionId) as { is_settled?: number } | undefined
+        return Number(r?.is_settled) === 1
+      } catch {
+        return false
+      }
+    })()
+    const authorizedParentId = previousParentSessionId
+      && parentOwner
+      && parentOwner.bot.id === bot.id
+      && !parentOwner.review
+      && parentOwner.role !== 'work'
+      && !parentSettled
+      ? previousParentSessionId
+      : null
+    if (authorizedParentId) {
+      try {
+        await bots.forwardToBot(bot.id, notice, { sessionId: authorizedParentId })
+      } catch (err) {
+        log.warn('[bots] failed to notify bot %s of work session takeover %s: %s', bot.id, sessionId, String(err))
+      }
+    } else {
+      log.info('[bots] skipped direct takeover notice for %s (%s): no authorized active parent session', bot.id, sessionId)
     }
   }
   return { botControl: 'user' }
@@ -273,38 +369,59 @@ export async function handbackBotWorkSession(
 ): Promise<{ botControl: 'bot' }> {
   const bot = requireWorkSessionOwner(bots, sessionId)
   if (bot.pausedAt) throw Object.assign(new Error(`${bot.name} is paused. Resume it before handing this session back.`), { code: 'failed_precondition' })
+  const previousControl = getBotSessionControl(sessionId)
   setBotSessionControl(sessionId, 'bot')
   bots.markSessionSeen(sessionId)
   clearSessionUnread(sessionId)
-  const homeThread = await bots.openHome(bot.id)
+  const preservedParentId = resolveHandbackParentSessionId(bots, bot, sessionId)
+  const targetParentSessionId = preservedParentId ?? (await bots.openHome(bot.id)).sessionId
   const title = sessionTitle(sessionId)?.trim() || sessionId.slice(0, 8)
   const store = collaborationStore()
   const existingGrant = store.spawnGrantForChild(sessionId)
-  if (existingGrant && existingGrant.parent_session_id !== homeThread.sessionId) {
-    detachBotWorkSession(sessionId)
+  const previousParentSessionId = existingGrant?.parent_session_id ?? null
+  if (existingGrant && existingGrant.parent_session_id !== targetParentSessionId) {
+    detachBotWorkSession(sessionId, false)
   }
-  if (!existingGrant || existingGrant.parent_session_id !== homeThread.sessionId) {
+  if (!existingGrant || existingGrant.parent_session_id !== targetParentSessionId) {
     const launchId = `handback-${sessionId}-${Date.now()}`
     const grantId = store.createGrant({
       kind: 'spawn',
-      parentSessionId: homeThread.sessionId,
+      parentSessionId: targetParentSessionId,
       childSessionId: sessionId,
       agentId: bot.spec?.runtime.harnessId ?? 'claude',
       config: { launchId, title },
     })
     store.markStarted(grantId)
-    markGrantsBotParent(homeThread.sessionId, [launchId], bot.id)
-    notifyCollaborationMailboxChanged(homeThread.sessionId)
+    markGrantsBotParent(targetParentSessionId, [launchId], bot.id)
+    notifyCollaborationMailboxChanged(targetParentSessionId)
     notifyCollaborationMailboxChanged(sessionId)
     notifyCollaborationSessionsChanged()
   }
+  saveBotSessionRole(getDb(), {
+    sessionId,
+    botId: bot.id,
+    role: 'work',
+    supervisingParentSessionId: targetParentSessionId,
+    createdAt: new Date().toISOString(),
+  })
   notifySessionList(projectPathOfSession(sessionId))
   notifyBotList()
   getBotWorkRequests()?.rescan(sessionId)
+  if (previousControl !== 'bot' || previousParentSessionId !== targetParentSessionId) {
+    controlChangeListener?.({
+      botId: bot.id,
+      sessionId,
+      previousController: previousControl === 'user' ? 'user' : 'bot',
+      newController: 'bot',
+      previousParentSessionId,
+      newParentSessionId: targetParentSessionId,
+      reason: 'handback',
+    })
+  }
   const contextNote = messageId ? ` (starting from reply ${messageId})` : ''
   const notice = `The user handed control of work session "${title}" (${sessionId}) back to you${contextNote}. Resume managing this session.`
   try {
-    await bots.forwardToBot(bot.id, notice)
+    await bots.forwardToBot(bot.id, notice, { sessionId: targetParentSessionId })
   } catch (err) {
     log.warn('[bots] failed to notify bot %s of work session handback %s: %s', bot.id, sessionId, String(err))
   }

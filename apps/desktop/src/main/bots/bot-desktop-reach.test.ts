@@ -346,10 +346,13 @@ describe('a bot on another computer, on this desktop', () => {
       expect(await refused('media_generate_image', { prompt: 'x', reference_image_paths: [42] })).toContain('not one of this session\'s')
     })
 
-    it('shows in a gallery only files of its own session', async () => {
+    it('shows in a gallery only files of its own session and refuses widget_show for remote Bot Home sessions', async () => {
       const { fileAllowed } = await boxed('widget_show', { template: '@native/image-gallery', data: { images: [{ path: own('a.png') }] } })
       expect(fileAllowed?.(put(own('a.png')))).toBe(true)
       expect(fileAllowed?.(put(users('passport.png')))).toBe(false)
+      const homeVerdict = await hostToolReach('home-1', 'widget_show', { title: 'Card', widget_code: '<div/>' }, 'conn-mac')
+      expect(homeVerdict.reply?.isError).toBe(true)
+      expect(homeVerdict.reply?.content[0]?.text).toContain('bot_home_post')
     })
   })
 

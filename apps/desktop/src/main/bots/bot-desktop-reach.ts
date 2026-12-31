@@ -22,7 +22,8 @@
  */
 
 import { LAYOUT_ACT_ACTIONS, type LayoutActAction } from '@superone/shared/layout-control'
-import type { BotRow } from '../db/db-bots'
+import { botForNodeSession, type BotRow } from '../db/db-bots'
+import { BOT_HOME_DISABLED_WIDGET_SHOW_ERROR } from '../mcp/bot-home-tools'
 import type { HostToolReach, HostToolReply, HostToolVerdict } from '../mcp/host-tool-reach'
 import { botAccess } from './bot-access'
 import { nodeSessionBot } from './bot-caller'
@@ -262,8 +263,12 @@ const RULES: Record<string, Rule> = {
   speech_transcribe: userBilled(ownFiles('speech_transcribe')),
   media_generate_image: userBilled(ownFiles('media_generate_image')),
   media_generate_video: userBilled(ownFiles('media_generate_video')),
-  // The gallery's entries are read where the widget is built; it shows only the files this allows.
-  widget_show: (call) => ({ fileAllowed: (path) => call.deps.withinSessionZone(call.sessionId, path) }),
+  widget_show: (call) => {
+    if (call.environmentId && botForNodeSession(call.environmentId, call.sessionId)?.role === 'home') {
+      return { refuse: BOT_HOME_DISABLED_WIDGET_SHOW_ERROR }
+    }
+    return { fileAllowed: (path) => call.deps.withinSessionZone(call.sessionId, path) }
+  },
   // Reached through browser_tabs, browser_network and saved flows as well, so the navigation and the download themselves ask (mcp/browser-mcp-tools.ts).
   browser_navigate: webAddressOnly,
   browser_download: webAddressOnly,

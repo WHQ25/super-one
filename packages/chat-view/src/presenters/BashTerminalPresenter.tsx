@@ -17,8 +17,8 @@ import { extractToolError } from './tool-block-utils'
 import { ToolIcon } from './ToolIcon'
 import { ToolName } from './ToolRow'
 import { ToolOperationDetails } from './ToolOperationDetails'
-import { useRunningSeconds } from '../use-working-duration'
-import { useLatestRef } from '../use-latest-ref'
+import { useRunningSeconds } from './use-working-duration'
+import { useLatestRef } from './use-latest-ref'
 
 const BASH_LOAD_CHUNK = 50
 

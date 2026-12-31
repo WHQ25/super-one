@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { replyCommentAnchor, type ReplyCommentAnchor } from '@superone/ui/lib/annotations/reply-comment-anchor'
 import { markdownOfRange } from '@superone/ui/lib/selection/selection-markdown'
 import { requestNative } from './bridge'
-import { useLatestRef } from './use-latest-ref'
+import { useLatestRef } from './presenters/use-latest-ref'
 
 /** The items of the native selection menu the phone shows instead of the system's. */
 export type SelectionAction = 'copy' | 'addToChat' | 'addComment'

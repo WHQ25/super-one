@@ -11,7 +11,7 @@ import { PortableHostVideo } from './PortableHostVideo'
 import { PortableMarkdown } from './PortableMarkdown'
 import { PortableTurnContext } from './portable-turn-context'
 import { resolveLanguage } from './portable-code-plugin'
-import { beginSwipe, endSwipe, trackSwipe, type SwipeTracking } from './previewer-swipe'
+import { beginSwipe, endSwipe, trackSwipe, type SwipeTracking } from './presenters/previewer-swipe'
 import { usePortableStageHeight } from './use-portable-stage-height'
 
 /**

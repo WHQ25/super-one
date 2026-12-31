@@ -3,7 +3,7 @@ import { contiguousHistoryRange, needsHistoryPage, globalHistoryRange } from './
 import { extendHistoryIndex, mergeIndexedHistory, type SessionHistoryIndex } from '@superone/shared/session-history-index'
 import { EdgeLoader } from './EdgeLoader'
 import { historyEdgeKey, olderEdgeIndex, useHistoryEdges } from './use-history-edges'
-import { useLatestRef } from './use-latest-ref'
+import { useLatestRef } from './presenters/use-latest-ref'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import { deliverDetail, documentDetailClient } from './document-detail'
 import { DetailScopeProvider, type DetailScope } from './detail-scope'

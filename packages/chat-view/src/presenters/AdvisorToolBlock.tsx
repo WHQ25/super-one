@@ -2,7 +2,7 @@ import { useMemo, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ADVISOR_REDACTED_RESULT, parseAdvisorCallInput } from '@superone/shared/claude-advisor'
 import { formatClaudeModelId } from '@superone/shared/claude-model-name'
-import { useRunningSeconds } from '../use-working-duration'
+import { useRunningSeconds } from './use-working-duration'
 import {
   formatElapsed,
   SubagentBlockPresenter,

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { CodexAsyncUserInputQuestion } from '@superone/shared/agent-types'
 import { CODEX_ASYNC_QUESTION_DISMISSED, formatCodexAsyncQuestionReply } from '@superone/shared/codex-async-question'
-import { PortableMessage } from '../PortableMessage'
+import { PortableMessage } from './PortableMessage'
 
 function AnswerBubble({ questions, answers, width = 720 }: { questions: CodexAsyncUserInputQuestion[]; answers: string[]; width?: number }) {
   return <div className="bg-background p-4" style={{ width, maxWidth: '100%' }}>

@@ -26,7 +26,7 @@
     "./widget-host": "./src/widget-host.ts",
     "./widget-frame-pool": "./src/widget-frame-pool.ts",
     "./use-turn-outline": "./src/use-turn-outline.ts",
-    "./use-working-duration": "./src/use-working-duration.ts",
+    "./use-working-duration": "./src/presenters/use-working-duration.ts",
     "./detail-scope": "./src/detail-scope.tsx",
     "./use-deferred-text": "./src/use-deferred-text.ts",
     "./use-deferred-tool-detail": "./src/use-deferred-tool-detail.tsx",

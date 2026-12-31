@@ -5,7 +5,7 @@ import type { SessionRef } from '@superone/shared/environment/refs'
 import { installFakeNativeHost } from './fixtures/native-host'
 import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { PortableMessage } from './PortableMessage'
-import { LONG_PRESS_DELAY_MS } from './long-press'
+import { LONG_PRESS_DELAY_MS } from './presenters/long-press'
 
 /**
  * The launch task a parent agent handed to this session, at phone width. It

@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { createDetailClient } from '@superone/chat-core'
-import { DetailScopeProvider } from '../detail-scope'
-import { DeferredReasoning } from '../DeferredReasoning'
-import { ReasoningBlock } from './ReasoningBlock'
+import { DetailScopeProvider } from './detail-scope'
+import { DeferredReasoning } from './DeferredReasoning'
+import { ReasoningBlock } from './presenters/ReasoningBlock'
 
 const REASONING = 'Check the block lifecycle before updating the disclosure state.'
 

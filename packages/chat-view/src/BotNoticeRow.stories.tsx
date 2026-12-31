@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { BotNoticeMeta } from '@superone/shared/bot'
-import { PortableMessage } from '../PortableMessage'
-import { BotLearnedRow } from './BotNoticeRow'
+import { PortableMessage } from './PortableMessage'
+import { BotLearnedRow } from './presenters/BotNoticeRow'
 
 type Learned = Extract<BotNoticeMeta, { kind: 'learned' }>
 const learned = (notes: Learned['notes']): Learned => ({ kind: 'learned', botId: 'bot-ci', notes })

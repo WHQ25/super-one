@@ -15,7 +15,7 @@ import { createStreamFadePlugin, FadeBlockInnerContext } from './stream-fade'
 import type { PluggableList } from 'unified'
 import { splitByInsightBlocks } from '@superone/shared/insight-markers'
 import { parseMarkdownBlocksFast } from './markdown-blocks'
-import { useLatestRef } from '../use-latest-ref'
+import { useLatestRef } from './use-latest-ref'
 
 export interface CopyableMarkdownRuntime {
   components: Components

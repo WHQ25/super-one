@@ -15,7 +15,7 @@ import {
 import { cn } from '@superone/ui/lib/utils'
 import { BeeIcon } from './BeeIcon'
 import { IMAGE_GENERATOR_SUBAGENT_LABEL } from './subagent-colors'
-import { useRunningSeconds } from '../use-working-duration'
+import { useRunningSeconds } from './use-working-duration'
 
 export { BeeIcon, getBeeColor } from './BeeIcon'
 

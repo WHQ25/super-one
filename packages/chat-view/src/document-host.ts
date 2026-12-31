@@ -5,7 +5,7 @@ import { applyDocumentViewport } from './document-viewport'
 import type { HostInbound } from './protocol'
 import { useSelectionActions, type CapturedSelection } from './selection-actions'
 import { NO_TRANSCRIPT_COMMENTS, type TranscriptComments } from './TranscriptCommentLayer'
-import { useLatestRef } from './use-latest-ref'
+import { useLatestRef } from './presenters/use-latest-ref'
 
 /**
  * The host side of a single-file page (`view-mode.ts`): theme, viewport, the

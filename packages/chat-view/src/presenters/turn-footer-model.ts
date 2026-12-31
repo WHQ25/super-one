@@ -133,7 +133,14 @@ export function pendingTurnMessage(user: ChatMessage): ChatMessage {
   }
 }
 
-export type { ProjectedApiRetry as TurnRetryInfo } from '../protocol'
+/** Harness-independent retry state rendered in the active message footer. */
+export interface TurnRetryInfo {
+  attempt: number
+  maxRetries?: number
+  delayMs: number
+  message?: string
+  phase?: 'retrying' | 'exhausted' | 'failed'
+}
 
 /** Never put a new request's session status on the preceding answer. */
 export function sessionFooterTarget(messages: readonly ChatMessage[], lastAssistantId: string | undefined) {

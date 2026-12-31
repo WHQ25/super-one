@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { ApiRetryIndicator } from './ChatMessageIndicators'
-import { PortableMessage } from '../PortableMessage'
+import { ApiRetryIndicator } from './presenters/ChatMessageIndicators'
+import { PortableMessage } from './PortableMessage'
 
 
 const dump = 'API error (status 500 Internal Server Error): {"error":"upstream exploded","request_id":"req_123","model":"grok-4"}'

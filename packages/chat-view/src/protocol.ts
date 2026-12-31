@@ -1,15 +1,9 @@
 import type { AgentEvent, AgentStatus, AskUserQuestionRequest, ChatMessage, Locale, ScheduledSend } from '@superone/shared/agent-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import type { ChatWindowRange } from './chat-window'
+import type { TurnRetryInfo } from './presenters/turn-footer-model'
 
-/** Harness-independent retry state rendered in the active message footer. */
-export interface ProjectedApiRetry {
-  attempt: number
-  maxRetries?: number
-  delayMs: number
-  message?: string
-  phase?: 'retrying' | 'exhausted' | 'failed'
-}
+export type { TurnRetryInfo as ProjectedApiRetry }
 
 /**
  * Session-level facts a turn cannot derive from its own `status`. Without them a
@@ -38,7 +32,7 @@ export interface SessionProjection {
   compactingStartedAt?: number | null
   isRecapping?: boolean
   compactError?: string | null
-  apiRetry?: ProjectedApiRetry | null
+  apiRetry?: TurnRetryInfo | null
   /**
    * A turn the phone has sent but the host has not started answering. Until the
    * assistant's `message_start` lands there is no live turn to carry a footer,

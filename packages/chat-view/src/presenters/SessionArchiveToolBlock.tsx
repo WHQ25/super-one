@@ -28,7 +28,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { DeferredDetailStatus } from '../use-deferred-tool-detail'
+import { DeferredDetailStatus } from './DeferredDetailStatus'
 import { ExpandableToolRow } from './ToolRow'
 import { unwrapMcpResultText } from './tool-block-utils'
 import {

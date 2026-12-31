@@ -13,7 +13,7 @@ import {
   type HostMessage,
 } from './client-frame'
 import { ModTree, type ModTreeEnv } from './ModTree'
-import { useLatestRef } from '../use-latest-ref'
+import { useLatestRef } from '../presenters/use-latest-ref'
 
 /** More drawings than this in a second is a render loop. */
 const MAX_TREES_PER_SECOND = 120

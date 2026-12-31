@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import type { ProcessFold } from '@superone/shared/agent-types'
-import { useLatestRef } from '../use-latest-ref'
+import { useLatestRef } from './use-latest-ref'
 
 export interface TurnFoldPresenterProps {
   fold: ProcessFold

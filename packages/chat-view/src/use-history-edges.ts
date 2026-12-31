@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useLatestRef } from './use-latest-ref'
+import { useLatestRef } from './presenters/use-latest-ref'
 import type { ChatMessage } from '@superone/shared/agent-types'
 
 /**

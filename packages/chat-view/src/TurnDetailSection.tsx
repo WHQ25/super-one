@@ -14,7 +14,7 @@ import { cn } from '@superone/ui/lib/utils'
 import type { TurnProcessStats } from './presenters/turn-process-stats'
 import type { TurnDetailRun } from './presenters/TurnBody'
 import { formatCompactDuration } from './presenters/duration-format'
-import { useWorkingDuration } from './use-working-duration'
+import { useWorkingDuration } from './presenters/use-working-duration'
 
 interface TurnDetailSectionProps {
   /** Turn content in original order; pinned runs stay visible between collapsed ones. */

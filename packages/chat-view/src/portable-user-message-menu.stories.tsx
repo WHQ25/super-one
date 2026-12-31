@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { wrapPathRefMention } from '@superone/shared/user-mention-parser'
 import { PortableMessage } from './PortableMessage'
-import { LONG_PRESS_DELAY_MS } from './long-press'
+import { LONG_PRESS_DELAY_MS } from './presenters/long-press'
 
 /**
  * The long-press copy menu over a user bubble, at phone width. On a device the

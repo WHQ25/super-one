@@ -2,7 +2,7 @@ import { ChevronRight, List } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RealtimeTurnActivity } from '@superone/shared/realtime-turn-activities'
 import { formatCompactDuration } from './duration-format'
-import { useWorkingDuration } from '../use-working-duration'
+import { useWorkingDuration } from './use-working-duration'
 
 /** Shared desktop/mobile stand-in for work delegated by a spoken turn. */
 export function RealtimeDelegationStatus({ activity, onOpen, agent = 'Codex' }: {

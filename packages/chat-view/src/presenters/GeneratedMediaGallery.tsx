@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
 import type { GeneratedMediaItem } from './tool-display'
-import { beginSwipe, endSwipe, trackSwipe, type SwipeTracking } from '../previewer-swipe'
-import { LONG_PRESS_DELAY_MS } from '../long-press'
+import { beginSwipe, endSwipe, trackSwipe, type SwipeTracking } from './previewer-swipe'
+import { LONG_PRESS_DELAY_MS } from './long-press'
 
 interface GalleryProps {
   items: readonly GeneratedMediaItem[]

@@ -11,10 +11,13 @@ const prevMessages: ChatMessage[] = [
 let rpc: jest.Mock<(method: string, params: Record<string, unknown>, opts?: { environmentId?: string }) => Promise<unknown>>
 
 beforeEach(() => {
-  rpc = jest.fn(async () => ({ messages: prevMessages, state: { stored: { title: 'Prev title' } } }))
+  rpc = jest.fn(async (method) => {
+    if (method === 'session.get') return { title: 'Prev title' }
+    return { messages: prevMessages, state: {} }
+  })
 })
 
-test('loads predecessor transcript once and exposes messages and title', async () => {
+test('loads predecessor transcript and fetches title when session.load omits state', async () => {
   const clientRef = { current: { rpc } as unknown as Pick<RelayClient, 'rpc'> }
   const { result } = await renderHook(() => usePredecessorTranscript({
     clientRef,
@@ -30,6 +33,11 @@ test('loads predecessor transcript once and exposes messages and title', async (
     { sessionId: 'prev-1', includeState: false, full: true },
     { environmentId: 'env-1' },
   )
+  expect(rpc).toHaveBeenCalledWith(
+    'session.get',
+    { sessionId: 'prev-1', includeTranscript: false },
+    { environmentId: 'env-1' },
+  )
   expect(result.current.state).toEqual({
     sessionId: 'prev-1',
     title: 'Prev title',
@@ -38,6 +46,25 @@ test('loads predecessor transcript once and exposes messages and title', async (
     error: null,
     loaded: true,
   })
+})
+
+test('falls back to loaded transcript when session.get fails', async () => {
+  rpc.mockImplementation(async (method) => {
+    if (method === 'session.get') throw new Error('unsupported')
+    return { messages: prevMessages, state: {} }
+  })
+  const clientRef = { current: { rpc } as unknown as Pick<RelayClient, 'rpc'> }
+  const { result } = await renderHook(() => usePredecessorTranscript({
+    clientRef,
+    connected: true,
+    environmentId: 'env-1',
+    predecessorId: 'prev-3',
+    title: '   ',
+  }))
+
+  await waitFor(() => expect(result.current.state?.loaded).toBe(true))
+  expect(result.current.state?.messages).toEqual(prevMessages)
+  expect(result.current.state?.title).toBeNull()
 })
 
 test('surfaces error and reloads on retry', async () => {

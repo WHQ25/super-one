@@ -76,7 +76,7 @@ export function PortableSessionHandoffDivider({
     <div
       role="separator"
       data-testid="session-handoff-divider"
-      className="mt-2 mb-5 w-full text-xs text-muted-foreground"
+      className="mt-2 mb-4 w-full text-xs text-muted-foreground"
     >
       {loading && (
         <div className="mb-3 flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground" role="status">
@@ -156,10 +156,10 @@ export function PortablePredecessorHistory({
     environmentId: sourceEnvironmentId ?? '',
     sessionId: predecessorId,
   }), [predecessorId, sourceEnvironmentId])
-  const title = predecessorTitle ?? current?.title ?? null
+  const title = predecessorTitle?.trim() || current?.title?.trim() || null
 
   return (
-    <div data-testid="predecessor-history">
+    <div data-testid="predecessor-history" className="flex flex-col gap-2">
       {rows.length > 0 && (
         <TurnDetailStateProvider scope={`handoff:${predecessorId}`}>
           <DetailScopeProvider scope={detailScope}>

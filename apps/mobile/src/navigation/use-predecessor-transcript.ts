@@ -8,6 +8,14 @@ type LoadResult = {
   state?: { stored?: { title?: string | null } }
 }
 
+type SessionMetaResult = {
+  title?: string | null
+}
+
+function readTitle(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
 export function usePredecessorTranscript(input: {
   clientRef: { readonly current: Pick<RelayClient, 'rpc'> | null }
   connected: boolean
@@ -31,15 +39,23 @@ export function usePredecessorTranscript(input: {
     if (!connected || !client || !predecessorId || !scopeKey) return
     setLoadingKey(scopeKey)
     try {
-      const result = await client.rpc<LoadResult>(
-        'session.load',
-        { sessionId: predecessorId, includeState: false, full: true },
-        environmentId ? { environmentId } : {},
-      )
+      const rpcOptions = environmentId ? { environmentId } : {}
+      const [result, meta] = await Promise.all([
+        client.rpc<LoadResult>(
+          'session.load',
+          { sessionId: predecessorId, includeState: false, full: true },
+          rpcOptions,
+        ),
+        client.rpc<SessionMetaResult | null>(
+          'session.get',
+          { sessionId: predecessorId, includeTranscript: false },
+          rpcOptions,
+        ).catch(() => null),
+      ])
       setLoaded({
         key: scopeKey,
         sessionId: predecessorId,
-        title: result?.state?.stored?.title ?? null,
+        title: readTitle(result?.state?.stored?.title) ?? readTitle(meta?.title),
         messages: Array.isArray(result?.messages) ? result.messages : [],
         error: null,
       })
@@ -67,7 +83,7 @@ export function usePredecessorTranscript(input: {
   const state: PredecessorTranscriptState | null = predecessorId
     ? {
         sessionId: predecessorId,
-        title: title ?? current?.title ?? null,
+        title: readTitle(title) ?? readTitle(current?.title),
         messages: current?.messages ?? [],
         loading,
         error: current?.error ?? null,

@@ -1,7 +1,7 @@
 import { sessionActivityIconStatus } from '../session-activity-state'
 import { useSessionActivity, useSessionDeleting, useSessionSending } from '../navigation/use-session-activity'
 import { useMobileLocale } from '../i18n/context'
-import { Bot, ChevronDown, ChevronRight, Clock, CornerDownRight, Forward, MessageSquare, Trash2 } from 'lucide-react-native'
+import { Bot, ChevronDown, ChevronRight, Clock, CornerDownRight, MessageSquare, Trash2 } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Text } from './text'
 import type { SessionListItem } from '../session-list-state'
@@ -106,20 +106,6 @@ export function SessionRowContent({ item, selected, revealed, subtitle, surface 
     </View>
     {/* No pin glyph: the drawer carries a Pinned section of its own, so a badge
         on the row would state twice what the section above already says. */}
-    {session.continuedFrom ? <View
-      testID="session-handoff-badge"
-      accessible accessibilityRole="image"
-      accessibilityLabel={t('Handed off')}
-      style={{
-        flexShrink: 0, alignItems: 'center', justifyContent: 'center',
-        borderRadius: radius.sm, borderWidth: 1,
-        borderColor: `${colors.primary}40`,
-        backgroundColor: `${colors.primary}1a`,
-        paddingHorizontal: 5, paddingVertical: 2,
-      }}
-    >
-      <Forward size={10} color={colors.primary} />
-    </View> : null}
     {item.hasChildren && onToggleChildren ? <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${item.collapsed ? 'Show' : 'Hide'} sessions started by ${session.title || 'Untitled'}`}

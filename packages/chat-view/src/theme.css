@@ -160,7 +160,7 @@ a {
 /* The assistant half of a turn carries its own bottom margin, so a turn used to
    be separated from the next by two gaps but from its own reply by one. On a
    phone that reads as cramped, so the user half matches. */
-.chat-view-shell > article[data-message-role="user"] { margin-bottom: 8px; }
+.chat-view-shell article[data-message-role="user"] { margin-bottom: 8px; }
 
 .chat-view-shell .portable-user-message {
   word-break: normal;

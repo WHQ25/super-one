@@ -18,17 +18,11 @@ export type SessionRecovery =
   | { kind: 'app'; displayName: string; resumeCommand?: undefined }
 
 export function getDeleteSessionRecovery(provider: SessionProvider, sessionId: string): SessionRecovery {
-  switch (provider) {
-    case 'claude':
-      return { kind: 'cli', displayName: 'Claude Code CLI', resumeCommand: `claude --resume ${sessionId}` }
-    case 'codex':
-      return { kind: 'cli', displayName: 'Codex CLI', resumeCommand: `codex resume ${sessionId}` }
-    case 'opencode':
-      return { kind: 'cli', displayName: 'OpenCode CLI', resumeCommand: `opencode -s ${sessionId}` }
-    default:
-      return {
-        kind: 'app',
-        displayName: HARNESS_CAPABILITIES[provider].displayName,
-      }
+  const { cliResume, displayName } = HARNESS_CAPABILITIES[provider]
+  if (!cliResume) return { kind: 'app', displayName }
+  return {
+    kind: 'cli',
+    displayName: cliResume.displayName,
+    resumeCommand: `${cliResume.commandPrefix} ${sessionId}`,
   }
 }

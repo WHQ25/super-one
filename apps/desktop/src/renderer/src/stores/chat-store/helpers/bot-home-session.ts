@@ -1,14 +1,12 @@
-import type {
-  AskUserQuestionRequest,
-  ChatMessage,
-  PermissionRequest,
-  PlanApprovalRequest,
-  UserQuestion,
-} from '@superone/shared/agent-types'
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { botPermissionMode, type BotRuntime } from '@superone/shared/bot'
 import { isBotHomeId } from '@superone/shared/bot-home'
-import type { BotHomeEntry, BotHomeInteraction, BotHomeReadPage } from '@superone/shared/bot-home'
+import type { BotHomeReadPage, BotHomeSuggestionRecord } from '@superone/shared/bot-home'
+import {
+  markLiveRevealingEntries,
+  projectBotHomeEntryToChatMessage,
+  projectBotHomeInteractions,
+} from '@superone/shared/bot-home-projection'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { findCachedBot } from '@/lib/bots-cache'
 import { HARNESS_STRATEGIES, seedNewSession } from '@/harness-ui/strategies'
@@ -30,47 +28,6 @@ export function botIdFromHomeSessionId(sessionId: string | null | undefined): st
 
 function subKey(projectPath: string, botId: string): string {
   return `${projectPath}\0${botId}`
-}
-
-function entryToChatMessage(entry: BotHomeEntry, providerId: ChatMessage['providerId']): ChatMessage {
-  const isUser = entry.authorKind === 'user'
-  const text = entry.status === 'streaming' && entry.progress && !entry.text
-    ? entry.progress
-    : entry.text
-  return {
-    id: entry.entryId,
-    role: isUser ? 'user' : 'assistant',
-    content: [{ type: 'text', text }],
-    createdAt: entry.createdAt,
-    providerId,
-    status: isUser
-      ? 'complete'
-      : entry.status === 'streaming'
-        ? 'streaming'
-        : entry.status === 'failed'
-          ? 'error'
-          : 'complete',
-  }
-}
-
-function interactionToQuestion(q: BotHomeInteraction): AskUserQuestionRequest {
-  const questions: UserQuestion[] = q.questions && q.questions.length > 0
-    ? q.questions.map((item) => ({
-        question: item.question,
-        header: item.header ?? 'Question',
-        options: (item.options ?? []).map((opt) => ({
-          label: opt.label,
-          description: opt.description ?? '',
-        })),
-        multiSelect: item.multiSelect === true,
-      }))
-    : [{
-        question: q.prompt,
-        header: 'Question',
-        options: (q.options ?? []).map((label) => ({ label, description: '' })),
-        multiSelect: false,
-      }]
-  return { requestId: q.questionId, questions }
 }
 
 export function applyBotRuntimeToSession(
@@ -144,37 +101,28 @@ export function projectBotHomePageToSession(
   const synced = runtime ? applyBotRuntimeToSession(prev, runtime) : prev
   const providerId = runtime?.harnessId ?? synced.sessionProvider ?? synced.preferredProvider ?? 'claude'
   const entryIds = new Set(page.entries.map((e) => e.entryId))
-  const projected = page.entries.map((e) => entryToChatMessage(e, providerId))
+  const prevEntryIds = new Set(prev.messages.map((m) => m.id))
+  const isInitialHydration = !prev._historyHydrated || prev.messages.length === 0
+  const liveRevealIds = markLiveRevealingEntries(prevEntryIds, page.entries, isInitialHydration)
+  const suggestionsById = new Map<string, BotHomeSuggestionRecord>(
+    (page.suggestions ?? []).map((s) => [s.suggestionId, s]),
+  )
+  const projected = page.entries.map((e) =>
+    projectBotHomeEntryToChatMessage(e, {
+      providerId,
+      suggestionsById,
+      liveReveal: liveRevealIds.has(e.entryId),
+    }),
+  )
   const failedLocals = prev.messages.filter(
     (m) => m.role === 'user' && m.metadata?.sendFailure && !entryIds.has(m.id),
   )
   const messages = failedLocals.length > 0 ? [...projected, ...failedLocals] : projected
 
-  const pendingPermissions: PermissionRequest[] = []
-  let pendingPlanApproval: PlanApprovalRequest | null = null
-  let pendingQuestion: AskUserQuestionRequest | null = null
-
-  for (const item of page.pendingInteractions) {
-    if (item.state !== 'pending') continue
-    if (item.interactionKind === 'permission') {
-      pendingPermissions.push({
-        requestId: item.questionId,
-        toolName: item.toolName ?? 'Bot Action',
-        input: {},
-        decisionReason: item.prompt,
-        allowAlwaysAllow: false,
-      })
-    } else if (item.interactionKind === 'plan_approval' && !pendingPlanApproval) {
-      pendingPlanApproval = {
-        requestId: item.questionId,
-        planContent: item.prompt,
-        planFilePath: '',
-        allowedPrompts: [],
-      }
-    } else if (!pendingQuestion) {
-      pendingQuestion = interactionToQuestion(item)
-    }
-  }
+  const { pendingPermissions, pendingPlanApproval, pendingQuestion } = projectBotHomeInteractions(
+    page.pendingInteractions,
+    'Question',
+  )
 
   const hasStreaming = page.entries.some((e) => e.authorKind !== 'user' && e.status === 'streaming')
   const hasActiveTask = page.tasks.some((t) => t.status === 'running' || t.status === 'waiting')

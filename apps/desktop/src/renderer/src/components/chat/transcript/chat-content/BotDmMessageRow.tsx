@@ -15,6 +15,7 @@ import {
 import type { BotSegmentItem } from '@superone/chat-view/presenters/bot-segments'
 import { MessageErrorBadge } from '@superone/chat-view/presenters/MessageErrorBadge'
 import { MessageTimestamp } from '@superone/chat-view/presenters/MessageTime'
+import { useLiveHomeMessage } from '@superone/chat-view/presenters/use-live-reveal'
 import { UserMessageContentPresenter } from '@superone/chat-view/presenters/UserMessageContent'
 import { cn } from '@superone/ui/lib/utils'
 import { tryCopy } from '@/lib/clipboard'
@@ -265,28 +266,29 @@ export const BotDmMessageRow = memo(function BotDmMessageRow({
     [effectiveSessionId, openSingleForward],
   )
   const handleQuote = useCallback(
-    (text: string) => addUserSelection(text, sessionScope ?? undefined),
-    [addUserSelection, sessionScope],
+    (text: string) => addUserSelection(text, sessionScope ?? undefined, { replyToEntryId: message.id }),
+    [addUserSelection, message.id, sessionScope],
   )
 
+  const visibleMessage = useLiveHomeMessage(message)
   const grouped = useMemo(
-    () => (isUser ? null : groupContent(message.content, apps)),
-    [isUser, message.content, apps],
+    () => (isUser ? null : groupContent(visibleMessage.content, apps)),
+    [isUser, visibleMessage.content, apps],
   )
   const textBlocks = useMemo(
     () => (isUser ? extractTextBlocks(message.content) : []),
     [isUser, message.content],
   )
   const segments = useMemo(
-    () => (isUser || !grouped ? [] : buildDesktopBotDmSegments(message, apps, projectPath, grouped)),
-    [isUser, grouped, message, apps, projectPath],
+    () => (isUser || !grouped ? [] : buildDesktopBotDmSegments(visibleMessage, apps, projectPath, grouped)),
+    [isUser, grouped, visibleMessage, apps, projectPath],
   )
 
   const copyText = useMemo(() => textBlocks.join('\n\n'), [textBlocks])
 
   if (isUser) {
     return (
-      <DesktopUserBubblePorts>
+      <DesktopUserBubblePorts homeBotId={message.metadata?.botHome ? bot.id : undefined}>
         <div
           style={{ paddingTop: hasReactions ? 14 : 0 }}
           data-bot-reaction-headroom={hasReactions ? 'true' : undefined}

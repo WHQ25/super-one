@@ -58,7 +58,10 @@ export function useSelectionActions(capture: (selection: Selection) => CapturedS
     selection?.removeAllRanges()
     if (!captured) return
     if (action === 'copy') requestNative('copyText', { text: captured.copyText })
-    else if (action === 'addToChat') requestNative('addSelectionToChat', { text: captured.quoteText })
+    else if (action === 'addToChat') requestNative('addSelectionToChat', {
+      text: captured.quoteText,
+      ...(captured.anchor?.messageId ? { messageId: captured.anchor.messageId } : {}),
+    })
     else requestNative('startComment', { quote: captured.quoteText, anchor: captured.anchor } satisfies StartCommentPayload)
   }, [captureRef])
 }

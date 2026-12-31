@@ -7,6 +7,7 @@ import type {
   BotHomeInteraction,
   BotHomeOpenResult,
   BotHomeReadPage,
+  BotHomeSuggestionRecord,
   BotTaskRecord,
 } from '@superone/shared/bot-home'
 import type { SessionSettingsPatch } from '@superone/shared/environment/session-requests'
@@ -18,6 +19,7 @@ export interface BotHomeSnapshot {
   entries: BotHomeEntry[]
   tasks: BotTaskRecord[]
   pendingInteractions: BotHomeInteraction[]
+  suggestions: BotHomeSuggestionRecord[]
   activeRevision: string | null
   lastWorkingRevision: string | null
   unreadCount: number
@@ -55,6 +57,7 @@ export const useBotHomeStore = create<BotHomeStoreState>((set) => ({
         entries: page.entries,
         tasks: page.tasks,
         pendingInteractions: page.pendingInteractions,
+        suggestions: page.suggestions ?? [],
         activeRevision: opened.activeRevision,
         lastWorkingRevision: opened.lastWorkingRevision,
         unreadCount: opened.unreadCount,

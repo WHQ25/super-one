@@ -48,6 +48,8 @@ export function createDefaultPerSessionState(): PerSessionState {
     activeCodexMessageId: null,
     miniAppContexts: {},
     userSelections: [],
+    replyToEntryId: null,
+    replyToQuoteText: null,
     replyComments: [],
     _historyHydrated: true,
   }

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import type { ImageAttachment } from '@superone/shared/agent-types'
 import type { UserMentionKind } from '@superone/shared/user-mention-parser'
@@ -116,8 +117,8 @@ function DesktopGitMention({ value, chip }: GitMentionProps) {
   )
 }
 
-/** Full-size preview dialog for a PDF attachment. */
-function PdfAttachmentDialog({ attachment, onClose }: { attachment: ImageAttachment; onClose: () => void }) {
+function DocumentAttachmentDialog({ attachment, onClose }: { attachment: ImageAttachment; onClose: () => void }) {
+  const { t } = useTranslation()
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent showCloseButton={false} className="max-h-[90vh] max-w-4xl gap-0 overflow-hidden p-0">
@@ -129,7 +130,11 @@ function PdfAttachmentDialog({ attachment, onClose }: { attachment: ImageAttachm
             </IconButton>
           </DialogClose>
         </div>
-        <PdfPreview base64={attachment.base64} />
+        {attachment.mimeType === 'application/pdf' ? <PdfPreview base64={attachment.base64} /> : (
+          <a className="p-4 underline" download={attachment.name} href={`data:application/octet-stream;base64,${attachment.base64}`}>
+            {t('chat.image.download')}
+          </a>
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -143,18 +148,31 @@ function localZoneImageSrc(attachment: ImageAttachment): string | null {
   return toLocalFileUrl(path)
 }
 
-/** The image viewer, or a PDF's preview. A remote original opens from the local zone file. */
+const HomeBotContext = createContext<string | undefined>(undefined)
+
 function DesktopAttachmentViewer({
-  attachment,
+  attachment: preview,
+  messageId,
   isDocument,
   open,
   onOpenChange,
   initialEditing,
   onReplaceAttachment,
 }: AttachmentViewerProps) {
+  const botId = useContext(HomeBotContext)
+  const [original, setOriginal] = useState<{ preview: ImageAttachment; bytes: ImageAttachment }>()
+  useEffect(() => {
+    if (!open || !botId || !messageId || !preview.id || !preview.preview) return
+    let current = true
+    void window.app?.bots?.homeAttachment?.({ botId, messageId, attachmentId: preview.id })
+      .then((result) => { if (current) setOriginal({ preview, bytes: result }) })
+      .catch(() => { if (current) onOpenChange(false) })
+    return () => { current = false; setOriginal(undefined) }
+  }, [botId, messageId, preview, open, onOpenChange])
+  const attachment = original?.preview === preview ? original.bytes : preview
   if (isDocument) {
     if (!attachment.base64) return null
-    return open ? <PdfAttachmentDialog attachment={attachment} onClose={() => onOpenChange(false)} /> : null
+    return open ? <DocumentAttachmentDialog attachment={attachment} onClose={() => onOpenChange(false)} /> : null
   }
   const inline = attachment.base64 ? `data:${attachment.mimeType};base64,${attachment.base64}` : null
   // A window thumbnail is the small copy. Open the zone file when this machine has it.
@@ -190,6 +208,10 @@ const DESKTOP_USER_BUBBLE_PORTS: UserBubblePorts = {
 }
 
 /** The desktop's hover, menus, drag and viewers for user-bubble and composer chips. */
-export function DesktopUserBubblePorts({ children }: { children: ReactNode }) {
-  return <UserBubblePortsProvider value={DESKTOP_USER_BUBBLE_PORTS}>{children}</UserBubblePortsProvider>
+export function DesktopUserBubblePorts({ children, homeBotId }: { children: ReactNode; homeBotId?: string }) {
+  return (
+    <HomeBotContext.Provider value={homeBotId}>
+      <UserBubblePortsProvider value={DESKTOP_USER_BUBBLE_PORTS}>{children}</UserBubblePortsProvider>
+    </HomeBotContext.Provider>
+  )
 }

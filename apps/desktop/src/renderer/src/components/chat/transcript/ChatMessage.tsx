@@ -218,8 +218,8 @@ export const ChatMessage = memo(function ChatMessage({
     content => groupContent(content, apps),
   ), [isUser, sourceMessage, followingMessage, segmentId, apps])
   const generatedMedia = useMemo(
-    () => grouped && turnContent ? collectGeneratedMedia(turnContent, grouped.toolResultMap) : [],
-    [grouped, turnContent],
+    () => (!message.metadata?.botHome && grouped && turnContent ? collectGeneratedMedia(turnContent, grouped.toolResultMap) : []),
+    [grouped, message.metadata?.botHome, turnContent],
   )
   const planApproval = useTurnPlanApproval(message, isStreaming, isLastAssistant)
 

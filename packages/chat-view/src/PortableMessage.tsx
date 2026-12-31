@@ -38,6 +38,7 @@ import { SystemNoticeRow } from './presenters/SystemNoticeRow'
 import { OrphanFooterNoticeRow } from './presenters/FooterNoticeBadge'
 import { buildPluginErrorFooterItem } from './presenters/footer-notices'
 import { ModelFallbackRow } from './presenters/ModelFallbackRow'
+import { useLiveHomeMessage } from './presenters/use-live-reveal'
 
 function copyNativeText(text: string): boolean {
   requestNative('copyText', { text })
@@ -87,11 +88,11 @@ function UserToolBlock({ block, index, message }: { block: ContentBlock; index: 
  */
 function useGeneratedMedia(message: ChatMessage, isUser: boolean) {
   return useMemo(() => {
-    if (isUser) return []
+    if (isUser || message.metadata?.botHome) return []
     const blocks = portableToolBlocks(message.content)
     const results = portableToolResultText(message.content)
     return collectGeneratedMedia(blocks, results)
-  }, [isUser, message.content])
+  }, [isUser, message.content, message.metadata?.botHome])
 }
 
 export const PortableMessage = memo(function PortableMessage({
@@ -183,6 +184,7 @@ export const PortableMessage = memo(function PortableMessage({
   const pluginNotice = message.metadata?.pluginNotice
   const systemNotice = message.metadata?.systemNotice
   const botNotice = message.metadata?.botNotice
+  const effectiveMessage = useLiveHomeMessage(message)
   const body = botNotice
     ? <BotNoticeRow meta={botNotice} />
     : systemNotice
@@ -214,7 +216,7 @@ export const PortableMessage = memo(function PortableMessage({
       ? userMessageHasBubbleContent(message)
         ? <UserMessageContentPresenter message={message} text={goalObjective} promptKeywords={sentKeywords} Block={UserToolBlock} asyncQuestions={asyncQuestions} />
         : null
-      : <PortableTurn message={message} isStreaming={isStreaming} isLastAssistant={isLastAssistant} anchors={anchors}
+      : <PortableTurn message={effectiveMessage} isStreaming={isStreaming} isLastAssistant={isLastAssistant} anchors={anchors}
           sourceMessage={sourceMessage} followingMessage={followingMessage} segmentId={segmentId} />
 
   // Copy text is only needed once the turn settles (the button hides while

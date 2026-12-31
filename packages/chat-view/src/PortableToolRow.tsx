@@ -1,6 +1,6 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { FileIcon } from '@superone/ui/components/icons/file-icon'
-import { requestNative } from './bridge'
+import { requestNative, requestNativeAsync } from './bridge'
 import { stripLegacyCommandEcho } from './codex-command-detail'
 import { NativeWebLink, PortableMarkdown } from './PortableMarkdown'
 import { PortableFilesPreviewer } from './PortableFilesPreviewer'
@@ -29,6 +29,9 @@ import { FileChipShell } from './presenters/FileChipShell'
 import { AnsiText } from './presenters/ansi'
 import { ToolIcon } from './presenters/ToolIcon'
 import { WidgetToolRow, widgetTitleFromInput } from './presenters/WidgetToolRow'
+import { BotTaskSuggestionCard } from './presenters/BotTaskSuggestionCard'
+import { SuggestedTaskCard } from './presenters/SuggestedTaskCard'
+import type { SuggestedTaskState } from '@superone/shared/suggested-task'
 import { BashTerminalPresenter } from './presenters/BashTerminalPresenter'
 import { bashToolDisplay } from './presenters/bash-tool-display'
 import type { BashEditToolUse } from '@superone/shared/bash-edit-diff'
@@ -272,6 +275,7 @@ export type PortableToolRowProps = Omit<GenericToolRowProps, 'ports' | 'allowExp
     allowExpand?: boolean
     /** A row inside a subagent's card, which stays a summary: a widget call keeps its tool row. */
     inSubagent?: boolean
+    suggestedTask?: SuggestedTaskState
   }
 
 /** The brand icon of the MCP server behind a tool, when the host knows one. */
@@ -371,6 +375,24 @@ export function PortableToolRow({ allowExpand = true, inSubagent = false, ...pro
         />
       )
     }
+    if (nativeWidget.nativeType === 'task-suggestion' && nativeWidget.taskSuggestion) {
+      if (nativeWidget.taskSuggestion.homeBound && nativeWidget.taskSuggestion.botId) {
+        return <PortableBotTaskSuggestionCard spec={nativeWidget.taskSuggestion} />
+      }
+      const spec = nativeWidget.taskSuggestion
+      const taskId = spec.taskId ?? spec.suggestionId
+      return (
+        <PortableOrdinaryTaskSuggestionCard
+          spec={spec}
+          taskId={taskId}
+          toolSummary={props.toolSummary}
+          state={props.suggestedTask}
+          isStreaming={false}
+          isError={props.isError}
+          isDenied={isDenied}
+        />
+      )
+    }
   }
   if (codeWidget && !props.isError && !isDenied) return <PortableWidgetBlock data={codeWidget} toolUseId={props.toolUseId} />
   // The phone never receives the streamed input (`tool_input_delta` stays on the desktop),
@@ -413,6 +435,59 @@ export function PortableToolRow({ allowExpand = true, inSubagent = false, ...pro
       allowExpand={allowExpand}
       autoExpandFileDiffs={false}
       ports={ports}
+    />
+  )
+}
+
+function PortableBotTaskSuggestionCard({ spec }: { spec: import('@superone/shared/generative-ui/native-widgets').TaskSuggestionSpec }) {
+  const { scheme } = useContext(PortableTurnContext)
+  return (
+    <BotTaskSuggestionCard
+      spec={spec}
+      onLaunch={spec.homeBound && spec.botId ? async (item) => {
+        await requestNativeAsync('launchBotHomeSuggestion', {
+          suggestionId: item.suggestionId,
+          botId: item.botId,
+        })
+      } : undefined}
+      renderMarkdown={(content) => <PortableMarkdown text={content} isStreaming={false} scheme={scheme} />}
+    />
+  )
+}
+
+function PortableOrdinaryTaskSuggestionCard({
+  spec,
+  taskId,
+  toolSummary,
+  state,
+  isStreaming,
+  isError,
+  isDenied,
+}: {
+  spec: import('@superone/shared/generative-ui/native-widgets').TaskSuggestionSpec
+  taskId: string
+  toolSummary?: string
+  state?: SuggestedTaskState
+  isStreaming?: boolean
+  isError?: boolean
+  isDenied?: boolean
+}) {
+  const { scheme } = useContext(PortableTurnContext)
+  return (
+    <SuggestedTaskCard
+      params={{
+        title: spec.title,
+        tldr: spec.tldr,
+        prompt: spec.prompt,
+        ...(spec.cwd ? { cwd: spec.cwd } : {}),
+      }}
+      toolSummary={toolSummary}
+      state={state}
+      isStreaming={isStreaming}
+      isError={isError}
+      isDenied={isDenied}
+      actions={taskId ? { launch: async () => { await requestNativeAsync('launchSuggestedTask', { taskId }) } } : undefined}
+      renderMarkdown={(content) => <PortableMarkdown text={content} isStreaming={false} scheme={scheme} />}
     />
   )
 }

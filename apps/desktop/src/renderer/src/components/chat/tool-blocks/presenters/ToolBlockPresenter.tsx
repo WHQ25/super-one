@@ -60,6 +60,7 @@ import {
 } from '@superone/chat-view/presenters/GenericToolRow'
 import { VideoGenToolBlock } from '../VideoGenToolBlock'
 import { SuggestedTaskToolBlock } from '../SuggestedTaskToolBlock'
+import { BotTaskSuggestionToolBlock } from '../BotTaskSuggestionToolBlock'
 import { WidgetBlock } from '../WidgetBlock'
 import type { ComposerViewPorts } from '@superone/shared/composer-view-bridge'
 import { FilesPreviewer } from '../../files-previewer/FilesPreviewer'
@@ -776,6 +777,29 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           onSendPrompt={ports.onWidgetSendPrompt}
           onOpenLink={ports.onWidgetOpenLink}
         />
+      )
+    }
+    if (nativeWidget?.nativeType === 'task-suggestion' && nativeWidget.taskSuggestion) {
+      if (nativeWidget.taskSuggestion.homeBound && nativeWidget.taskSuggestion.botId) {
+        return <BotTaskSuggestionToolBlock spec={nativeWidget.taskSuggestion} />
+      }
+      const taskId = nativeWidget.taskSuggestion.taskId ?? nativeWidget.taskSuggestion.suggestionId
+      return ports.renderSessionLinkScope(
+        <SuggestedTaskToolBlock
+          params={{
+            title: nativeWidget.taskSuggestion.title,
+            tldr: nativeWidget.taskSuggestion.tldr,
+            prompt: nativeWidget.taskSuggestion.prompt,
+            ...(nativeWidget.taskSuggestion.cwd ? { cwd: nativeWidget.taskSuggestion.cwd } : {}),
+          }}
+          toolSummary={toolSummary}
+          result={JSON.stringify({ taskId })}
+          state={suggestedTask}
+          isStreaming={isStreaming}
+          isError={isError}
+          isDenied={isDenied}
+          allowExpand={allowExpand}
+        />,
       )
     }
     if (isStreaming && allowExpand) {

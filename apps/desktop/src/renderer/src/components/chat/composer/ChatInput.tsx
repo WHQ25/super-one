@@ -1819,6 +1819,11 @@ function SessionChatInput({
     const processSelectedFiles = useCallback(
       (files: FileList | File[]) => {
         const remote = !!sessionProject && !!parseRemoteProjectKey(sessionProject)
+        const activeSid = sessionScope?.sessionId ?? null
+        const isBotHome = Boolean(
+          (activeSid && activeSid.startsWith('bot-home:'))
+          || useAppStore.getState().viewingBotId,
+        )
         const remoteFiles: Array<{ name: string; size: number; path: string }> = []
         for (const file of Array.from(files)) {
           if (file.type.startsWith('image/')) {
@@ -1839,13 +1844,34 @@ function SessionChatInput({
           }
 
           const filePath = window.app.getPathForFile(file)
+          if (isBotHome && !remote) {
+            if (filePath) {
+              attachFile({
+                mimeType: file.type || 'application/octet-stream',
+                base64: '',
+                name: file.name,
+                originalPath: filePath,
+              })
+              continue
+            }
+            const reader = new FileReader()
+            reader.onload = () => {
+              const result = reader.result as string
+              const base64 = result.split(',')[1]
+              if (base64) {
+                attachFile({ mimeType: file.type || 'application/octet-stream', base64, name: file.name })
+              }
+            }
+            reader.readAsDataURL(file)
+            continue
+          }
           if (!filePath) continue
           if (remote) remoteFiles.push({ name: file.name, size: file.size, path: filePath })
           else void insertFileMention(filePath)
         }
         if (remoteFiles.length) void attachRemoteFiles(remoteFiles)
       },
-      [attachFile, attachImage, attachRemoteFiles, insertFileMention, sessionProject]
+      [attachFile, attachImage, attachRemoteFiles, insertFileMention, sessionProject, sessionScope]
     )
     useLayoutEffect(() => { processSelectedFilesRef.current = processSelectedFiles }, [processSelectedFiles])
 

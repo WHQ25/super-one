@@ -207,6 +207,8 @@ export async function sendMessageImpl(
   // A Resend rebuilds these blocks from the bubble with `messageContextSuffix`; keep the two in step.
   const contextSuffix = activeContexts.map((ctx) => `\n\n${miniAppContextText(ctx)}`).join('')
   const userSelections = session.userSelections
+  const replyToEntryId = session.replyToEntryId ?? undefined
+  const quoteText = session.replyToQuoteText ?? userSelections[0] ?? undefined
   const quoteSuffix = userSelections.length > 0 ? `\n\n${quotedSelectionsText(userSelections)}` : ''
   const replyComments = session.replyComments
   const replyCommentSuffix = replyComments.length > 0 ? `\n\n${replyCommentsText(replyComments)}` : ''
@@ -531,6 +533,8 @@ export async function sendMessageImpl(
     attachments: attachments.length > 0 ? attachments : undefined,
     contexts: messageContexts,
     userSelections: userSelections.length > 0 ? userSelections : undefined,
+    replyToEntryId,
+    quoteText: replyToEntryId ? quoteText : undefined,
     replyComments: messageReplyComments.length > 0 ? messageReplyComments : undefined,
   }
   const isCompactSlash = isCompactSlashSend(effectiveProvider, finalContent)
@@ -573,6 +577,8 @@ export async function sendMessageImpl(
       mentions: [],
       miniAppContexts: {},
       userSelections: [],
+      replyToEntryId: null,
+      replyToQuoteText: null,
       replyComments: [],
       codexPlanRejectHintActive: false,
       additionalDirsDirty: false,
@@ -775,6 +781,8 @@ export async function sendMessageImpl(
           userMessageContent: userContent,
           contexts: messageContexts,
           userSelections: userSelections.length > 0 ? userSelections : undefined,
+          replyToEntryId,
+          quoteText: replyToEntryId ? quoteText : undefined,
           replyComments: messageReplyComments.length > 0 ? messageReplyComments : undefined,
           queued: isQueuedSend,
           steer: options?.steer,

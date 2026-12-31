@@ -347,6 +347,8 @@ export interface PerSessionState extends ChatCoreSession {
   lastAssistantMessageId: string | null
   miniAppContexts: Record<string, MiniAppContextSlot>
   userSelections: string[]
+  replyToEntryId: string | null
+  replyToQuoteText: string | null
   replyComments: ReplyComment[]
   _historyHydrated: boolean
   /**
@@ -609,7 +611,7 @@ export interface ChatStore {
   clearMiniAppContext: (appId: string, target?: SessionWriteTarget) => void
   toggleMiniAppContext: (appId: string, target?: SessionWriteTarget) => void
 
-  addUserSelection: (text: string, target?: SessionWriteTarget) => void
+  addUserSelection: (text: string, target?: SessionWriteTarget, meta?: { replyToEntryId?: string }) => void
   removeUserSelectionAt: (index: number, target?: SessionWriteTarget) => void
   clearUserSelections: (target?: SessionWriteTarget) => void
   addReplyComment: (comment: ReplyComment, target?: SessionWriteTarget) => void

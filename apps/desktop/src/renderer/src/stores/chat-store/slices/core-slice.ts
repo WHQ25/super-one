@@ -39,7 +39,7 @@ export interface CoreSlice {
   setMiniAppContext: (appId: string, data: { appName: string; summary: string; content: string; mode: 'inject' | 'suggest'; color?: string }, target?: SessionWriteTarget) => void
   clearMiniAppContext: (appId: string, target?: SessionWriteTarget) => void
   toggleMiniAppContext: (appId: string, target?: SessionWriteTarget) => void
-  addUserSelection: (text: string, target?: SessionWriteTarget) => void
+  addUserSelection: (text: string, target?: SessionWriteTarget, meta?: { replyToEntryId?: string }) => void
   removeUserSelectionAt: (index: number, target?: SessionWriteTarget) => void
   clearUserSelections: (target?: SessionWriteTarget) => void
   addReplyComment: (comment: ReplyComment, target?: SessionWriteTarget) => void
@@ -210,22 +210,31 @@ export const createCoreSlice: StateCreator<ChatStore, [], [], CoreSlice> = (set,
     }))
   },
 
-  addUserSelection: (text, target) => {
+  addUserSelection: (text, target, meta) => {
     const trimmed = text.trim()
     if (!trimmed) return
     set((s) => commitPerSession(s, target, (sess) => ({
       userSelections: [...sess.userSelections, trimmed],
+      ...(meta?.replyToEntryId ? { replyToEntryId: meta.replyToEntryId, replyToQuoteText: trimmed } : {}),
     })))
   },
 
   removeUserSelectionAt: (index, target) => {
-    set((s) => commitPerSession(s, target, (sess) => ({
-      userSelections: sess.userSelections.filter((_, i) => i !== index),
-    })))
+    set((s) => commitPerSession(s, target, (sess) => {
+      const next = sess.userSelections.filter((_, i) => i !== index)
+      return {
+        userSelections: next,
+        ...(next.length === 0 ? { replyToEntryId: null, replyToQuoteText: null } : {}),
+      }
+    }))
   },
 
   clearUserSelections: (target) => {
-    set((s) => commitPerSession(s, target, () => ({ userSelections: [] })))
+    set((s) => commitPerSession(s, target, () => ({
+      userSelections: [],
+      replyToEntryId: null,
+      replyToQuoteText: null,
+    })))
   },
 
   addReplyComment: (comment, target) => {

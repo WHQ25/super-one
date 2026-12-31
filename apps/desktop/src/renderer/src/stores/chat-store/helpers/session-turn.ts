@@ -304,6 +304,8 @@ export interface SessionTurnOptions {
   userMessageContent?: ChatMessage['content']
   contexts?: ChatMessage['contexts']
   userSelections?: string[]
+  replyToEntryId?: string
+  quoteText?: string
   replyComments?: ChatMessage['replyComments']
   /** Run after the turn in progress (`priority: 'next'`). */
   queued?: boolean
@@ -355,6 +357,8 @@ export function sessionTurnRequest(state: ChatStore, projectPath: string, sessio
     ...(turn.userMessageContent ? { userMessageContent: turn.userMessageContent } : {}),
     ...(turn.contexts ? { contexts: turn.contexts } : {}),
     ...(turn.userSelections?.length ? { userSelections: turn.userSelections } : {}),
+    ...(turn.replyToEntryId ? { replyToEntryId: turn.replyToEntryId } : {}),
+    ...(turn.quoteText ? { quoteText: turn.quoteText } : {}),
     ...(turn.replyComments?.length ? { replyComments: turn.replyComments } : {}),
     ...(turn.queued ? { priority: 'next' as const, ...(turn.steer ? { steer: 'now' as const } : {}) } : {}),
     ...(desktop ? {
@@ -440,19 +444,33 @@ export async function deliverSessionTurn(
   await deliverUserSend({
     messageId: request.clientMessageId,
     patchSession: writeScope.patch,
-    deliver: () => {
+    deliver: async () => {
       if (routeViaBotHome && targetBotHomeId && window.app?.bots?.homeSend) {
-        const attachments = request.images?.map((img) => ({
-          id: img.id,
-          name: img.name,
-          mimeType: img.mimeType,
-          path: img.originalPath,
-        }))
+        const attachments: Array<import('@superone/shared/bot-home').BotHomeAttachmentRef> = []
+        if (request.images?.length) {
+          const stage = window.app.bots.homeStageAttachment
+          if (!stage) {
+            throw new Error('Attachment staging is unavailable for this Bot Home.')
+          }
+          for (const [index, img] of request.images.entries()) {
+            const staged = await stage({
+              botId: targetBotHomeId,
+              ...(img.id ? { id: img.id } : {}),
+              stagingKey: `${request.clientMessageId}:att:${index}`,
+              ...(img.name ? { name: img.name } : {}),
+              mimeType: img.mimeType,
+              ...(img.base64 ? { base64: img.base64 } : img.originalPath ? { sourcePath: img.originalPath } : {}),
+            })
+            attachments.push(staged)
+          }
+        }
         return window.app.bots.homeSend({
           botId: targetBotHomeId,
           clientMessageId: request.clientMessageId,
           text: request.text,
-          ...(attachments?.length ? { attachments } : {}),
+          ...(attachments.length ? { attachments } : {}),
+          ...(request.replyToEntryId ? { replyToEntryId: request.replyToEntryId } : {}),
+          ...(request.quoteText ? { quoteText: request.quoteText } : request.userSelections?.[0] && request.replyToEntryId ? { quoteText: request.userSelections[0] } : {}),
           newContext: request.text.trim() === '/new',
         })
       }
@@ -501,6 +519,8 @@ export async function resendSessionMessage(
         userMessageContent: resend.userMessageContent,
         contexts: resend.contexts,
         userSelections: resend.userSelections,
+        replyToEntryId: resend.replyToEntryId,
+        quoteText: resend.quoteText,
         replyComments: resend.replyComments,
       }),
       clientMessageId: resend.clientMessageId,

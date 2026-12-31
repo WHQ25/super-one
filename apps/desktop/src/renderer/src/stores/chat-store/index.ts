@@ -12,7 +12,7 @@ import {
 } from './helpers/provider-routing'
 import { clearUnseenCompleted } from './helpers/unseen-completed'
 import { DEFAULT_PROVIDER } from '@superone/chat-core'
-import type { HarnessId } from '@superone/shared/agent-types'
+import type { HarnessId, PermissionMode } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { logWorktreeWrite, registerWorktreeSessionReader } from '@superone/shared/session-worktree-log'
@@ -1162,7 +1162,11 @@ function _hydrateScopedSessionMetadata(projectPath: string, sessionId: string): 
     })
 }
 
-export function hydrateScopedSession(projectPath: string, sessionId: string): void {
+export function hydrateScopedSession(
+  projectPath: string,
+  sessionId: string,
+  options?: { fallbackPermissionMode?: PermissionMode },
+): void {
   const state = useChatStore.getState()
   const existingProj = state.projectSessions[projectPath]
   const existingSess = existingProj?._sessions[sessionId]
@@ -1174,6 +1178,7 @@ export function hydrateScopedSession(projectPath: string, sessionId: string): vo
       const stub = createDefaultPerSessionState()
       stub.cwd = projectPath
       stub._historyHydrated = false
+      if (options?.fallbackPermissionMode) stub.permissionMode = options.fallbackPermissionMode
       return {
         projectSessions: {
           ...s.projectSessions,
@@ -1186,7 +1191,30 @@ export function hydrateScopedSession(projectPath: string, sessionId: string): vo
     })
   }
   if (!existingSess?._historyHydrated) {
-    _hydrateSessionState(useChatStore.setState, projectPath, sessionId)
+    _hydrateSessionState(useChatStore.setState, projectPath, sessionId, (saved) => {
+      if (!saved?.permissionMode && options?.fallbackPermissionMode) {
+        useChatStore.setState((s) => {
+          const proj = s.projectSessions[projectPath]
+          const sess = proj?._sessions[sessionId]
+          if (!proj || !sess || sess.permissionMode !== 'default') return {}
+          return {
+            projectSessions: {
+              ...s.projectSessions,
+              [projectPath]: {
+                ...proj,
+                _sessions: {
+                  ...proj._sessions,
+                  [sessionId]: { ...sess, permissionMode: options.fallbackPermissionMode! },
+                },
+              },
+            },
+          }
+        })
+      }
+      hydrateAcpCatalogForSession(useChatStore.setState, useChatStore.getState, projectPath, sessionId)
+    })
+  } else {
+    hydrateAcpCatalogForSession(useChatStore.setState, useChatStore.getState, projectPath, sessionId)
   }
   if (!hasSessionEntry) {
     _hydrateScopedSessionMetadata(projectPath, sessionId)

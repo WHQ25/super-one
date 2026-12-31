@@ -80,6 +80,46 @@ export function _mergePersistedMessages(savedMessages: ChatMessage[], runtimeMes
   return merged
 }
 
+function mergeRuntimeSnapshot(
+  session: PerSessionState,
+  source: Partial<Pick<
+    PerSessionState,
+    | 'permissionMode'
+    | 'sandboxInfo'
+    | 'acpModels'
+    | 'acpModelConfigId'
+    | 'acpModelsStatus'
+    | 'acpModelsError'
+    | 'acpModes'
+    | 'acpModeConfigId'
+    | 'selectedAcpModeId'
+    | 'acpModesStatus'
+    | 'acpSlashCommands'
+    | 'acpSlashCommandsStatus'
+  >>,
+): Partial<PerSessionState> {
+  return {
+    ...(source.permissionMode ? { permissionMode: source.permissionMode } : {}),
+    ...(source.sandboxInfo ? { sandboxInfo: source.sandboxInfo } : {}),
+    ...(session.acpModels.length === 0 && source.acpModels?.length ? {
+      acpModels: source.acpModels,
+      acpModelConfigId: session.acpModelConfigId ?? source.acpModelConfigId ?? null,
+      acpModelsStatus: source.acpModelsStatus ?? 'ready',
+      acpModelsError: source.acpModelsError ?? null,
+    } : {}),
+    ...(session.acpModes.length === 0 && source.acpModes?.length ? {
+      acpModes: source.acpModes,
+      acpModeConfigId: session.acpModeConfigId ?? source.acpModeConfigId ?? null,
+      selectedAcpModeId: session.selectedAcpModeId ?? source.selectedAcpModeId ?? null,
+      acpModesStatus: source.acpModesStatus ?? 'ready',
+    } : {}),
+    ...(session.acpSlashCommands.length === 0 && source.acpSlashCommands?.length ? {
+      acpSlashCommands: source.acpSlashCommands,
+      acpSlashCommandsStatus: source.acpSlashCommandsStatus ?? 'ready',
+    } : {}),
+  }
+}
+
 export function _mergePersistedSessionState(session: PerSessionState, saved: PersistedSessionState): PerSessionState {
   const mergedMessages = _mergePersistedMessages(saved.messages, session.messages)
   const persistedProvider = saved.provider
@@ -140,6 +180,7 @@ export function _mergePersistedSessionState(session: PerSessionState, saved: Per
       ...videoGenStatusesFromMessages(mergedMessages),
       ...session.videoGenStatuses,
     },
+    ...mergeRuntimeSnapshot(session, saved),
     _historyHydrated: true,
   }
 }
@@ -211,6 +252,7 @@ export function _mergeHydratedSessionState(
       ...videoGenStatusesFromMessages(mergedMessages),
       ...session.videoGenStatuses,
     },
+    ...mergeRuntimeSnapshot(session, hydrated),
     _historyHydrated: true,
   }
 }
@@ -233,6 +275,7 @@ export function _hydrateSessionState(
   set: ChatStoreSetter,
   projectPath: string,
   sessionId: string,
+  onHydrated?: (saved: PersistedSessionState | null) => void,
 ): void {
   loadStoredSession(projectPath, sessionId)
     .then((saved) => {
@@ -253,6 +296,7 @@ export function _hydrateSessionState(
           },
         }
       })
+      onHydrated?.(saved)
     })
     .catch((err) => console.warn('[sessionHydrate] failed:', err))
 }

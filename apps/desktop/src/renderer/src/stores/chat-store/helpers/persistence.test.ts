@@ -575,4 +575,71 @@ describe('_hydrateSessionState', () => {
       expect.objectContaining({ sessionId: 'work-race', title: 'Live title', botControl: 'user' }),
     ])
   })
+
+  it('restores permissionMode, sandboxInfo, and ACP catalog fields from saved state', () => {
+    const sess = createDefaultPerSessionState()
+    const merged = _mergePersistedSessionState(sess, {
+      messages: [],
+      totalCostUsd: 0,
+      contextTokens: 0,
+      isWorktree: false,
+      gitBranch: null,
+      worktreePath: null,
+      provider: 'acp-grok',
+      acpAgentId: 'grok-build',
+      selectedModel: 'grok-4.7-build-fast',
+      permissionMode: 'auto',
+      sandboxInfo: { enabled: true, autoAllowBash: false },
+      acpModels: [{ id: 'grok-4.7-build-fast', name: 'Grok 4.7 Build Fast', description: '' }],
+      acpModelConfigId: 'model',
+      acpModelsStatus: 'ready',
+      acpModes: [{ id: 'high', name: 'High', description: '' }],
+      acpModeConfigId: 'reasoning_effort',
+      selectedAcpModeId: 'high',
+      acpModesStatus: 'ready',
+      acpSlashCommands: [{ name: '/help', description: 'Help', argumentHint: '', isSkill: false }],
+      acpSlashCommandsStatus: 'ready',
+    })
+    expect(merged.permissionMode).toBe('auto')
+    expect(merged.sandboxInfo).toEqual({ enabled: true, autoAllowBash: false })
+    expect(merged.acpModels).toEqual([{ id: 'grok-4.7-build-fast', name: 'Grok 4.7 Build Fast', description: '' }])
+    expect(merged.acpModelConfigId).toBe('model')
+    expect(merged.acpModelsStatus).toBe('ready')
+    expect(merged.acpModes).toEqual([{ id: 'high', name: 'High', description: '' }])
+    expect(merged.selectedAcpModeId).toBe('high')
+    expect(merged.acpSlashCommands).toEqual([{ name: '/help', description: 'Help', argumentHint: '', isSkill: false }])
+  })
+
+  it('hydrateScopedSession applies fallbackPermissionMode only when saved state omits permissionMode', async () => {
+    useChatStore.setState({ projectSessions: {} })
+    loadStoredSession.mockResolvedValueOnce({
+      messages: [],
+      totalCostUsd: 0,
+      contextTokens: 0,
+      isWorktree: false,
+      gitBranch: null,
+      worktreePath: null,
+      provider: 'acp-grok',
+      acpAgentId: 'grok-build',
+      selectedModel: 'grok-4.7-build-fast',
+    })
+    hydrateScopedSession('/p-cold', 'sid-cold', { fallbackPermissionMode: 'auto' })
+    await flushMicrotasks()
+    expect(useChatStore.getState().projectSessions['/p-cold']?._sessions['sid-cold']?.permissionMode).toBe('auto')
+
+    loadStoredSession.mockResolvedValueOnce({
+      messages: [],
+      totalCostUsd: 0,
+      contextTokens: 0,
+      isWorktree: false,
+      gitBranch: null,
+      worktreePath: null,
+      provider: 'acp-grok',
+      acpAgentId: 'grok-build',
+      permissionMode: 'default',
+    })
+    hydrateScopedSession('/p-live', 'sid-live', { fallbackPermissionMode: 'auto' })
+    await flushMicrotasks()
+    expect(useChatStore.getState().projectSessions['/p-live']?._sessions['sid-live']?.permissionMode).toBe('default')
+  })
 })

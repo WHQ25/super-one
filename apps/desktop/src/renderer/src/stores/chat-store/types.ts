@@ -451,6 +451,18 @@ export type PersistedSessionState = {
   codexServiceTier?: string | null
   title?: string | null
   remoteController?: SessionRemoteControllerInfo | null
+  permissionMode?: PermissionMode
+  sandboxInfo?: SandboxInfo
+  acpModels?: ModelOption[]
+  acpModelConfigId?: string | null
+  acpModelsStatus?: PerSessionState['acpModelsStatus']
+  acpModelsError?: string | null
+  acpModes?: ModelOption[]
+  acpModeConfigId?: string | null
+  selectedAcpModeId?: string | null
+  acpModesStatus?: PerSessionState['acpModesStatus']
+  acpSlashCommands?: SlashCommandInfo[]
+  acpSlashCommandsStatus?: PerSessionState['acpSlashCommandsStatus']
 }
 
 export interface ChatStore {

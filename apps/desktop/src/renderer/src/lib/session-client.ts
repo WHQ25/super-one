@@ -86,8 +86,31 @@ export async function loadStoredSession(projectKey: string, sessionId: string): 
   const connectionId = connectionIdForProjectKey(projectKey)
   if (!await window.environment.getSession(connectionId, sessionId)) return null
   const loaded = await window.environment.openRemoteSession(connectionId, { sessionId, projectPath: projectKey, full: true })
-  const stored = (loaded.state as { stored?: Omit<PersistedSessionState, 'messages'> }).stored
-  return stored ? { ...stored, messages: loaded.messages } : null
+  const state = loaded?.state as ({ stored?: Omit<PersistedSessionState, 'messages'> } & Partial<PersistedSessionState>) | undefined
+  const stored = state?.stored
+  if (!stored) return null
+  return {
+    ...stored,
+    messages: loaded.messages,
+    ...(state.permissionMode ? { permissionMode: state.permissionMode } : {}),
+    ...(state.sandboxInfo ? { sandboxInfo: state.sandboxInfo } : {}),
+    ...(state.acpModels?.length ? {
+      acpModels: state.acpModels,
+      acpModelConfigId: state.acpModelConfigId ?? null,
+      acpModelsStatus: state.acpModelsStatus ?? 'ready',
+      acpModelsError: state.acpModelsError ?? null,
+    } : {}),
+    ...(state.acpModes?.length ? {
+      acpModes: state.acpModes,
+      acpModeConfigId: state.acpModeConfigId ?? null,
+      selectedAcpModeId: state.selectedAcpModeId ?? null,
+      acpModesStatus: state.acpModesStatus ?? 'ready',
+    } : {}),
+    ...(state.acpSlashCommands?.length ? {
+      acpSlashCommands: state.acpSlashCommands,
+      acpSlashCommandsStatus: state.acpSlashCommandsStatus ?? 'ready',
+    } : {}),
+  }
 }
 
 export function respondPermission(projectKey: string, input: SessionPermissionAnswer) {

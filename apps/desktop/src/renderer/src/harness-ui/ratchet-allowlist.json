@@ -107,10 +107,6 @@
     "count": 1,
     "reason": "Codex realtime voice"
   },
-  "components/sidebar/session-delete-helpers.ts": {
-    "count": 2,
-    "reason": "transcript deletion per harness (settings/resource IPC per harness (separate track))"
-  },
   "components/usage/UsageStatusIcon.tsx": {
     "count": 4,
     "reason": "usage sources per harness account (Claude OAuth, Codex, Grok)"

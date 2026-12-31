@@ -2,6 +2,7 @@ import { CLAUDE_SYSTEM_PROMPT_APPEND, SUPERONE_SYSTEM_PROMPT_APPEND } from '@sup
 
 export {
   ACP_SYSTEM_PROMPT_BLOCK,
+  composeSuperoneSystemPrompt,
   ANTIGRAVITY_SYSTEM_PROMPT_APPEND,
   antigravitySystemPromptAppend,
 } from '@superone/shared/superone-system-prompt'

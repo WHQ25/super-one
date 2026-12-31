@@ -36,7 +36,7 @@ import type {
   ClaudeQueryFn,
   ClaudeSdkTurnResult,
 } from './types'
-import { CLAUDE_SYSTEM_PROMPT_APPEND } from '@superone/shared/superone-system-prompt'
+import { CLAUDE_SYSTEM_PROMPT_APPEND, composeSuperoneSystemPrompt } from '@superone/shared/superone-system-prompt'
 import { isStaticHostOwnedSuperoneToolQualified } from '@superone/shared/superone-host-owned-tools'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 
@@ -321,9 +321,7 @@ function buildLiveOptions(
     systemPrompt: {
       type: 'preset',
       preset: 'claude_code',
-      append: [CLAUDE_SYSTEM_PROMPT_APPEND, opts.systemPromptAppend]
-        .filter(Boolean)
-        .join('\n\n'),
+      append: composeSuperoneSystemPrompt(CLAUDE_SYSTEM_PROMPT_APPEND, opts.systemPromptAppend),
       snapshot: false,
     },
     ...(opts.sessionId ? { resume: opts.sessionId } : {}),

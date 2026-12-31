@@ -80,7 +80,7 @@ import { MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES } from '@superone/shared/superone-
 import { resolveConfigConfirm, rejectConfigConfirm } from '../mcp/config-tools'
 import { resolveVideoConfirm, rejectVideoConfirm } from '../mcp/media-tools'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../computer-use/grant-request'
-import { CODEX_SYSTEM_PROMPT_APPEND } from '../agent/superone-system-prompt'
+import { CODEX_SYSTEM_PROMPT_APPEND, composeSuperoneSystemPrompt } from '../agent/superone-system-prompt'
 import { buildCodexAttachmentInput as buildCodexQueuedInput } from '@superone/runtime/session/attachment-turn'
 export { buildCodexAttachmentInput as buildCodexQueuedInput } from '@superone/runtime/session/attachment-turn'
 import { buildCodexWorkspaceWriteSandboxPolicy } from '@superone/codex'
@@ -1245,7 +1245,7 @@ function buildThreadConfig(
   systemPromptAppend?: string,
 ): Record<string, unknown> | undefined {
   const config: Record<string, unknown> = {}
-  config.developer_instructions = [CODEX_SYSTEM_PROMPT_APPEND, systemPromptAppend].filter(Boolean).join('\n\n')
+  config.developer_instructions = composeSuperoneSystemPrompt(CODEX_SYSTEM_PROMPT_APPEND, systemPromptAppend)
   if (permissionProfile.sandboxMode === 'workspace-write') {
     config.sandbox_workspace_write = {
       network_access: permissionProfile.networkAccessEnabled,

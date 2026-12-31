@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_SYSTEM_PROMPT_APPEND, SUPERONE_SYSTEM_PROMPT_APPEND } from './superone-system-prompt'
+import { acpHostContextText, antigravitySystemPromptAppend, superoneSystemPrompt, ANTIGRAVITY_SYSTEM_PROMPT_APPEND, SUPERONE_SYSTEM_PROMPT_APPEND } from './superone-system-prompt'
 import { TERMINAL_TABS_DESCRIPTION } from './superone-tool-descriptions'
 import { BROWSER_MEMORY_DISCOVERY_HINT, MEMORY_READ_POLICY, MEMORY_WRITE_POLICY } from './browser-memory'
 import { COMPUTER_MEMORY_DISCOVERY_HINT, DEVICE_MEMORY_DISCOVERY_HINT, INTERACTION_MEMORY_TOOL_DEFS } from './interaction-memory'
@@ -93,4 +93,18 @@ describe('SUPERONE_SYSTEM_PROMPT_APPEND', () => {
     expect(ANTIGRAVITY_SYSTEM_PROMPT_APPEND).toMatch(/displayed automatically/)
     expect(ANTIGRAVITY_SYSTEM_PROMPT_APPEND).toMatch(/Do not embed or link the generated image again/)
   })
+})
+
+describe('Bot Home host instructions', () => {
+  it.each([superoneSystemPrompt, acpHostContextText, antigravitySystemPromptAppend])(
+    'only offers explicit publication for Home in %s', (compose) => {
+      const extra = '<superone-bot>\n<superone-bot-home>Use bot_home_post</superone-bot-home>\n</superone-bot>'
+      const home = compose(extra)
+      expect(home).toContain(extra)
+      expect(home).toContain('For Mermaid diagrams')
+      expect(home).not.toMatch(/widget_show|session_suggest_task|displayed automatically/)
+      expect(compose('<superone-bot>work</superone-bot>')).toContain('session_suggest_task')
+      expect(compose()).toContain('widget_show')
+    },
+  )
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { DeviceDescriptor } from '@superone/shared/device'
 import type { IosSimulatorDevice } from '@superone/shared/ios-simulator'
 import {
   listDeviceCatalog,
@@ -12,6 +13,7 @@ import {
 } from '../ios-simulator/device-port'
 import type { DevicePlatformPort } from '../device/platform-port'
 import type { DeviceRecentsPort } from './device-recents'
+import { pickOfferableDevice } from './pick-device'
 
 function device(overrides: Partial<IosSimulatorDevice> & { udid: string; name: string }): IosSimulatorDevice {
   return {
@@ -285,5 +287,85 @@ describe('listDeviceCatalog model tier', () => {
 
     expect(result.devices).toEqual([])
     expect(String(result.note)).toMatch(/No model matches/)
+  })
+})
+
+describe('device catalog when simctl is missing', () => {
+  // Issue #512: Command Line Tools ship `xcrun` and not `simctl`. That error used
+  // to fail the whole catalog, so a phone adb already authorized never appeared.
+  const simctlMissing = new Error(
+    'xcrun: error: unable to find utility "simctl", not a developer tool or in PATH',
+  )
+  const phone: DeviceDescriptor = {
+    id: 'android:a1b2c3d4',
+    provider: 'android',
+    platform: 'android',
+    name: 'REDMI K80 Ultra',
+    kind: 'phone',
+    kindName: 'Phone',
+    kindRank: 0,
+    model: 'REDMI K80 Ultra',
+    platformVersion: 'Android 16',
+    versionRank: 36,
+    running: true,
+    available: true,
+  }
+
+  function brokenSimulators(): DevicePlatformPort {
+    return {
+      platform: 'ios',
+      provider: 'ios-sim',
+      async listDevices() { throw simctlMissing },
+      async boot() { return null },
+      async waitForPreview() {},
+      async release() { return 'detached' },
+      controlNote: () => '',
+      emptyNote: () => 'No simulators exist on this machine. Create one in Xcode (or the Activity panel) first.',
+    }
+  }
+
+  function android(): DevicePlatformPort {
+    return {
+      platform: 'android',
+      provider: 'android',
+      async listDevices() { return [phone] },
+      async boot() { return phone },
+      async waitForPreview() {},
+      async release() { return 'detached' },
+      controlNote: () => 'adb',
+      emptyNote: () => 'No Android devices are available.',
+    }
+  }
+
+  it('lists a connected Android phone when simctl cannot run', async () => {
+    const result = await listDeviceCatalog({
+      sessionId: 's1',
+      ports: [brokenSimulators(), android()],
+    })
+
+    expect((result.running as DeviceEntry[]).map((entry) => entry.id)).toEqual(['android:a1b2c3d4'])
+    expect(result.total).toBe(1)
+    expect(String(result.note)).not.toMatch(/simctl/)
+  })
+
+  it('resolves a bare adb serial when simctl cannot run', async () => {
+    const picked = await pickOfferableDevice({
+      ports: [brokenSimulators(), android()],
+      ref: 'a1b2c3d4',
+    })
+
+    expect(picked.device.id).toBe('android:a1b2c3d4')
+    expect(picked.port.provider).toBe('android')
+  })
+
+  it('returns the empty catalog instead of the xcrun error when nothing else is connected', async () => {
+    const result = await listDeviceCatalog({
+      sessionId: 's1',
+      ports: [brokenSimulators()],
+    })
+
+    expect(result.total).toBe(0)
+    expect(String(result.note)).toMatch(/Xcode/)
+    expect(String(result.note)).not.toMatch(/simctl/)
   })
 })

@@ -11,11 +11,10 @@ export interface DeviceRuntimeDetectors {
 export const detectDeviceRuntimes: DeviceRuntimeDetectors = {
   xcode: async () => {
     if (process.platform !== 'darwin') return false
-    const { SimctlClient, selectedDeveloperDirectory } = await import('../ios-simulator/simctl')
+    const { SimctlClient, fullXcodeSelected } = await import('../ios-simulator/simctl')
     // `xcode-select -p` first: on a Mac without developer tools, `xcodebuild` and `xcrun`
     // open the install prompt, and this runs unasked. Only a full Xcode drives simctl.
-    const developer = await selectedDeveloperDirectory().catch(() => '')
-    if (!developer.includes('.app/Contents/Developer')) return false
+    if (!(await fullXcodeSelected())) return false
     // simctl's own status, not the simulator manager's: that one also builds and runs the preview helper.
     return (await new SimctlClient().status()).supported
   },

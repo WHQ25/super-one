@@ -14,6 +14,7 @@
  */
 
 import type { DeviceDescriptor, DevicePlatform, DeviceProvider } from '@superone/shared/device'
+import log from '../logger'
 
 /**
  * How a device was let go of.
@@ -120,6 +121,23 @@ export function orderDevices(devices: readonly DeviceDescriptor[]): DeviceDescri
 /** Only devices that can actually be booted — an uninstalled runtime is not an option. */
 export function offerableDevices(devices: readonly DeviceDescriptor[]): DeviceDescriptor[] {
   return orderDevices(devices.filter((device) => device.available))
+}
+
+/**
+ * One platform's devices, or nothing when that platform cannot answer.
+ *
+ * `device_list` and `device_request_control` read every port. A missing `simctl`
+ * (Command Line Tools, no full Xcode) must not hide a phone `adb` already sees,
+ * and a phone whose adb went away must not hide simulators. The failure stays in
+ * the log; the other platforms are the answer.
+ */
+export async function listDevicesSafely(port: DevicePlatformPort): Promise<DeviceDescriptor[]> {
+  try {
+    return await port.listDevices()
+  } catch (error) {
+    log.warn(`[device] ${port.provider} device list failed`, error)
+    return []
+  }
 }
 
 /**

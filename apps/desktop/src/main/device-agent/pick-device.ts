@@ -10,6 +10,7 @@
 
 import type { DeviceDescriptor } from '@superone/shared/device'
 import {
+  listDevicesSafely,
   offerableDevices,
   portFor,
   resolveDevice,
@@ -35,7 +36,7 @@ export async function pickOfferableDevice(options: {
 
   const all: DeviceDescriptor[] = []
   for (const port of ports) {
-    all.push(...await port.listDevices())
+    all.push(...await listDevicesSafely(port))
     throwIfDeviceOperationAborted(signal)
   }
 

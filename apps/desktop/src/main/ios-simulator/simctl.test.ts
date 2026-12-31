@@ -157,6 +157,16 @@ describe('SimctlClient', () => {
     ])
   })
 
+  it('lists nothing and does not spawn simctl when no full Xcode is selected', async () => {
+    const runText = vi.fn(async () => {
+      throw new Error('xcrun: error: unable to find utility "simctl", not a developer tool or in PATH')
+    })
+    const client = new SimctlClient({ runText }, async () => false)
+
+    await expect(client.listDevices()).resolves.toEqual([])
+    expect(runText).not.toHaveBeenCalled()
+  })
+
   it('rejects a blank device name before shelling out', async () => {
     const runText = vi.fn(async () => '')
     const client = new SimctlClient({ runText })

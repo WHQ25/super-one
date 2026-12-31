@@ -29,7 +29,7 @@
 
 import { normalizeDeviceId } from '@superone/shared/device'
 import type { DeviceDescriptor, DevicePlatform } from '@superone/shared/device'
-import { controlledDevices, offerableDevices, type DevicePlatformPort } from '../device/platform-port'
+import { controlledDevices, listDevicesSafely, offerableDevices, type DevicePlatformPort } from '../device/platform-port'
 import { NO_DEVICE_RECENTS, type DeviceRecentsPort } from './device-recents'
 
 export { offerableDevices, resolveDevice } from '../device/platform-port'
@@ -138,7 +138,7 @@ async function readCatalog(
   // Sequential per port: the win is one process spawn on a machine that usually has
   // exactly one platform installed, and the listings are what everything below reads.
   for (const port of ports) {
-    all.push(...await port.listDevices())
+    all.push(...await listDevicesSafely(port))
   }
   const offerable = offerableDevices(all)
   const platforms = new Set(offerable.map((device) => device.platform))

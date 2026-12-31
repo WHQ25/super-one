@@ -32,6 +32,12 @@ without either learning the other's vocabulary.
 returns null when there is no SDK, the Android port is never constructed, and the
 catalog output is byte-identical to before Android existed.
 
+The simulator port is always registered. `simctl list` runs only when `xcode-select`
+points at a full Xcode (`fullXcodeSelected`). Command Line Tools include `xcrun` and
+not `simctl`; that error used to fail `device_list` and `device_request_control`
+before Android or iPhone Mirroring were read. A platform whose listing still throws
+is omitted from that answer (`listDevicesSafely`). The others stay.
+
 The same tooling decides whether this desktop offers `device` to its mesh members:
 with the mesh on, `node-host/desktop-host-probes.ts` checks `xcode-select -p` (so a Mac
 without developer tools gets no install prompt), then simctl's status (not the simulator

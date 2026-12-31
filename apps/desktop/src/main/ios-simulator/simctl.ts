@@ -139,6 +139,20 @@ export async function selectedDeveloperDirectory(): Promise<string> {
   return (await execFileText('/usr/bin/xcode-select', ['-p'])).trim()
 }
 
+/**
+ * Whether `xcode-select -p` points at an Xcode.app.
+ *
+ * Command Line Tools ship `xcrun` and not `simctl`. Asking `xcrun` for it throws
+ * "unable to find utility simctl", and on a Mac with no developer tools at all
+ * `xcrun` / `xcodebuild` open the Xcode install prompt. This check is only
+ * `xcode-select -p`, which does neither.
+ */
+export async function fullXcodeSelected(): Promise<boolean> {
+  if (process.platform !== 'darwin') return false
+  const developer = await selectedDeveloperDirectory().catch(() => '')
+  return developer.includes('.app/Contents/Developer')
+}
+
 async function readDeveloperStatus(): Promise<Omit<IosSimulatorStatus, 'helper' | 'previewMode'>> {
   if (process.platform !== 'darwin') {
     return {
@@ -184,7 +198,16 @@ async function readDeveloperStatus(): Promise<Omit<IosSimulatorStatus, 'helper' 
 }
 
 export class SimctlClient {
-  constructor(private readonly runner: SimctlCommandRunner = defaultRunner) {}
+  private readonly canList: () => Promise<boolean>
+
+  constructor(
+    private readonly runner: SimctlCommandRunner = defaultRunner,
+    canList?: () => Promise<boolean>,
+  ) {
+    // A stand-in runner already is simctl. The host check is only for the real
+    // `xcrun`, so a test double is not skipped on a machine without Xcode.
+    this.canList = canList ?? (runner === defaultRunner ? fullXcodeSelected : async () => true)
+  }
 
   async appearance(udid: string): Promise<'light' | 'dark' | null> {
     const output = (await this.runner.runText(['simctl', 'ui', udid, 'appearance'])).trim().toLowerCase()
@@ -216,6 +239,11 @@ export class SimctlClient {
   }
 
   async listDevices(): Promise<IosSimulatorDevice[]> {
+    // No simulators exist without a full Xcode. Returning that empty catalog,
+    // instead of spawning `xcrun simctl`, is what keeps a connected phone
+    // listable: the device tools read every platform, and this error used to
+    // fail the whole call.
+    if (!(await this.canList())) return []
     return parseSimctlDevices(await this.runner.runText(['simctl', 'list', 'devices', '--json']))
   }
 

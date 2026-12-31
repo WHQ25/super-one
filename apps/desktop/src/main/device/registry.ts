@@ -23,7 +23,7 @@ import { IosSimulatorDevicePort } from '../ios-simulator/device-port'
 import { getAndroidDeviceManager, AndroidDevicePort } from './android'
 import { createAndroidSurface } from './android/surface'
 import { createMirrorSurface, getMirrorDeviceManager, MirrorDevicePort } from './ios-mirror'
-import { orderDevices, type DevicePlatformPort } from './platform-port'
+import { listDevicesSafely, orderDevices, type DevicePlatformPort } from './platform-port'
 import type { DeviceSurface } from './surface'
 
 export function deviceSurfaces(userDataPath: string): DeviceSurface[] {
@@ -61,12 +61,12 @@ export function devicePlatformPorts(userDataPath: string): DevicePlatformPort[] 
  * finished downloading, and dropping them here would leave it unable to tell "you
  * have none" from "yours are all broken".
  *
- * A platform that throws contributes nothing rather than emptying the list: a phone
- * whose adb went away must not take the simulators with it.
+ * A platform that throws contributes nothing rather than emptying the list. See
+ * `listDevicesSafely`.
  */
 export async function listAllDevices(userDataPath: string): Promise<DeviceDescriptor[]> {
   const lists = await Promise.all(
-    devicePlatformPorts(userDataPath).map((port) => port.listDevices().catch(() => [])),
+    devicePlatformPorts(userDataPath).map((port) => listDevicesSafely(port)),
   )
   // Per platform, not across: the ports are already in catalog order, and one global
   // sort would interleave phones with simulators for no reason the user asked for.

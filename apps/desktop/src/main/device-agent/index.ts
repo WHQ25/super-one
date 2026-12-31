@@ -11,7 +11,7 @@ import { bootDevice } from './boot'
 import { requestDeviceControl } from './control'
 import { releaseDevice } from './release'
 import { listDeviceCatalog } from './device-catalog'
-import { offerableDevices, type DevicePlatformPort } from '../device/platform-port'
+import { listDevicesSafely, offerableDevices, type DevicePlatformPort } from '../device/platform-port'
 import { devicePlatformPorts, deviceSurfaces } from '../device/registry'
 import type { DeviceCapture } from '../device/surface'
 import { getAndroidDeviceManager } from '../device/android'
@@ -194,7 +194,7 @@ function ownerMayBoot(scope: DeviceGrantsPort): ((device: DeviceDescriptor) => v
 /** The devices on this machine that can be handed to someone, for a list the user picks from. */
 export async function listGrantableDevices(): Promise<DeviceDescriptor[]> {
   const all: DeviceDescriptor[] = []
-  for (const port of platformPortsFactory()) all.push(...await port.listDevices())
+  for (const port of platformPortsFactory()) all.push(...await listDevicesSafely(port))
   return offerableDevices(all)
 }
 
@@ -205,7 +205,7 @@ export async function listGrantableDevices(): Promise<DeviceDescriptor[]> {
 export async function releaseDeviceFromOwner(ownerId: string, deviceId: string): Promise<void> {
   const ports = platformPortsFactory()
   for (const port of ports) {
-    const device = (await port.listDevices()).find((item) => item.id === deviceId)
+    const device = (await listDevicesSafely(port)).find((item) => item.id === deviceId)
     if (!device) continue
     const holder = device.boundSessionId
     if (!holder || sessionOwners.get(holder) !== ownerId) return

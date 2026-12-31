@@ -24,6 +24,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
+- Devices: skip iOS Simulators when `simctl` is unavailable, so `device_list` and `device_request_control` still reach a connected Android phone or mirrored iPhone.
 - Git: share untracked added-line counting across desktop, remote nodes, and mobile so diff stats match, route mobile linked-worktree status through the owning project with `cwd`, and match desktop clean-checkout summaries.
 - Bots: build and start a sandbox bot container before announcing it (cleaning up on failure), open a bot panel with Bot Home when its home thread cannot start (returning to the parked session or main bot on delete), bind purged-bot session lookups positionally for `better-sqlite3`, and suppress pin errors for already-deleted remote nodes.
 - Session & collaboration: drop queued mailbox wakes for messages already acknowledged by a retrieve (including deferred remote acks).

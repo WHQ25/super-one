@@ -10,7 +10,7 @@ const tempDirs: string[] = []
 const managers: MiniAppHostManager[] = []
 const stores: MiniAppStateStore[] = []
 
-async function setupApp(opts?: { background?: boolean; code?: string }) {
+async function setupApp(opts?: { background?: boolean; code?: string; rpcTimeoutMs?: number }) {
   const root = await mkdtemp(join(tmpdir(), 's1-host-'))
   tempDirs.push(root)
   const home = join(root, 'home')
@@ -80,7 +80,7 @@ async function setupApp(opts?: { background?: boolean; code?: string }) {
     version: '2.0.0',
     stateStore,
     disconnectGraceMs: 60,
-    rpcTimeoutMs: 400,
+    rpcTimeoutMs: opts?.rpcTimeoutMs,
     onHostsChanged: (hosts) => hostSnapshots.push(hosts),
     onEvent: (projectId, appId, ev) => events.push({ projectId, appId, ...ev }),
   })
@@ -178,7 +178,7 @@ describe('MiniAppHostManager real fork lifecycle', () => {
   })
 
   it('aborts in-flight RPC on cancel, timeout, and client disconnect; releases non-background host after grace', async () => {
-    const { manager, startArgs, events } = await setupApp({ background: false })
+    const { manager, startArgs, events } = await setupApp({ background: false, rpcTimeoutMs: 400 })
     manager.startHost(startArgs)
     manager.attachClient('proj-1', 'demo', { clientId: 'c1', surface: 'desktop', clientSessionId: 'cs-1' })
 

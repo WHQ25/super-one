@@ -47,6 +47,26 @@ describe('mergeWindowMessages', () => {
 })
 
 describe('applyWindowRows', () => {
+  it('shows a pending send once when the host starts replying before acknowledgement', () => {
+    const previous = row('a', 'earlier')
+    const pending = sendingRow('u-pending')
+    const accepted = row(pending.id, 'sending')
+    const echoed = applyWindowRows([previous, pending], [accepted], { order: [previous.id, accepted.id] })
+
+    // The next patch includes the user ID in the order but only changes the reply.
+    const reply = row('b', 'reply')
+    const next = applyWindowRows(echoed, [reply], { order: [previous.id, accepted.id, reply.id] })
+    expect(next).toEqual([previous, accepted, reply])
+  })
+
+  it('keeps a separate local send after an unchanged host row with the same text', () => {
+    const accepted = sendingRow('u-host')
+    const local = sendingRow('u-next')
+    const reply = row('b', 'reply')
+    const next = applyWindowRows([accepted, local], [reply], { order: [accepted.id, reply.id] })
+    expect(next).toEqual([accepted, local, reply])
+  })
+
   it('replaces only the patched row and keeps the others', () => {
     const older = row('old', 'earlier')
     const local = { ...row('u-local', 'sending', 'local'), providerId: 'local' }

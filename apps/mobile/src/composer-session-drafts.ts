@@ -45,7 +45,19 @@ function cloneSnapshot(snapshot: SessionComposerSnapshot): SessionComposerSnapsh
       mention: { ...insertion.mention },
     })),
     attachments: snapshot.attachments.slice(),
-    ...(snapshot.quotes ? { quotes: { userSelections: snapshot.quotes.userSelections.slice(), replyComments: snapshot.quotes.replyComments.slice() } } : {}),
+    ...(snapshot.quotes
+      ? {
+          quotes: {
+            userSelections: snapshot.quotes.userSelections.slice(),
+            ...(snapshot.quotes.selectionEntries
+              ? { selectionEntries: snapshot.quotes.selectionEntries.map((entry) => ({ ...entry })) }
+              : {}),
+            ...(snapshot.quotes.replyToEntryId ? { replyToEntryId: snapshot.quotes.replyToEntryId } : {}),
+            ...(snapshot.quotes.quoteText ? { quoteText: snapshot.quotes.quoteText } : {}),
+            replyComments: snapshot.quotes.replyComments.slice(),
+          },
+        }
+      : {}),
   }
 }
 

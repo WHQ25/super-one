@@ -34,7 +34,7 @@ export function useComposerQuoteUi(webRef: RefObject<WebView | null>) {
     if (comment) setNote({ id, quote: comment.quote, text: comment.text, anchor: null })
   }
   const ports: Required<Pick<NativeActionPorts, 'addSelectionToChat' | 'startComment' | 'openComment'>> = {
-    addSelectionToChat: async (text) => { quotes.addSelection(text) },
+    addSelectionToChat: async (text, messageId) => { quotes.addSelection(text, messageId) },
     startComment: async ({ quote, anchor }) => { setNote({ quote, text: '', anchor }) },
     openComment: async (id) => { openComment(id) },
   }

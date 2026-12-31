@@ -38,7 +38,12 @@ import { enqueueTranscriptWrite, flushTranscriptWrites, holdTranscriptCover } fr
 import { randomId } from './ids'
 import { logDetail } from './relay-debug'
 import { newMessageId } from '@superone/shared/message-id'
-import { isBotHomeId } from '@superone/shared/bot-home'
+import { isBotHomeId, type BotHomeSuggestionRecord } from '@superone/shared/bot-home'
+import {
+  markLiveRevealingEntries,
+  projectBotHomeEntryToChatMessage,
+  projectBotHomeInteractions,
+} from '@superone/shared/bot-home-projection'
 import { isDuplicateSend } from '@superone/shared/send-failure'
 import { MobileBotHomeClient } from './bot-home-client'
 import { createSessionPayload } from './runtime-create-session'
@@ -159,6 +164,7 @@ export class ChatRuntime {
   private botHomeClients = new Map<string, MobileBotHomeClient>()
   private botHomePollTimer: ReturnType<typeof setInterval> | null = null
   private botHomeSyncInFlight = false
+  private botHomeHydratedBots = new Set<string>()
   readonly widgetComposers: WidgetComposerClient
 
   constructor(
@@ -199,64 +205,29 @@ export class ChatRuntime {
     }
   }
 
-  private projectBotHomeState(botId: string, environmentId: string): void {
+  private projectBotHomeState(botId: string, environmentId: string, isInitialHydration = false): void {
     const state = this.botHomeClientFor(environmentId).stateFor(botId)
-    const messages: ChatMessage[] = state.entries.map((entry) => ({
-      id: entry.entryId,
-      role: entry.authorKind === 'user' ? 'user' : 'assistant',
-      status: entry.status === 'streaming'
-        ? 'streaming'
-        : entry.status === 'failed'
-          ? 'error'
-          : entry.status === 'cancelled'
-            ? 'interrupted'
-            : 'complete',
-      content: [{ type: 'text', text: entry.text }],
-      createdAt: entry.createdAt,
-      providerId: String(this.provider),
-    }))
-    const pendingPermissions: PermissionRequest[] = []
-    let pendingPlanApproval: SessionState['pendingPlanApproval'] = null
-    let pendingQuestion: SessionState['pendingQuestion'] = null
-
-    for (const interaction of state.pendingInteractions) {
-      if (interaction.interactionKind === 'permission') {
-        pendingPermissions.push({
-          requestId: interaction.questionId,
-          toolName: interaction.toolName ?? 'Bot',
-          input: {},
-          decisionReason: interaction.prompt,
-          allowAlwaysAllow: interaction.options?.includes('allow_always') ?? false,
-        })
-      } else if (interaction.interactionKind === 'plan_approval') {
-        if (!pendingPlanApproval) {
-          pendingPlanApproval = {
-            requestId: interaction.questionId,
-            planContent: interaction.prompt,
-            planFilePath: '',
-            allowedPrompts: [],
-          }
-        }
-      } else if (!pendingQuestion) {
-        const questions = interaction.questions?.length
-          ? interaction.questions.map((q) => ({
-              question: q.question,
-              header: q.header ?? 'Bot',
-              options: (q.options ?? []).map((opt) => ({ label: opt.label, description: opt.description ?? '' })),
-              multiSelect: q.multiSelect === true,
-            }))
-          : [{
-              question: interaction.prompt,
-              header: 'Bot',
-              options: (interaction.options ?? []).map((opt) => ({ label: opt, description: '' })),
-              multiSelect: false,
-            }]
-        pendingQuestion = {
-          requestId: interaction.questionId,
-          questions,
-        }
-      }
-    }
+    const prevIds = new Set(this.session.messages.map((m) => m.id))
+    const liveRevealIds = markLiveRevealingEntries(
+      prevIds,
+      state.entries,
+      isInitialHydration || !this.botHomeHydratedBots.has(botId),
+    )
+    this.botHomeHydratedBots.add(botId)
+    const suggestionsById = new Map<string, BotHomeSuggestionRecord>(
+      state.suggestions.map((s) => [s.suggestionId, s]),
+    )
+    const messages: ChatMessage[] = state.entries.map((entry) =>
+      projectBotHomeEntryToChatMessage(entry, {
+        providerId: String(this.provider),
+        suggestionsById,
+        liveReveal: liveRevealIds.has(entry.entryId),
+      }),
+    )
+    const { pendingPermissions, pendingPlanApproval, pendingQuestion } = projectBotHomeInteractions(
+      state.pendingInteractions,
+      'Bot',
+    )
 
     const hasStreaming = state.entries.some((e) => e.status === 'streaming')
     const hasActiveTask = state.tasks.some((t) => t.status === 'open' || t.status === 'running')
@@ -271,6 +242,18 @@ export class ChatRuntime {
     }
     this.dirty = true
     this.flush()
+  }
+
+  async launchBotHomeSuggestion(suggestionId: string, explicitBotId?: string): Promise<void> {
+    const botId = explicitBotId || (isBotHomeId(this.sessionId) ? this.sessionId.slice('bot-home:'.length) : '')
+    if (!botId) throw new Error('No active Bot Home session')
+    const envId = this.sourceEnvironmentId ?? this.client.environmentId ?? 'local'
+    const homeClient = this.botHomeClientFor(envId)
+    await homeClient.launchSuggestion(botId, suggestionId)
+    await homeClient.catchUp(botId).catch(() => {})
+    if (this.sessionId === `bot-home:${botId}`) {
+      this.projectBotHomeState(botId, envId, false)
+    }
   }
 
   async syncBotHome(): Promise<void> {
@@ -313,6 +296,7 @@ export class ChatRuntime {
       const envId = this.sourceEnvironmentId ?? this.client.environmentId ?? 'local'
       const homeClient = this.botHomeClientFor(envId)
       if (!sameSession || homeClient.stateFor(botId).lastChangeSeq === 0) {
+        this.botHomeHydratedBots.delete(botId)
         const loaded = await homeClient.openAndLoad(botId)
         this.sourceEnvironmentId = loaded.open?.home.environmentId ?? envId
       } else {
@@ -324,7 +308,7 @@ export class ChatRuntime {
         error.name = 'AbortError'
         throw error
       }
-      this.projectBotHomeState(botId, envId)
+      this.projectBotHomeState(botId, envId, true)
       const latestPos = homeClient.stateFor(botId).entries.at(-1)?.position ?? 0
       if (latestPos > homeClient.stateFor(botId).readPosition) {
         await homeClient.markRead(botId, latestPos).catch(() => {})
@@ -819,8 +803,7 @@ export class ChatRuntime {
 
   /**
    * The original bytes behind a `preview` thumbnail in the transcript, as a
-   * data URI for the viewer. Memoised: opening the same picture twice must not
-   * cost a second transfer.
+   * data URI for the viewer. Ordinary sessions reuse the first transfer.
    */
   async loadAttachment(messageId: string, ref: { attachmentId?: string; name: string }): Promise<string> {
     const attachment = await this.originalAttachment(messageId, ref)
@@ -838,14 +821,19 @@ export class ChatRuntime {
       : attachment))
   }
 
-  /** An attachment with its original bytes, memoised like `loadAttachment`. */
+  /** Recheck Home grants on each open, even for previously fetched attachments. */
   async originalAttachment(messageId: string, ref: { attachmentId?: string; name: string }): Promise<ImageAttachment> {
-    const key = `${messageId}:${ref.attachmentId ?? ref.name}`
-    const cached = this.attachmentBytes.get(key)
+    const home = isBotHomeId(this.sessionId)
+    const key = JSON.stringify([this.sourceEnvironmentId, this.sessionId, messageId, ref.attachmentId ?? ref.name])
+    const cached = !home && this.attachmentBytes.get(key)
     if (cached) return cached
-    const result = await this.read<{ attachment?: ImageAttachment }>('session.attachment', { messageId, ...ref })
+    const result = home
+      ? await this.client.rpc('bot.home.attachment', {
+          botId: this.sessionId.slice('bot-home:'.length), messageId, attachmentId: ref.attachmentId,
+        }, { environmentId: this.sourceEnvironmentId ?? this.client.environmentId ?? 'local' }) as { attachment?: ImageAttachment }
+      : await this.read<{ attachment?: ImageAttachment }>('session.attachment', { messageId, ...ref })
     if (!result.attachment?.base64) throw new Error('attachment unavailable')
-    this.attachmentBytes.set(key, result.attachment)
+    if (!home) this.attachmentBytes.set(key, result.attachment)
     return result.attachment
   }
   private readonly attachmentBytes = new Map<string, ImageAttachment>()
@@ -971,9 +959,13 @@ export class ChatRuntime {
     const clientMessageId = extra.clientMessageId ?? newMessageId('user')
     const quotes = {
       ...(extra.userSelections?.length ? { userSelections: extra.userSelections } : {}),
+      ...(extra.replyToEntryId ? { replyToEntryId: extra.replyToEntryId } : {}),
+      ...(extra.quoteText ? { quoteText: extra.quoteText } : {}),
       ...(extra.replyComments?.length ? { replyComments: extra.replyComments } : {}),
     }
     const message = localUserMessage(clientMessageId, content, extra.images, extra.userMessageContent, quotes)
+    if (extra.replyToEntryId) message.replyToEntryId = extra.replyToEntryId
+    if (extra.quoteText) message.quoteText = extra.quoteText
     const inputRequest = extra.inputRequest && this.session.pendingPermissions.find(request => request.requestId === extra.inputRequest!.requestId)
     if (inputRequest) this.inputRequestSends.capture(clientMessageId, inputRequest)
     const cmd: SendMessageCommand = {
@@ -981,6 +973,7 @@ export class ChatRuntime {
       text: content,
       userMessageContent: message.content,
       ...quotes,
+      ...(extra.attachments?.length ? { attachments: extra.attachments } : {}),
       ...(extra.model ? { model: extra.model } : {}),
       ...(extra.effort ? { effort: extra.effort } : {}),
       ...(extra.collaborationMode ? { collaborationMode: extra.collaborationMode } : {}),
@@ -1032,8 +1025,29 @@ export class ChatRuntime {
       if (isBotHomeId(sessionId)) {
         const botId = sessionId.slice('bot-home:'.length)
         const homeClient = this.botHomeClientFor(environmentId)
+        const stagedAttachments: Array<import('@superone/shared/bot-home').BotHomeAttachmentRef> = [
+          ...(payload.attachments ?? []),
+        ]
+        if (payload.images?.length && stagedAttachments.length < payload.images.length) {
+          for (let index = stagedAttachments.length; index < payload.images.length; index += 1) {
+            const img = payload.images[index]!
+            const staged = await homeClient.stageAttachment(botId, {
+              ...(img.id ? { id: img.id } : {}),
+              stagingKey: `${payload.clientMessageId}:att:${index}`,
+              ...(img.name ? { name: img.name } : {}),
+              mimeType: img.mimeType,
+              base64: img.base64,
+            })
+            stagedAttachments.push(staged)
+            cmd.attachments = [...stagedAttachments]
+          }
+        }
+        const quoteText = payload.quoteText ?? (payload.replyToEntryId ? payload.userSelections?.[0] : undefined)
         const sent = await homeClient.send(botId, payload.text, {
           clientMessageId: payload.clientMessageId,
+          ...(stagedAttachments.length ? { attachments: stagedAttachments } : {}),
+          ...(payload.replyToEntryId ? { replyToEntryId: payload.replyToEntryId } : {}),
+          ...(quoteText ? { quoteText } : {}),
           newContext: payload.text.trim() === '/new',
         })
         this.projectBotHomeState(botId, environmentId)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { quotesForSend } from './composer-quotes'
 import { composerDraftKey, SessionComposerDrafts } from './composer-session-drafts'
 
 const fileDraft = (text: string) => ({
@@ -60,5 +61,45 @@ describe('per-session composer drafts', () => {
 
     expect(drafts.load(sessionA).attachments).toEqual([image])
     expect(drafts.load(sessionB).attachments).toEqual([])
+  })
+
+  it('preserves paired quote identity across switch-away and switch-back for identical excerpts from different entries', () => {
+    const drafts = new SessionComposerDrafts()
+    const keyA = composerDraftKey('desk', '/bots/bot-1', 'bot-home:bot-1')
+    const keyB = composerDraftKey('desk', '/bots/bot-2', 'bot-home:bot-2')
+    drafts.stash(keyA, {
+      ...fileDraft('use option 2'),
+      quotes: {
+        userSelections: ['Option 2: Switch to tokens'],
+        selectionEntries: [{ text: 'Option 2: Switch to tokens', entryId: 'entry-from-a' }],
+        replyToEntryId: 'entry-from-a',
+        quoteText: 'Option 2: Switch to tokens',
+        replyComments: [],
+      },
+    })
+    drafts.stash(keyB, {
+      ...fileDraft('also option 2'),
+      quotes: {
+        userSelections: ['Unlinked note', 'Option 2: Switch to tokens'],
+        selectionEntries: [
+          { text: 'Unlinked note' },
+          { text: 'Option 2: Switch to tokens', entryId: 'entry-from-b' },
+        ],
+        replyToEntryId: 'entry-from-b',
+        quoteText: 'Option 2: Switch to tokens',
+        replyComments: [],
+      },
+    })
+
+    const restoredA = drafts.load(keyA)
+    const restoredB = drafts.load(keyB)
+    expect(quotesForSend(restoredA.quotes!)).toMatchObject({
+      replyToEntryId: 'entry-from-a',
+      quoteText: 'Option 2: Switch to tokens',
+    })
+    expect(quotesForSend(restoredB.quotes!)).toMatchObject({
+      replyToEntryId: 'entry-from-b',
+      quoteText: 'Option 2: Switch to tokens',
+    })
   })
 })

@@ -83,6 +83,9 @@ export type SendMessageOptions = {
   userMessageContent?: ContentBlock[]
   /** Add to Chat quotes and comments, already appended to the text as the agent reads them. */
   userSelections?: string[]
+  replyToEntryId?: string
+  quoteText?: string
+  attachments?: import('@superone/shared/bot-home').BotHomeAttachmentRef[]
   replyComments?: import('@superone/shared/agent-types').ChatMessageReplyComment[]
   collaborationMode?: string
   images?: ImageAttachment[]; model?: string; effort?: string

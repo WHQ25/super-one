@@ -134,13 +134,40 @@ export async function pickAndUploadProjectFile(opts: {
   }, putFileBytes)
 }
 
+export async function pickChatDocument(): Promise<ImageAttachment | null> {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: '*/*',
+    copyToCacheDirectory: true,
+    multiple: false,
+  })
+  if (result.canceled) return null
+  const asset = result.assets[0]
+  if (!asset) return null
+  const file = new File(asset.uri)
+  if ((asset.size ?? 0) > MAX_CHAT_PDF_BYTES || file.size > MAX_CHAT_PDF_BYTES) {
+    throw new Error('File too large to send to AI (max 4 MB)')
+  }
+  const base64 = await file.base64()
+  const size = classifyAttachmentSize(base64, Math.max(asset.size ?? 0, file.size), MAX_CHAT_PDF_BYTES)
+  if (size === 'invalid') throw new Error('Selected file data is invalid')
+  if (size === 'too-large') throw new Error('File too large to send to AI (max 4 MB)')
+  return {
+    id: randomId(),
+    name: asset.name,
+    mimeType: asset.mimeType || 'application/octet-stream',
+    base64,
+  }
+}
+
 export function showAttachmentMenu(actions: {
   image(): void
   pdf(): void
+  file?: () => void
 }): void {
   Alert.alert('Attach', undefined, [
     { text: 'Image · send to AI', onPress: actions.image },
     { text: 'PDF · send to AI', onPress: actions.pdf },
+    ...(actions.file ? [{ text: 'File · send to Bot', onPress: actions.file }] : []),
     { text: 'Cancel', style: 'cancel' },
   ])
 }

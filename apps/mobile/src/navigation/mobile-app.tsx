@@ -116,7 +116,7 @@ import { loadOrCreateMobileId, mobileKv } from '../storage'
 import { addPhoneMeshTargets, storedPhoneMeshCredential } from '../mesh-channel'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { makeDirectory } from '../node-project-files'
-import { pickAndUploadProjectFile, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
+import { pickAndUploadProjectFile, pickChatDocument, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
 import { ConnectedAppSettingsScreen } from '../screens/app-settings-screen'
 import { describeSessionGit } from '../session-git-status'
 import {
@@ -991,6 +991,11 @@ export function MobileApp() {
       const runtime = runtimeRef.current
       if (!runtime) throw new Error('no active session')
       return runtime.loadAttachment(messageId, ref)
+    },
+    launchBotHomeSuggestion: async ({ botId, suggestionId }) => {
+      const runtime = runtimeRef.current
+      if (!runtime) throw new Error('no active session')
+      await runtime.launchBotHomeSuggestion(suggestionId, botId)
     },
     previewAttachment: async (messageId, ref) => {
       const runtime = runtimeRef.current
@@ -2742,9 +2747,13 @@ export function MobileApp() {
     runtimeRef.current?.clearSlashCommandOutput()
   }
 
-  const addAttachment = async (kind: 'image' | 'pdf') => {
+  const addAttachment = async (kind: 'image' | 'pdf' | 'file') => {
     try {
-      const picked = kind === 'image' ? await pickChatImages(8 - attachments.length) : [await pickChatPdf()].filter(Boolean) as ImageAttachment[]
+      const picked = kind === 'image'
+        ? await pickChatImages(8 - attachments.length)
+        : kind === 'file'
+          ? [await pickChatDocument()].filter(Boolean) as ImageAttachment[]
+          : [await pickChatPdf()].filter(Boolean) as ImageAttachment[]
       setAttachments((current) => [...current, ...picked].slice(0, 8))
     } catch (error) { setStatus(error instanceof Error ? error.message : 'attachment failed') }
   }
@@ -3646,6 +3655,7 @@ export function MobileApp() {
           onAttachmentMenu={() => showAttachmentMenu({
             image: () => void addAttachment('image'),
             pdf: () => void addAttachment('pdf'),
+            ...(sessionId?.startsWith('bot-home:') ? { file: () => void addAttachment('file') } : {}),
           })}
           onAttachImage={() => void addAttachment('image')}
           onAttachPdf={() => void addAttachment('pdf')}

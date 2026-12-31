@@ -37,6 +37,8 @@ describe('native chat actions', () => {
     const request = (action: string, payload: unknown) => ({ type: 'requestNative' as const, requestId: action, action, payload })
     await expect(resolveNativeRequest(request('addSelectionToChat', { text: 'quoted' }), target)).resolves.toMatchObject({ result: { ok: true } })
     expect(target.addSelectionToChat).toHaveBeenCalledExactlyOnceWith('quoted')
+    await expect(resolveNativeRequest(request('addSelectionToChat', { text: 'Option 2', messageId: 'entry-b' }), target)).resolves.toMatchObject({ result: { ok: true } })
+    expect(target.addSelectionToChat).toHaveBeenLastCalledWith('Option 2', 'entry-b')
     const anchor = { messageId: 'a1', anchorText: 'passage' }
     await resolveNativeRequest(request('startComment', { quote: 'passage', anchor, extra: 'dropped' }), target)
     await resolveNativeRequest(request('startComment', { quote: 'file.ts:3\ncode', anchor: null }), target)
@@ -480,4 +482,21 @@ it('forwards navigation requests and rejects invalid paging directions', async (
   expect(target.loadHistoryWindow).toHaveBeenCalledWith('old', 'before')
   await expect(resolveNativeRequest({ ...base, action: 'loadHistoryWindow', payload: { anchorId: 'old', direction: 'sideways' } }, target)).resolves.toMatchObject({ error: 'Invalid history direction' })
   expect(target.loadHistoryWindow).toHaveBeenCalledTimes(1)
+})
+
+it('routes launchBotHomeSuggestion and validates suggestionId', async () => {
+  const target = { ...ports(), launchBotHomeSuggestion: vi.fn(async () => {}) }
+  await expect(resolveNativeRequest({
+    type: 'requestNative',
+    requestId: 'bot-sug-1',
+    action: 'launchBotHomeSuggestion',
+    payload: { botId: 'bot-1', suggestionId: 'sug-1' },
+  }, target)).resolves.toMatchObject({ result: { ok: true } })
+  expect(target.launchBotHomeSuggestion).toHaveBeenCalledWith({ botId: 'bot-1', suggestionId: 'sug-1' })
+  await expect(resolveNativeRequest({
+    type: 'requestNative',
+    requestId: 'bot-sug-bad',
+    action: 'launchBotHomeSuggestion',
+    payload: { suggestionId: '' },
+  }, target)).resolves.toHaveProperty('error')
 })

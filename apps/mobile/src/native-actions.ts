@@ -24,6 +24,7 @@ const HAPTIC_STYLES: ReadonlySet<string> = new Set<HapticStyle>(['light', 'mediu
 export interface NativeActionPorts {
   /** Open native configuration; the user's final Launch runs from that surface. */
   launchSuggestedTask?(taskId: string): Promise<void>
+  launchBotHomeSuggestion?(input: { botId?: string; suggestionId: string }): Promise<void>
   sessionInboxAction?(inboxId: string, action: 'cancel' | 'steer' | 'queue'): Promise<void>
   reconnectAgent?(): Promise<void>
   composerOpen?(request: ComposerViewRequest & { messageId: string }): Promise<ComposerOpenResult>
@@ -97,7 +98,7 @@ export interface NativeActionPorts {
   previewMermaid(svg: string): Promise<void>
   copyText(text: string): Promise<void>
   /** The selection menu's Add to Chat: a quote chip for the next turn. */
-  addSelectionToChat?(text: string): Promise<void>
+  addSelectionToChat?(text: string, messageId?: string): Promise<void>
   /** The selection menu's Add Comment: open the note for a new comment on `quote`. */
   startComment?(payload: StartCommentPayload): Promise<void>
   /** A tap on a comment's highlight or pin: open its note. */
@@ -256,6 +257,11 @@ export async function resolveNativeRequest(
     if (message.action === 'launchSuggestedTask') {
       if (!ports.launchSuggestedTask) throw new Error('Suggested tasks are unavailable')
       await ports.launchSuggestedTask(payloadString(message, 'taskId'))
+    } else if (message.action === 'launchBotHomeSuggestion') {
+      if (!ports.launchBotHomeSuggestion) throw new Error('Bot Home suggestions are unavailable')
+      const rawBotId = message.payload && typeof message.payload === 'object' ? (message.payload as Record<string, unknown>).botId : undefined
+      const botId = typeof rawBotId === 'string' && rawBotId.trim() ? rawBotId.trim() : undefined
+      await ports.launchBotHomeSuggestion({ suggestionId: payloadString(message, 'suggestionId'), ...(botId ? { botId } : {}) })
     } else if (message.action === 'subscribeDetail') {
       if (!ports.subscribeDetail) throw new Error('Details unavailable')
       result = await ports.subscribeDetail(payloadString(message, 'detailRef'), payloadString(message, 'subscriptionId'))
@@ -333,7 +339,10 @@ export async function resolveNativeRequest(
       await ports.copyText(payloadString(message, 'text'))
     } else if (message.action === 'addSelectionToChat') {
       if (!ports.addSelectionToChat) throw new Error('Quotes unavailable')
-      await ports.addSelectionToChat(payloadString(message, 'text'))
+      const rawMessageId = message.payload && typeof message.payload === 'object' ? (message.payload as Record<string, unknown>).messageId : undefined
+      const messageId = typeof rawMessageId === 'string' && rawMessageId.trim() ? rawMessageId.trim() : undefined
+      if (messageId) await ports.addSelectionToChat(payloadString(message, 'text'), messageId)
+      else await ports.addSelectionToChat(payloadString(message, 'text'))
     } else if (message.action === 'startComment') {
       if (!ports.startComment) throw new Error('Comments unavailable')
       await ports.startComment(startCommentPayload(message))

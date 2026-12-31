@@ -39,4 +39,34 @@ describe('composer quotes', () => {
     drafts.stash('s', { ...EMPTY_SESSION_COMPOSER, quotes: EMPTY_COMPOSER_QUOTES })
     expect(drafts.load('s').quotes).toBeUndefined()
   })
+
+  it('pairs excerpt and replyToEntryId from the same entry for identical text across sessions and preserves pairing on failed resend', () => {
+    const fromA: ComposerQuotes = {
+      userSelections: ['Option 2: Switch to tokens'],
+      selectionEntries: [{ text: 'Option 2: Switch to tokens', entryId: 'entry-from-a' }],
+      replyToEntryId: 'entry-from-a',
+      quoteText: 'Option 2: Switch to tokens',
+      replyComments: [],
+    }
+    const fromBWithFirstUnlinked: ComposerQuotes = {
+      userSelections: ['Unlinked file excerpt', 'Option 2: Switch to tokens'],
+      selectionEntries: [
+        { text: 'Unlinked file excerpt' },
+        { text: 'Option 2: Switch to tokens', entryId: 'entry-from-b' },
+      ],
+      replyComments: [],
+    }
+    const sendA = quotesForSend(fromA)
+    const sendB = quotesForSend(fromBWithFirstUnlinked)
+    expect(sendA.replyToEntryId).toBe('entry-from-a')
+    expect(sendA.quoteText).toBe('Option 2: Switch to tokens')
+    expect(sendB.replyToEntryId).toBe('entry-from-b')
+    expect(sendB.quoteText).toBe('Option 2: Switch to tokens')
+
+    const restoredB = quotesFromMessage(sendB)
+    expect(quotesForSend(restoredB)).toMatchObject({
+      replyToEntryId: 'entry-from-b',
+      quoteText: 'Option 2: Switch to tokens',
+    })
+  })
 })

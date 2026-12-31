@@ -815,6 +815,20 @@ it('pages older history without dropping live messages or requesting the same pa
 })
 
 describe('attachment originals behind transcript thumbnails', () => {
+  it('fetches Bot Home originals by entry and rechecks the grant on reopen', async () => {
+    const client = fakeClient()
+    const runtime = new ChatRuntime(client as never, () => {})
+    runtime.sessionId = 'bot-home:research'
+    client.dispatch.mockResolvedValueOnce({ attachment: { mimeType: 'image/jpeg', base64: '/9j/' } })
+    const ref = { attachmentId: 'a1', name: 'image.jpg' }
+    await expect(runtime.loadAttachment('entry', ref)).resolves.toBe('data:image/jpeg;base64,/9j/')
+    expect(client.dispatch).toHaveBeenCalledWith({
+      method: 'bot.home.attachment', environmentId: 'desktop', botId: 'research', messageId: 'entry', attachmentId: 'a1',
+    })
+    client.dispatch.mockRejectedValueOnce(new Error('revoked'))
+    await expect(runtime.loadAttachment('entry', ref)).rejects.toThrow('revoked')
+    runtime.dispose()
+  })
   it('fetches the bytes once per picture and surfaces a host refusal', async () => {
     const client = fakeClient()
     const runtime = new ChatRuntime(client as never, () => {})

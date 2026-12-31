@@ -1,4 +1,5 @@
 import type {
+  BotHomeAttachmentRef,
   BotHomeCancelInput,
   BotHomeCancelResult,
   BotHomeChangeEvent,
@@ -8,8 +9,12 @@ import type {
   BotHomeReadPage,
   BotHomeReplyInput,
   BotHomeReplyResult,
+  BotHomeRequestSource,
   BotHomeSendResult,
+  BotHomeStageAttachmentInput,
   BotHomeSubscribeResult,
+  BotHomeSuggestionLaunchResult,
+  BotHomeSuggestionRecord,
   BotTaskRecord,
 } from '@superone/shared/bot-home'
 import { newMessageId } from '@superone/shared/message-id'
@@ -24,6 +29,7 @@ export interface MobileBotHomeState {
   entries: BotHomeEntry[]
   tasks: BotTaskRecord[]
   pendingInteractions: BotHomeInteraction[]
+  suggestions: BotHomeSuggestionRecord[]
   lastChangeSeq: number
   readPosition: number
   optimisticPending: Map<string, { clientMessageId: string; text: string; createdAt: string }>
@@ -47,6 +53,7 @@ export class MobileBotHomeClient {
         entries: [],
         tasks: [],
         pendingInteractions: [],
+        suggestions: [],
         lastChangeSeq: 0,
         readPosition: 0,
         optimisticPending: new Map(),
@@ -66,33 +73,75 @@ export class MobileBotHomeClient {
     state.entries = [...page.entries].sort((a, b) => a.position - b.position)
     state.tasks = [...page.tasks]
     state.pendingInteractions = [...page.pendingInteractions]
+    state.suggestions = [...(page.suggestions ?? [])]
     state.lastChangeSeq = Math.max(open.latestChangeSeq, page.snapshotChangeSeq)
     state.readPosition = open.readPosition
     return { supported: true, open, page }
   }
 
-  async send(botId: string, text: string, opts?: { clientMessageId?: string; replyToEntryId?: string; newContext?: boolean }): Promise<BotHomeSendResult> {
+  async stageAttachment(
+    botId: string,
+    input: Omit<BotHomeStageAttachmentInput, 'botId' | 'homeId'>,
+  ): Promise<BotHomeAttachmentRef> {
+    return this.client.rpc(
+      'bot.home.stageAttachment',
+      { botId, ...input },
+      { environmentId: this.environmentId },
+    ) as Promise<BotHomeAttachmentRef>
+  }
+
+  async send(
+    botId: string,
+    text: string,
+    opts?: {
+      clientMessageId?: string
+      attachments?: BotHomeAttachmentRef[]
+      replyToEntryId?: string
+      quoteText?: string
+      source?: BotHomeRequestSource
+      newContext?: boolean
+    },
+  ): Promise<BotHomeSendResult> {
     const state = this.stateFor(botId)
     const clientMessageId = opts?.clientMessageId ?? newMessageId('remote')
     state.optimisticPending.set(clientMessageId, { clientMessageId, text, createdAt: new Date().toISOString() })
-    const result = await this.client.rpc(
-      'bot.home.send',
-      {
-        botId,
-        clientMessageId,
-        text,
-        ...(opts?.replyToEntryId ? { replyToEntryId: opts.replyToEntryId } : {}),
-        ...(opts?.newContext ? { newContext: true } : {}),
-      },
-      { environmentId: this.environmentId },
-    ) as BotHomeSendResult
-    state.optimisticPending.delete(clientMessageId)
-    this.upsertEntry(state, result.entry)
-    this.upsertTask(state, result.task)
-    if (result.entry.changeSeq === state.lastChangeSeq + 1) {
-      state.lastChangeSeq = result.entry.changeSeq
+    try {
+      const result = await this.client.rpc(
+        'bot.home.send',
+        {
+          botId,
+          clientMessageId,
+          text,
+          ...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
+          ...(opts?.replyToEntryId ? { replyToEntryId: opts.replyToEntryId } : {}),
+          ...(opts?.quoteText ? { quoteText: opts.quoteText } : {}),
+          ...(opts?.source ? { source: opts.source } : {}),
+          ...(opts?.newContext ? { newContext: true } : {}),
+        },
+        { environmentId: this.environmentId },
+      ) as BotHomeSendResult
+      state.optimisticPending.delete(clientMessageId)
+      this.upsertEntry(state, result.entry)
+      this.upsertTask(state, result.task)
+      if (result.entry.changeSeq === state.lastChangeSeq + 1) {
+        state.lastChangeSeq = result.entry.changeSeq
+      }
+      return result
+    } catch (error) {
+      state.optimisticPending.delete(clientMessageId)
+      throw error
     }
-    return result
+  }
+
+  async launchSuggestion(botId: string, suggestionId: string, clientMessageId?: string): Promise<BotHomeSuggestionLaunchResult> {
+    const state = this.stateFor(botId)
+    const res = await this.client.rpc(
+      'bot.home.launchSuggestion',
+      { botId, suggestionId, ...(clientMessageId ? { clientMessageId } : {}) },
+      { environmentId: this.environmentId },
+    ) as BotHomeSuggestionLaunchResult
+    this.upsertSuggestion(state, res.suggestion)
+    return res
   }
 
   async reply(botId: string, input: Omit<BotHomeReplyInput, 'botId'>): Promise<BotHomeReplyResult> {
@@ -163,6 +212,8 @@ export class MobileBotHomeClient {
       this.upsertInteraction(state, event.interaction)
     } else if (event.kind === 'read_position' && event.readPosition) {
       state.readPosition = Math.max(state.readPosition, event.readPosition.lastPosition)
+    } else if (event.kind === 'suggestion_upsert' && event.suggestion) {
+      this.upsertSuggestion(state, event.suggestion)
     }
     state.lastChangeSeq = Math.max(state.lastChangeSeq, event.changeSeq)
   }
@@ -193,5 +244,11 @@ export class MobileBotHomeClient {
     }
     if (idx >= 0) state.pendingInteractions[idx] = interaction
     else state.pendingInteractions.push(interaction)
+  }
+
+  private upsertSuggestion(state: MobileBotHomeState, suggestion: BotHomeSuggestionRecord): void {
+    const idx = state.suggestions.findIndex((s) => s.suggestionId === suggestion.suggestionId)
+    if (idx >= 0) state.suggestions[idx] = suggestion
+    else state.suggestions.unshift(suggestion)
   }
 }

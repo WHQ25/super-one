@@ -137,6 +137,37 @@ describe('iOS Simulator preview box', () => {
     expect(useDevicePipStore.getState().pipSlots[INSTANCE_ID]).toBeUndefined()
   })
 
+  it('keeps the toolbar out of the measured slot and exits through both actions', async () => {
+    await renderPreview()
+    const slot = document.querySelector('[data-device-slot="pip"]')
+    act(() => useDevicePipStore.getState().expandPreview(INSTANCE_ID))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveClass('flex', 'flex-col')
+    expect(dialog.querySelector('[data-device-slot="overlay"]')).toBe(slot)
+    expect(slot?.previousElementSibling).toHaveAttribute('data-device-preview-actions')
+    expect(slot?.previousElementSibling).toHaveClass('shrink-0', 'pointer-events-auto')
+    expect(slot).toHaveClass('min-h-0', 'flex-1')
+    fireEvent.click(screen.getByLabelText('Shrink device preview'))
+    expect(pip()).toBeInTheDocument()
+    act(() => useDevicePipStore.getState().expandPreview(INSTANCE_ID))
+    fireEvent.click(screen.getByLabelText('Hide device preview'))
+    expect(useDevicePipStore.getState().expandedInstanceId).toBeNull()
+    expect(useDevicePipStore.getState().hiddenInstanceId).toBe(INSTANCE_ID)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('shrinks on Escape from a focused input but leaves IME composition alone', async () => {
+    await renderPreview()
+    act(() => useDevicePipStore.getState().expandPreview(INSTANCE_ID))
+    const input = document.body.appendChild(document.createElement('textarea'))
+    input.focus()
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(pip()).toBeInTheDocument()
+    expect(fireEvent.keyDown(input, { key: 'Escape' })).toBe(true)
+  })
+
   it('can be dismissed without expanding it first', async () => {
     await renderPreview()
 

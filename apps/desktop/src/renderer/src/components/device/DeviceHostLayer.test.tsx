@@ -594,6 +594,23 @@ describe('iOS Simulator expanded overlay', () => {
   })
 
 
+  it('only shrinks on the outside margin and releases the backdrop on target change', async () => {
+    stubEnvironment()
+    await renderReady()
+    act(() => useDevicePipStore.getState().expandPreview(INSTANCE_ID))
+    const backdrop = () => document.querySelector('[data-device-preview-backdrop]')
+    fireEvent.click(backdrop()!.firstElementChild!)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(backdrop()!)
+    expect(useDevicePipStore.getState().expandedInstanceId).toBeNull()
+    act(() => useDevicePipStore.getState().expandPreview(INSTANCE_ID))
+    act(() => useAgentViewfinderStore.getState().activate(SESSION_ID, 'browser', 'browser-a'))
+    await waitFor(() => {
+      expect(backdrop()).toBeNull()
+      expect(document.querySelector('[data-device-preview-actions]')).toBeNull()
+    })
+  })
+
   it('keeps the running frame stream when the preview is expanded and shrunk again', async () => {
     const { openDeviceStream, closeDeviceStream } = stubEnvironment()
 

@@ -1,3 +1,4 @@
+import { useOwnsViewfinder } from '@/stores/agent-viewfinder'
 import { useChatStore } from '@/stores/chat'
 import { selectActiveChatSessionId } from '@/stores/chat-store/selectors'
 import { useActivityPanelStore } from '@/stores/activity-panel'
@@ -42,7 +43,10 @@ export function useDevicePreview(): DevicePreviewState {
   const deviceOnScreen = instanceId != null
     && sessionId === currentSessionId
     && instanceId !== hiddenInstanceId
-  const shouldShow = deviceOnScreen && !activityShown && mosaicMode === 'single'
+  // The backdrop must disappear with the controls when another tool takes over.
+  const deviceId = useDevicePipStore((state) => state.device?.id)
+  const owns = useOwnsViewfinder('device', sessionId, deviceId)
+  const shouldShow = owns && deviceOnScreen && !activityShown && mosaicMode === 'single'
   const expanded = shouldShow && expandedInstanceId === instanceId
 
   return {

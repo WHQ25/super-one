@@ -7,10 +7,12 @@ import { en } from '@superone/shared/i18n/en'
 import { zh } from '@superone/shared/i18n/zh'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { botFixture } from '../sidebar/bot-fixtures'
-import { liveRoomApi, ROOM_CONVERSATION, roomFixture, roomMessage } from './room-fixtures'
+import { liveRoomApi, ROOM_CONVERSATION, ROOM_MEMBERS, roomFixture, roomMessage } from './room-fixtures'
 import type { RoomMessage } from '@superone/shared/bot-rooms'
 import { RoomView } from './RoomView'
+import { RoomChatInput } from '../chat/composer/RoomChatInput'
 import { useBotReactionsStore } from '../chat/transcript/chat-content/bot-reactions-store'
+import { clearAllRoomDraftsForTests, getRoomDraft } from '@/stores/room-drafts'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en', language: 'en' } }),
@@ -46,7 +48,10 @@ describe('RoomView', () => {
     }
   })
 
-  afterEach(() => { vi.restoreAllMocks() })
+  afterEach(() => {
+    clearAllRoomDraftsForTests()
+    vi.restoreAllMocks()
+  })
 
   it('counts a reply as read only once the window has focus', async () => {
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
@@ -209,6 +214,44 @@ describe('RoomView', () => {
         { mentions: [{ kind: 'agent', value: 'docs-keeper', displayName: 'Docs Keeper' }] },
       )
     })
+  })
+
+  it('restores text and mention chips after remounting and keeps room drafts separate', async () => {
+    const user = userEvent.setup()
+    const props = { members: ROOM_MEMBERS, onSend: vi.fn().mockResolvedValue(undefined), onStop: vi.fn() }
+    const first = render(<RoomChatInput {...props} draftKey="bot-room:a" />)
+    await user.type(await screen.findByRole('textbox'), '@do')
+    await user.click(await screen.findByRole('option', { name: /Docs Keeper/ }))
+    await user.keyboard('review notes')
+    first.unmount()
+
+    const view = render(<RoomChatInput {...props} draftKey="bot-room:a" />)
+    const input = await screen.findByRole('textbox')
+    expect(input).toHaveTextContent('review notes')
+    expect(input.querySelector('[data-mention-kind="agent"]')).toBeTruthy()
+
+    view.rerender(<RoomChatInput {...props} draftKey="bot-room:b" />)
+    await user.type(await screen.findByRole('textbox'), 'group draft')
+    view.rerender(<RoomChatInput {...props} draftKey="bot-room:a" />)
+    expect(await screen.findByRole('textbox')).toHaveTextContent('review notes')
+    view.rerender(<RoomChatInput {...props} draftKey="bot-room:b" />)
+    expect(await screen.findByRole('textbox')).toHaveTextContent('group draft')
+  })
+
+  it('keeps the draft after a failed send and clears it after a successful retry', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn().mockRejectedValueOnce(new Error('send failed')).mockResolvedValueOnce(undefined)
+    render(<RoomChatInput members={ROOM_MEMBERS} draftKey="bot-room:a" onSend={onSend} onStop={vi.fn()} />)
+    const input = await screen.findByRole('textbox')
+    await user.type(input, 'retry this draft{Enter}')
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(getRoomDraft('bot-room:a')?.text).toBe('retry this draft')
+    expect(input).toHaveTextContent('retry this draft')
+
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(getRoomDraft('bot-room:a')).toBeNull())
+    expect(onSend).toHaveBeenCalledTimes(2)
+    expect(input).not.toHaveTextContent('retry this draft')
   })
 
   it('offers @all first, and draws each @ chip with its member\'s avatar', async () => {

@@ -286,6 +286,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
           <ChatInput
             autoFocusOnMount={false}
             room={{
+              draftKey: `bot-room:${roomId}`,
               members,
               bots,
               replying: Boolean(summary?.replyingBotIds?.length),

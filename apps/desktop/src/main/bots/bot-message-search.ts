@@ -52,33 +52,37 @@ export function searchBotMessages(
 
   // Session search indexes include private tool traces and unposted answers.
   // Home search uses the same entry IDs as the conversation and quote actions.
-  const like = buildLikeOrMatchSql(['e.text'], terms, needle)
-  const rows = db.prepare(`
-    SELECT e.entry_id AS message_id, e.home_id AS session_id,
-      CASE WHEN e.author_kind = 'user' THEN 'user' ELSE 'assistant' END AS role,
-      e.text AS body, e.created_at, b.id AS bot_id, b.name AS bot_name, p.path AS project_path
-    FROM bot_home_entries e
-    JOIN bots b ON b.id = e.bot_id
-    JOIN projects p ON p.id = b.home_project_id
-    WHERE e.author_kind IN ('user', 'bot') AND e.status = 'completed' AND ${like.whereClause}
-    ORDER BY ${like.orderExpr} DESC, e.created_at DESC
-    LIMIT ?
-  `).all(...like.whereParams, ...like.orderParams, limit * 4) as HomeSearchRow[]
-  for (const row of rows) {
-    const match = buildMultiTermSnippet(row.body, terms, { fullQuery: needle, radius: SNIPPET_RADIUS })
-    if (!match) continue
-    hits.push({
-      kind: 'bot',
-      messageId: row.message_id,
-      botId: row.bot_id,
-      botName: row.bot_name,
-      sessionId: row.session_id,
-      projectPath: row.project_path,
-      role: row.role,
-      snippet: match.snippet,
-      createdAt: row.created_at,
-      score: match.score,
-    })
+  // Partial schemas (room-only tests, databases mid-migration) have no home log;
+  // room hits below must still come back.
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_home_entries'").get()) {
+    const like = buildLikeOrMatchSql(['e.text'], terms, needle)
+    const rows = db.prepare(`
+      SELECT e.entry_id AS message_id, e.home_id AS session_id,
+        CASE WHEN e.author_kind = 'user' THEN 'user' ELSE 'assistant' END AS role,
+        e.text AS body, e.created_at, b.id AS bot_id, b.name AS bot_name, p.path AS project_path
+      FROM bot_home_entries e
+      JOIN bots b ON b.id = e.bot_id
+      JOIN projects p ON p.id = b.home_project_id
+      WHERE e.author_kind IN ('user', 'bot') AND e.status = 'completed' AND ${like.whereClause}
+      ORDER BY ${like.orderExpr} DESC, e.created_at DESC
+      LIMIT ?
+    `).all(...like.whereParams, ...like.orderParams, limit * 4) as HomeSearchRow[]
+    for (const row of rows) {
+      const match = buildMultiTermSnippet(row.body, terms, { fullQuery: needle, radius: SNIPPET_RADIUS })
+      if (!match) continue
+      hits.push({
+        kind: 'bot',
+        messageId: row.message_id,
+        botId: row.bot_id,
+        botName: row.bot_name,
+        sessionId: row.session_id,
+        projectPath: row.project_path,
+        role: row.role,
+        snippet: match.snippet,
+        createdAt: row.created_at,
+        score: match.score,
+      })
+    }
   }
 
   try {

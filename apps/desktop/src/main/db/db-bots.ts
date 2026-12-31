@@ -829,15 +829,20 @@ export function listBotHomeSessions(botId: string): BotListedSession[] {
 
 /** The bot's recent work sessions, newest first, for its sidebar row. */
 export function listBotWorkSessions(botId: string, limit = 8): BotListedSession[] {
-  const rows = getDb().prepare(`
-    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path,
-      (
+  const db = getDb()
+  const hasGrants = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_collaboration_grants'").get())
+  const parentSelect = hasGrants
+    ? `(
         SELECT g.parent_session_id
         FROM session_collaboration_grants g
         WHERE g.child_session_id = s.id AND COALESCE(g.kind, 'spawn') = 'spawn'
         ORDER BY g.rowid DESC
         LIMIT 1
-      ) AS parent_session_id
+      )`
+    : 'NULL'
+  const rows = db.prepare(`
+    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path,
+      ${parentSelect} AS parent_session_id
     FROM sessions s
     LEFT JOIN projects p ON p.id = s.project_id
     WHERE s.bot_id = ? AND s.bot_role = 'work' AND COALESCE(s.is_hidden, 0) = 0
@@ -932,6 +937,7 @@ export interface BotHomeSummary {
 export function botHomeSummaries(botId?: string): Map<string, BotHomeSummary> {
   const db = getDb()
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_homes'").get()) return new Map()
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_home_entries'").get()) return new Map()
   const rows = db.prepare(`
     SELECT h.bot_id,
       (SELECT e.text FROM bot_home_entries e WHERE e.home_id = h.home_id

@@ -202,6 +202,7 @@ function legacyOf(method: string): AuthScope | null {
   if (SESSION_READ.has(method)) return 'session:read'
   if (
     method === 'bot.home.open'
+    || method === 'bot.home.attachment'
     || method === 'bot.home.read'
     || method === 'bot.home.subscribe'
   ) {

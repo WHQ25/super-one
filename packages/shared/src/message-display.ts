@@ -8,6 +8,8 @@ export interface MessageDisplayFields {
   /** Text the user quoted into the message, shown as quote chips on its bubble. */
   userSelections?: string[]
   replyComments?: ChatMessageReplyComment[]
+  replyToEntryId?: string
+  quoteText?: string
   /**
    * The message is a collaboration delivery (a parent's launch task), named
    * after its launching session. A parent on another machine also carries that

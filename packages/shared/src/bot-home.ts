@@ -42,6 +42,8 @@ export type BotHomeAuthorKind = 'user' | 'bot' | 'system'
 
 export type BotHomeEntryStatus = 'streaming' | 'completed' | 'failed' | 'cancelled'
 
+export type BotHomeRequestSource = 'user' | 'voice' | 'routine' | 'forward' | 'room' | 'task_suggestion'
+
 export interface BotHomeArtifactRef {
   artifactId: string
   kind: 'file' | 'image' | 'chart' | 'widget' | 'archive' | 'report' | 'data'
@@ -53,11 +55,80 @@ export interface BotHomeArtifactRef {
   summary?: string
 }
 
+export interface BotHomeWidgetPayload {
+  id: string
+  template?: string
+  code?: string
+  data: unknown
+  layout?: unknown
+  allowedOrigins?: string[]
+  title?: string
+  sourceEnvironmentId?: string
+  sourceSessionId?: string
+  suggestionId?: string
+}
+
+export interface BotHomeAppViewRef {
+  viewId: string
+  appId: string
+  resourceUri: string
+  title?: string
+  environmentId: string
+  sessionId?: string
+  configGeneration?: number
+  configFingerprint?: string
+  toolName?: string
+  input?: unknown
+  state?: 'available' | 'unavailable'
+  unavailableReason?: string
+}
+
 export interface BotHomeEntrySourceRef {
   environmentId: string
   sessionId: string
   messageId: string
   role?: string
+}
+
+export interface BotHomeAttachmentInput {
+  botId: string
+  messageId: string
+  attachmentId: string
+}
+
+export interface BotHomeAttachmentRef {
+  id?: string
+  refId?: string
+  environmentId?: string
+  botId?: string
+  path?: string
+  name?: string
+  mimeType?: string
+  size?: number
+  contentHash?: string
+  kind?: 'image' | 'file' | 'document' | 'audio' | 'video'
+  previewUrl?: string
+  status?: 'ready' | 'unavailable'
+  unavailableReason?: string
+}
+
+export interface BotHomeQuoteRef {
+  replyToEntryId: string
+  quoteText?: string
+  authorKind?: BotHomeAuthorKind
+  sessionId?: string
+  sessionEligibility?: 'eligible' | 'settled' | 'unavailable' | 'none'
+  excerpt?: string
+}
+
+export interface BotHomeRequestTransfer {
+  fromSessionId: string
+  toSessionId: string
+  fromEnvironmentId: string
+  toEnvironmentId: string
+  reason: string
+  transferredAt: string
+  actorSessionId?: string
 }
 
 export interface BotHomeEntry {
@@ -71,28 +142,26 @@ export interface BotHomeEntry {
   authorId: string
   requestId: string | null
   replyToEntryId?: string
+  quoteText?: string
+  source?: BotHomeRequestSource
+  postKey?: string
+  assignedSessionId?: string
   taskId?: string
   invocationId?: string
   writerToken?: string
   status: BotHomeEntryStatus
   text: string
   progress?: string
-  widgets?: Array<{ id: string; template?: string; data: unknown }>
+  attachments?: BotHomeAttachmentRef[]
+  widgets?: BotHomeWidgetPayload[]
   artifacts?: BotHomeArtifactRef[]
+  appView?: BotHomeAppViewRef
   sourceRef?: BotHomeEntrySourceRef
   createdAt: string
   updatedAt: string
 }
 
 export type BotHomeRequestState = 'accepted' | 'dispatched' | 'completed' | 'failed' | 'cancelled'
-
-export interface BotHomeAttachmentRef {
-  id?: string
-  path?: string
-  name?: string
-  mimeType?: string
-  size?: number
-}
 
 export interface BotHomeRequest {
   requestId: string
@@ -104,8 +173,16 @@ export interface BotHomeRequest {
   text: string
   attachments?: BotHomeAttachmentRef[]
   replyToEntryId?: string
-  source?: 'user' | 'voice' | 'routine' | 'forward' | 'room'
+  quoteText?: string
+  source?: BotHomeRequestSource
   newContext?: boolean
+  suggestionId?: string
+  originEntryId?: string
+  assignedSessionRef?: QualifiedSessionRef
+  ownerGeneration?: number
+  transferHistory?: BotHomeRequestTransfer[]
+  sideEffectRecorded?: boolean
+  trustedDirectUser?: boolean
   invocationId?: string
   taskId?: string
   state: BotHomeRequestState
@@ -229,11 +306,93 @@ export interface BotHomeReadPosition {
   updatedAt: string
 }
 
+export interface BotHomeSuggestionRecord {
+  suggestionId: string
+  homeId: BotHomeId
+  botId: string
+  entryId: string
+  sourceEnvironmentId: string
+  sourceSessionId?: string
+  title: string
+  tldr: string
+  prompt: string
+  cwd?: string
+  state: 'pending' | 'launched'
+  launchedRequestId?: string
+  launchedSessionId?: string
+  launchedBy?: string
+  createdAt: string
+  launchedAt?: string
+}
+
+export interface BotHomeSuggestionLaunchInput {
+  botId?: string
+  homeId?: BotHomeId
+  suggestionId: string
+  clientMessageId?: string
+}
+
+export interface BotHomeSuggestionLaunchResult {
+  launched: boolean
+  deduplicated: boolean
+  suggestion: BotHomeSuggestionRecord
+  requestId: string
+  entryId?: string
+}
+
+export interface BotHomeHostCapabilities {
+  environmentKind: 'local' | 'remote' | 'sandbox'
+  explicitPost: boolean
+  multiSession: boolean
+  sessionFork: boolean
+  behaviorPipeline: boolean
+  attachmentStaging: boolean
+  taskSuggestions: boolean
+  unsupportedReason?: string
+}
+
+export function resolveBotHomeHostCapabilities(input: {
+  environmentKind: 'local' | 'remote' | 'sandbox'
+  harnessSupportsFork?: boolean
+  remoteSupportsExplicitHome?: boolean
+  remoteConnected?: boolean
+}): BotHomeHostCapabilities {
+  if (input.environmentKind === 'local') {
+    return {
+      environmentKind: 'local',
+      explicitPost: true,
+      multiSession: true,
+      sessionFork: input.harnessSupportsFork !== false,
+      behaviorPipeline: true,
+      attachmentStaging: true,
+      taskSuggestions: true,
+    }
+  }
+  const connected = input.remoteConnected !== false
+  const explicitSupported = connected && input.remoteSupportsExplicitHome === true
+  const reason = !connected
+    ? `Bot ${input.environmentKind} host is offline or unreachable.`
+    : !explicitSupported
+      ? `The ${input.environmentKind} host does not support explicit Bot Home publication. Upgrade the node runtime to run this Bot in explicit Home mode.`
+      : undefined
+  return {
+    environmentKind: input.environmentKind,
+    explicitPost: explicitSupported,
+    multiSession: explicitSupported,
+    sessionFork: explicitSupported && input.harnessSupportsFork === true,
+    behaviorPipeline: false,
+    attachmentStaging: connected,
+    taskSuggestions: explicitSupported,
+    ...(reason ? { unsupportedReason: reason } : {}),
+  }
+}
+
 export type BotHomeChangeKind =
   | 'entry_upsert'
   | 'task_upsert'
   | 'interaction_upsert'
   | 'read_position'
+  | 'suggestion_upsert'
   | 'resync_required'
 
 export interface BotHomeChangeEvent {
@@ -245,12 +404,14 @@ export interface BotHomeChangeEvent {
   task?: BotTaskRecord
   interaction?: BotHomeInteraction
   readPosition?: BotHomeReadPosition
+  suggestion?: BotHomeSuggestionRecord
   timestamp: string
 }
 
 export interface BotHomeOpenResult {
   home: BotHomeRef
   runtime?: BotRuntime
+  capabilities?: BotHomeHostCapabilities
   activeRevision: string | null
   lastWorkingRevision: string | null
   latestChangeSeq: number
@@ -272,12 +433,14 @@ export interface BotHomeReadInput {
 export interface BotHomeReadPage {
   home: BotHomeRef
   runtime?: BotRuntime
+  capabilities?: BotHomeHostCapabilities
   entries: BotHomeEntry[]
   hasMore: boolean
   nextBeforePosition: number | null
   snapshotChangeSeq: number
   tasks: BotTaskRecord[]
   pendingInteractions: BotHomeInteraction[]
+  suggestions?: BotHomeSuggestionRecord[]
 }
 
 export interface BotHomeSubscribeInput {
@@ -302,8 +465,11 @@ export interface BotHomeSendInput {
   text: string
   attachments?: BotHomeAttachmentRef[]
   replyToEntryId?: string
-  source?: 'user' | 'voice' | 'routine' | 'forward' | 'room'
+  quoteText?: string
+  source?: BotHomeRequestSource
   newContext?: boolean
+  suggestionId?: string
+  originEntryId?: string
 }
 
 export interface BotHomeSendResult {
@@ -313,6 +479,32 @@ export interface BotHomeSendResult {
   entry: BotHomeEntry
   task: BotTaskRecord
   invocation: BotInvocationRecord
+}
+
+export interface BotHomePostInput {
+  botId?: string
+  homeId?: BotHomeId
+  requestId?: string | null
+  taskId?: string
+  invocationId?: string
+  postKey?: string
+  authorKind?: 'bot' | 'system'
+  authorId?: string
+  sourceRef?: BotHomeEntrySourceRef
+  expectedSessionId?: string
+  expectedEnvironmentId?: string
+  replyToEntryId?: string
+  payloadHash?: string
+  text?: string
+  widget?: Omit<BotHomeWidgetPayload, 'id'> & { id?: string }
+  widgets?: BotHomeWidgetPayload[]
+  artifacts?: BotHomeArtifactRef[]
+  appView?: BotHomeAppViewRef
+}
+
+export interface BotHomePostResult {
+  entry: BotHomeEntry
+  deduplicated: boolean
 }
 
 export interface BotHomeReplyInput {
@@ -344,6 +536,18 @@ export interface BotHomeCancelResult {
   cancelledInteractionIds: string[]
 }
 
+export interface BotHomeStageAttachmentInput {
+  botId?: string
+  homeId?: BotHomeId
+  id?: string
+  stagingKey?: string
+  name?: string
+  mimeType?: string
+  sourcePath?: string
+  base64?: string
+  kind?: BotHomeAttachmentRef['kind']
+}
+
 export interface BotHomeMarkReadInput {
   botId?: string
   homeId?: BotHomeId
@@ -353,12 +557,15 @@ export interface BotHomeMarkReadInput {
 
 export const BOT_HOME_RPC_METHODS = [
   'bot.home.open',
+  'bot.home.attachment',
   'bot.home.read',
   'bot.home.subscribe',
   'bot.home.send',
   'bot.home.reply',
   'bot.home.markRead',
   'bot.home.cancel',
+  'bot.home.stageAttachment',
+  'bot.home.launchSuggestion',
 ] as const
 
 export type BotHomeRpcMethod = (typeof BOT_HOME_RPC_METHODS)[number]
@@ -379,6 +586,10 @@ export type BotHomeErrorCode =
   | 'wait_cycle'
   | 'program_load_error'
   | 'capability_unavailable'
+  | 'foreign_reference'
+  | 'handoff_rejected'
+  | 'side_effect_recorded'
+  | 'already_transferred'
 
 export function isBotHomeRef(value: unknown): value is BotHomeRef {
   if (!value || typeof value !== 'object') return false

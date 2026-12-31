@@ -101,6 +101,8 @@ export interface FailedMessageResend {
   contexts?: ChatMessageContext[]
   userSelections?: string[]
   replyComments?: ChatMessageReplyComment[]
+  replyToEntryId?: string
+  quoteText?: string
   images?: ImageAttachment[]
 }
 
@@ -124,6 +126,8 @@ export function failedMessageResend(message: ChatMessage): FailedMessageResend |
     ...(message.contexts?.length ? { contexts: message.contexts } : {}),
     ...(message.userSelections?.length ? { userSelections: message.userSelections } : {}),
     ...(message.replyComments?.length ? { replyComments: message.replyComments } : {}),
+    ...(message.replyToEntryId ? { replyToEntryId: message.replyToEntryId } : {}),
+    ...(message.quoteText ? { quoteText: message.quoteText } : {}),
     ...(message.attachments?.length ? { images: message.attachments } : {}),
   }
 }

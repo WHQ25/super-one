@@ -1,6 +1,8 @@
-import type { SessionAgentProfile } from './agent-types'
+import type { ImageAttachment, SessionAgentProfile } from './agent-types'
 import type { BotConfirmEnvironmentOption, BotMessageReaction, BotSpec, BotSummary, DeletedBotSummary } from './bot'
 import type {
+  BotHomeAttachmentInput,
+  BotHomeAttachmentRef,
   BotHomeCancelInput,
   BotHomeCancelResult,
   BotHomeId,
@@ -12,8 +14,11 @@ import type {
   BotHomeReplyResult,
   BotHomeSendInput,
   BotHomeSendResult,
+  BotHomeStageAttachmentInput,
   BotHomeSubscribeInput,
   BotHomeSubscribeResult,
+  BotHomeSuggestionLaunchInput,
+  BotHomeSuggestionLaunchResult,
 } from './bot-home'
 import type {
   BotBehaviorDryRunResult,
@@ -37,8 +42,11 @@ export const BOT_CHANNELS = {
   rotateHome: 'bots:rotate-home',
   homeOpen: 'bots:home-open',
   homeRead: 'bots:home-read',
+  homeAttachment: 'bots:home-attachment',
   homeSubscribe: 'bots:home-subscribe',
   homeSend: 'bots:home-send',
+  homeStageAttachment: 'bots:home-stage-attachment',
+  homeLaunchSuggestion: 'bots:home-launch-suggestion',
   homeReply: 'bots:home-reply',
   homeMarkRead: 'bots:home-mark-read',
   homeCancel: 'bots:home-cancel',
@@ -204,9 +212,12 @@ export interface BotManagementAPI {
   openHome(botId: string): Promise<BotHomeThreadRef>
   rotateHome(botId: string): Promise<BotHomeThreadRef>
   homeOpen?(botId: string): Promise<BotHomeOpenResult>
+  homeAttachment?(input: BotHomeAttachmentInput): Promise<ImageAttachment>
   homeRead?(input: BotHomeReadInput): Promise<BotHomeReadPage>
   homeSubscribe?(input: BotHomeSubscribeInput): Promise<BotHomeSubscribeResult>
   homeSend?(input: BotHomeSendInput): Promise<BotHomeSendResult>
+  homeStageAttachment?(input: BotHomeStageAttachmentInput): Promise<BotHomeAttachmentRef>
+  homeLaunchSuggestion?(input: BotHomeSuggestionLaunchInput): Promise<BotHomeSuggestionLaunchResult>
   homeReply?(input: BotHomeReplyInput): Promise<BotHomeReplyResult>
   homeMarkRead?(input: BotHomeMarkReadInput): Promise<void>
   homeCancel?(input: BotHomeCancelInput): Promise<BotHomeCancelResult>
@@ -289,7 +300,13 @@ export interface BotManagementAPI {
     mode?: 'toggle' | 'set'
   }): Promise<{ added: boolean; reactions: BotMessageReaction[] }>
   onReactionsChanged?(listener: (sessionId: string) => void): () => void
-  forwardToBot?(botId: string, content: string): Promise<BotHomeThreadRef>
+  forwardToBot?(botId: string, content: string): Promise<{
+    botId: string
+    sessionId: string | null
+    projectPath: string
+    entryId?: string
+    requestId?: string
+  }>
   takeOverWorkSession?(sessionId: string): Promise<{ botControl: 'user' }>
   handbackWorkSession?(sessionId: string, messageId?: string): Promise<{ botControl: 'bot' }>
   startVoiceSession?(botId: string): Promise<BotVoiceSessionRef>

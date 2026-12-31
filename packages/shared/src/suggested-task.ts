@@ -79,12 +79,26 @@ export function isSuggestTaskTool(toolName: unknown): boolean {
   return Boolean(mcp && isSuperoneMcpServerName(mcp.serverName) && mcp.mcpToolName === SUGGEST_TASK_TOOL_NAME)
 }
 
+function isTaskSuggestionWidgetUse(use: Row): boolean {
+  if (typeof use.toolName !== 'string') return false
+  const mcp = parseMcpToolName(use.toolName)
+  if (!mcp || !isSuperoneMcpServerName(mcp.serverName) || mcp.mcpToolName !== 'widget_show') return false
+  let value: unknown = use.input
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch { return false }
+  }
+  return record(value).template === '@native/ui/task-suggestion'
+}
+
 function parseInput(raw: unknown): SuggestedTaskInput | null {
   let value: unknown = raw
   if (typeof raw === 'string') {
     try { value = JSON.parse(raw) } catch { return null }
   }
-  const input = record(value)
+  const outer = record(value)
+  const input = outer.template === '@native/ui/task-suggestion' && outer.data && typeof outer.data === 'object'
+    ? record(outer.data)
+    : outer
   const title = typeof input.title === 'string' ? input.title.trim() : ''
   const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
   if (!title || !prompt) return null
@@ -115,7 +129,7 @@ function contentOf(message: unknown): Row[] {
 function locateToolUse(messages: readonly unknown[], toolUseId: unknown): Located | null {
   for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex--) {
     const use = contentOf(messages[messageIndex]).find((row) => row.type === 'tool_use' && row.toolUseId === toolUseId)
-    if (use) return isSuggestTaskTool(use.toolName) ? { messageIndex, rowId: String(use.toolUseId), row: use } : null
+    if (use) return (isSuggestTaskTool(use.toolName) || isTaskSuggestionWidgetUse(use)) ? { messageIndex, rowId: String(use.toolUseId), row: use } : null
   }
   return null
 }

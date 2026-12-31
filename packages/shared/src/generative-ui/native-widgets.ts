@@ -19,10 +19,10 @@ import { parseNativeViewSpec, type NativeViewSpec } from './native-view'
 
 export const NATIVE_TEMPLATE_PREFIX = '@native/'
 
-export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'media-gallery', 'before-after', 'image-gallery', 'video-gallery', 'view'] as const
+export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'media-gallery', 'before-after', 'image-gallery', 'video-gallery', 'view', 'task-suggestion'] as const
 export type NativeWidgetType = (typeof NATIVE_WIDGET_TYPES)[number]
 
-export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer', '@native/ui/media-gallery', '@native/ui/before-after', '@native/ui/view'] as const
+export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer', '@native/ui/media-gallery', '@native/ui/before-after', '@native/ui/view', '@native/ui/task-suggestion'] as const
 
 const TEMPLATE_ID_TO_NATIVE_TYPE: Record<string, NativeWidgetType> = {
   '@native/action/add-to-gallery': 'add-to-gallery',
@@ -30,6 +30,7 @@ const TEMPLATE_ID_TO_NATIVE_TYPE: Record<string, NativeWidgetType> = {
   '@native/ui/media-gallery': 'media-gallery',
   '@native/ui/before-after': 'before-after',
   '@native/ui/view': 'view',
+  '@native/ui/task-suggestion': 'task-suggestion',
   '@native/image-gallery': 'image-gallery',
   '@native/video-gallery': 'video-gallery',
   '@native/files-previewer': 'files-previewer',
@@ -80,6 +81,20 @@ export interface BeforeAfterSpec {
   initialPosition?: number
 }
 
+export interface TaskSuggestionSpec {
+  suggestionId: string
+  taskId?: string
+  botId?: string
+  homeBound?: boolean
+  title: string
+  tldr: string
+  prompt: string
+  cwd?: string
+  state?: 'pending' | 'launched' | 'dismissed'
+  launchedRequestId?: string
+  launchedEntryId?: string
+}
+
 export interface NativeWidgetPayload {
   kind: 'native'
   nativeType: NativeWidgetType
@@ -95,6 +110,7 @@ export interface NativeWidgetPayload {
   media?: Array<ImageGenerationItem | VideoGenerationItem | AudioGenerationItem>
   beforeAfter?: BeforeAfterSpec
   view?: NativeViewSpec
+  taskSuggestion?: TaskSuggestionSpec
 }
 
 /**
@@ -206,8 +222,39 @@ export function parseNativeWidgetResult(resultText: string | undefined): NativeW
     const view = parseNativeViewSpec(record.view)
     return view ? { kind: 'native', nativeType, title, view } : null
   }
+  if (nativeType === 'task-suggestion') {
+    if (record.images !== undefined || record.videos !== undefined) return null
+    const taskSuggestion = parseTaskSuggestionSpec(record.taskSuggestion)
+    return taskSuggestion ? { kind: 'native', nativeType, title: title || taskSuggestion.title, taskSuggestion } : null
+  }
   const videos = renderableItems<VideoGenerationItem>(record.videos)
   return videos.length > 0 ? { kind: 'native', nativeType, title, videos } : null
+}
+
+function parseTaskSuggestionSpec(value: unknown): TaskSuggestionSpec | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const r = value as Record<string, unknown>
+  const suggestionId = typeof r.suggestionId === 'string' ? r.suggestionId.trim() : ''
+  const title = typeof r.title === 'string' ? r.title.trim() : ''
+  const tldr = typeof r.tldr === 'string' ? r.tldr.trim() : ''
+  const prompt = typeof r.prompt === 'string' ? r.prompt.trim() : ''
+  if (!suggestionId || !title || !tldr || !prompt) return null
+  const state = r.state === 'pending' || r.state === 'launched' || r.state === 'dismissed'
+    ? r.state
+    : undefined
+  return {
+    suggestionId,
+    ...(typeof r.taskId === 'string' && r.taskId.trim() ? { taskId: r.taskId.trim() } : {}),
+    ...(typeof r.botId === 'string' && r.botId.trim() ? { botId: r.botId.trim() } : {}),
+    ...(r.homeBound === true ? { homeBound: true } : {}),
+    title,
+    tldr,
+    prompt,
+    ...(typeof r.cwd === 'string' && r.cwd.trim() ? { cwd: r.cwd.trim() } : {}),
+    ...(state ? { state } : {}),
+    ...(typeof r.launchedRequestId === 'string' && r.launchedRequestId.trim() ? { launchedRequestId: r.launchedRequestId.trim() } : {}),
+    ...(typeof r.launchedEntryId === 'string' && r.launchedEntryId.trim() ? { launchedEntryId: r.launchedEntryId.trim() } : {}),
+  }
 }
 
 const PREVIEWER_KINDS: ReadonlySet<string> = new Set([

@@ -56,6 +56,7 @@ export interface EnvironmentCapabilities {
    * hosts that predate it: a pause there only switches the bot's routines off.
    */
   botPause?: true
+  botExplicitHome?: true
   /**
    * Capabilities this environment offers, with availability. Absent on peers
    * that predate the field; clients treat absence as unknown, not as none.

@@ -73,7 +73,7 @@ describe('bot-home contracts and M0 baseline fixture', () => {
     for (const method of BOT_HOME_RPC_METHODS) {
       const cases = methodCases(method)
       expect(cases.length).toBeGreaterThan(0)
-      const expectedScope = method === 'bot.home.open' || method === 'bot.home.read' || method === 'bot.home.subscribe'
+      const expectedScope = method === 'bot.home.open' || method === 'bot.home.attachment' || method === 'bot.home.read' || method === 'bot.home.subscribe'
         ? 'session:read'
         : 'session:operate'
       expect(cases[0]?.legacyScope).toBe(expectedScope)

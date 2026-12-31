@@ -91,6 +91,16 @@ export function settlePredecessorOnFirstReply(successorId: string): void {
   settleSession(from, true)
 }
 
+/** The person took `from` back. Its successor's first reply must not settle it. */
+export function forgetPredecessorSettle(fromSessionId: string): void {
+  try {
+    const to = collaborationStore().successorOf(fromSessionId)
+    if (to) pendingPredecessorSettles.delete(to)
+  } catch {
+    // Unsettle still proceeds when continuation bookkeeping is unavailable.
+  }
+}
+
 export const desktopContinuations: DesktopContinuations = {
   assert: (from, source, requester) => {
     assertOwnedHere(from, requester)

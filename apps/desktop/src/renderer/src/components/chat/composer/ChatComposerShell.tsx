@@ -32,6 +32,8 @@ import { HarnessUpgradeComposer } from './HarnessUpgradeComposer'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
 import { RemoteControlBanner } from './RemoteControllerBanner'
 import { RuntimeHandoffBanner } from './RuntimeHandoffBanner'
+import { SessionContinuationBanner } from './SessionContinuationBanner'
+import { useContinuationReclaimed } from './continuation-reclaim'
 import { callSession } from '@/lib/session-client'
 import { useEnvironmentServes } from '@/hooks/use-environment-serves'
 import { BotControlBanner } from './BotControlBanner'
@@ -83,6 +85,8 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const openHarnessSettings = useAppStore((s) => s.openHarnessSettings)
   const activeBot = useBotForProject(projectPath)
   const currentSessionId = useActiveSession((s) => scope?.sessionId ?? s._activeSessionId)
+  const continuedIn = useActiveSession((s) => s._continuedIn ?? null)
+  const continuationReclaimed = useContinuationReclaimed(currentSessionId)
   const displayedSessionId = activeBot ? currentSessionId : null
   const isBotDm = isBotDmSession(activeBot, displayedSessionId, scope)
   const sessionEntry = useChatStore((s) => {
@@ -250,6 +254,10 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       ? () => runBannerAction((sid) => callSession(projectPath, sid, 'session.forceQuitPreviousRuntime', {}),
         (message) => t('chat.runtimeHandoff.forceQuitFailed', { message }))
       : undefined} />
+  }
+  if (continuedIn && !continuationReclaimed && projectPath) {
+    // Unsettle reopens the composer here. The successor stays the handed-off session.
+    return <SessionContinuationBanner />
   }
   if (sessionEntry?.botSource && sessionEntry.botControl === 'bot' && !isBotDm) {
     const botSource = sessionEntry.botSource

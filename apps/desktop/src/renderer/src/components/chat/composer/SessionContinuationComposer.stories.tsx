@@ -8,6 +8,7 @@ import { useAppStore } from '@/stores/app'
 import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
 import { SessionContinuationComposer, SessionHandoffPrompt } from './SessionContinuationComposer'
 import { SessionContinuationBanner } from './SessionContinuationBanner'
+import { useContinuationReclaimed } from './continuation-reclaim'
 import { useSessionContinuationOffer } from './session-continuation-offer'
 import { withWidth } from '@/components/story-helpers'
 import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
@@ -35,9 +36,13 @@ function LongSession({ sessionId, continuedIn = null }: { sessionId: string; con
       contextTokens: 412_012, draftText: 'also update the docs', draftJson: plainTextToTiptapDoc('also update the docs'),
       _continuedIn: continuedIn,
     })
-    useChatStore.setState({ activeProject: projectPath, projectSessions: {
-      [projectPath]: { ...createDefaultProjectState(), _activeSessionId: sessionId, _sessions: { [sessionId]: session } },
-    } })
+    const project = { ...createDefaultProjectState(), _activeSessionId: sessionId, _sessions: { [sessionId]: session } }
+    if (continuedIn) {
+      project.sessions = [{
+        sessionId: continuedIn, title: 'Next session', lastActiveAt: twoHoursAgo, messageCount: 1, provider: 'claude',
+      }]
+    }
+    useChatStore.setState({ activeProject: projectPath, projectSessions: { [projectPath]: project } })
     useAppStore.setState({ sessionContinuationHint: { enabled: true, minContextTokens: 300_000 } })
     return () => {
       useChatStore.setState(previous)
@@ -53,14 +58,22 @@ function Slot({ sessionId }: { sessionId: string }) {
   const active = useChatStore(useShallow((state) => {
     const project = state.projectSessions[projectPath]
     const session = project?._activeSessionId ? project._sessions[project._activeSessionId] : undefined
-    return { id: project?._activeSessionId, draft: session?.draftText ?? '', continuesFrom: session?.continuesFrom ?? null }
+    return {
+      id: project?._activeSessionId,
+      draft: session?.draftText ?? '',
+      continuesFrom: session?.continuesFrom ?? null,
+      continuedIn: session?._continuedIn ?? null,
+    }
   }))
+  const reclaimed = useContinuationReclaimed(active.id)
+  const handedOff = Boolean(active.continuedIn) && !reclaimed
   return (
     <div style={{ width: 620, maxWidth: '100%' }}>
-      <SessionContinuationBanner />
-      {offer
-        ? <SessionContinuationComposer offer={offer} />
-        : <div data-testid="text-composer" className="mx-3 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground">Text composer</div>}
+      {handedOff
+        ? <SessionContinuationBanner />
+        : offer
+          ? <SessionContinuationComposer offer={offer} />
+          : <div data-testid="text-composer" className="mx-3 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground">Text composer</div>}
       <dl className="mx-3 mt-3 grid grid-cols-[auto_1fr] gap-x-3 text-xs text-muted-foreground" data-testid="active-session">
         <dt>Active session</dt><dd>{active.id === sessionId ? 'original' : 'new'}</dd>
         <dt>Composer</dt><dd>{active.draft || '—'}</dd>
@@ -106,5 +119,5 @@ export const DismissHandoff: Story = {
   },
 }
 
-/** The old session after its continuation was created: no offer, a row that opens the successor. */
+/** The old session after its continuation was created: the composer is the handoff lock. */
 export const AlreadyContinued: Story = { render: () => <LongSession sessionId="continued" continuedIn="next-session" /> }

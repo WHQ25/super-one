@@ -354,6 +354,12 @@ export class CollaborationService {
     }
   }
 
+  /** The person took `sessionId` back before its successor's first reply. */
+  releasePredecessorSettle(sessionId: string): void {
+    const to = this.successorOf(sessionId)
+    if (to) this.pendingPredecessorSettles.delete(to)
+  }
+
   private settlePredecessorOnFirstReply(successorId: string): void {
     if (!this.pendingPredecessorSettles.delete(successorId)) return
     const from = this.ctx.store.predecessorOf(successorId)

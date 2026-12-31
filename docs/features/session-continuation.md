@@ -56,9 +56,13 @@ if it is still working at send time the create is refused ("continue it once it
 is idle") and the draft stays.
 
 After the move the desktop disposes the old runtime. The old session remains a
-plain session and shows a "continues in a new session" row that opens the
-successor. Desktop reads that row from `session_continuations`; mobile does not
-show it.
+plain session. Its composer is replaced by a status line, the same shape as a
+remote-control lock: "This session is handed off to <session>." The chip opens
+the successor. Unsettle marks the session active again and brings the composer
+back, so the person can continue here; that choice is remembered on this
+computer, and the successor's first reply no longer settles the old session.
+The sidebar does not mark either session. Desktop reads the link from
+`session_continuations`; mobile does not show this lock.
 
 ## What moves
 

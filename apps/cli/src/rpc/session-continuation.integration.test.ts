@@ -75,4 +75,26 @@ describe('session.create continuesFrom', () => {
     expect(loadedOldAfter.state.continuedIn).toBe(next.sessionId)
     expect(loadedNextAfter.state.continuedFrom).toBe(old.sessionId)
   })
+
+  it('leaves a predecessor unsettled when the person takes it back before the successor replies', async () => {
+    const { rt, client, create } = await boot()
+    const old = await create()
+    const next = await create({ continuesFrom: old.sessionId })
+    await client.rpc('session.setUiFlags', { sessionId: old.sessionId, isSettled: false })
+
+    const lease = await client.rpc('session.acquireControl', { sessionId: next.sessionId, ttlMs: 30_000 }) as { leaseId: string; generation: number }
+    await client.rpc('session.send', {
+      sessionId: next.sessionId,
+      text: 'continue',
+      leaseId: lease.leaseId,
+      generation: lease.generation,
+      clientMessageId: crypto.randomUUID(),
+    })
+
+    const deadline = Date.now() + 5_000
+    while (rt.sessions.get(next.sessionId)?.status === 'streaming' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    expect(rt.sessions.get(old.sessionId)?.isSettled).toBeFalsy()
+  })
 })

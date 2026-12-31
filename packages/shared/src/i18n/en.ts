@@ -3067,6 +3067,7 @@ export type Messages = {
       approve: string
       dismiss: string
       continuedIn: string
+      handedOffTo: string
       openSuccessor: string
       handoffBadge: string
       handoffDivider: string
@@ -10306,6 +10307,7 @@ export const en: Messages = {
       approve: 'Approve',
       dismiss: 'Dismiss',
       continuedIn: 'This session continues in a new session.',
+      handedOffTo: 'This session is handed off to <session/>.',
       openSuccessor: 'Open',
       handoffBadge: 'Handed off',
       handoffDivider: 'Handed off from',

@@ -201,6 +201,10 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
         }
         if (flags.isPinned !== undefined) pinSession(id, flags.isPinned)
         if (flags.isHidden !== undefined) hideSession(id, flags.isHidden)
+        if (flags.isSettled === false) {
+          const { forgetPredecessorSettle } = await import('../session/session-continuation')
+          forgetPredecessorSettle(id)
+        }
         if (flags.isSettled !== undefined) settleSession(id, flags.isSettled)
         // Settled is finished: stop the turn and drop the harness process.
         // Hidden stays live and only stops background work that would run unseen.

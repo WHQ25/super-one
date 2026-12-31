@@ -3062,13 +3062,13 @@ async function handleSessionSetUiFlags(payload: unknown, ctx: RpcContext): Promi
     return { error: { code: 'invalid_argument', message: 'sessionId required' } }
   }
   try {
-    return {
-      result: await ctx.sessions.setUiFlags(sessionId, {
-        isPinned: typeof p.isPinned === 'boolean' ? p.isPinned : undefined,
-        isHidden: typeof p.isHidden === 'boolean' ? p.isHidden : undefined,
-        isSettled: typeof p.isSettled === 'boolean' ? p.isSettled : undefined,
-      }),
+    const flags = {
+      isPinned: typeof p.isPinned === 'boolean' ? p.isPinned : undefined,
+      isHidden: typeof p.isHidden === 'boolean' ? p.isHidden : undefined,
+      isSettled: typeof p.isSettled === 'boolean' ? p.isSettled : undefined,
     }
+    if (flags.isSettled === false) ctx.collaboration?.releasePredecessorSettle?.(sessionId)
+    return { result: await ctx.sessions.setUiFlags(sessionId, flags) }
   } catch (err) {
     return mapThrown(err)
   }

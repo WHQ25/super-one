@@ -284,6 +284,8 @@ export interface CollaborationPort {
   assertContinuable?(from: string): void
   /** Hand `from`'s collaboration channels to `to`, created to continue it. */
   continueSession?(from: string, to: string): void
+  /** The person took a continued session back, so its successor's first reply must not settle it. */
+  releasePredecessorSettle?(sessionId: string): void
   /**
    * `bot.setPaused`: the desktop a bot lives on paused or resumed it. Served
    * by a node that runs bots' sessions (capability `botPause`).

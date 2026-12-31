@@ -1,46 +1,78 @@
-import { useTranslation } from 'react-i18next'
-import { ArrowRight, History } from 'lucide-react'
-import { Button } from '@superone/ui/components/ui/button'
+import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Forward } from 'lucide-react'
+import { environmentIdForProjectKey } from '@superone/shared/session-location'
+import { sessionLinkOn } from '@superone/shared/session-link'
+import { SessionChip } from '@superone/chat-view/presenters/SessionChip'
 import { useChatStore } from '@/stores/chat-store'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { useActiveSession } from '@/stores/chat-store/selectors'
-import { useMosaicStore } from '@/stores/mosaic'
+import { useSessionTitle } from '@/hooks/useSessionTitle'
+import { setSessionFlags } from '@/lib/session-client'
+import { DesktopSessionLinkScope } from '@/lib/session-links'
+import { ComposerStatusBanner } from './ComposerStatusBanner'
+import { reclaimContinuation, useContinuationReclaimed } from './continuation-reclaim'
 
 /**
- * The row above the composer of a session already continued in a new one
- * (docs/features/session-continuation.md); the offer itself is a composer.
+ * Replaces the composer of a session already continued in a new one
+ * (docs/features/session-continuation.md). The chip opens that session.
+ * Unsettle means the person wants to keep working here.
  */
-export function SessionContinuedNotice({ onOpen }: { onOpen(): void }) {
+export function SessionContinuedNotice({
+  projectPath,
+  successorId,
+  busy = false,
+  onUnsettle,
+}: {
+  projectPath: string
+  successorId: string
+  busy?: boolean
+  onUnsettle: () => void
+}) {
   const { t } = useTranslation()
+  const title = useSessionTitle(projectPath, successorId)
+  const rawEnvironmentId = environmentIdForProjectKey(projectPath)
+  const href = sessionLinkOn(successorId, rawEnvironmentId === 'local' ? null : rawEnvironmentId)
   return (
-    <div
-      role="status"
-      data-testid="session-continued-notice"
-      className="mx-3 mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
+    <ComposerStatusBanner
+      icon={Forward}
+      actions={[{ label: t('sidebar.contextMenu.unsettle'), busy, onClick: onUnsettle }]}
     >
-      <span className="flex min-w-0 flex-1 basis-56 items-center gap-1.5">
-        <History className="size-3.5 shrink-0" aria-hidden />
-        <span>{t('chat.sessionContinuation.continuedIn')}</span>
-      </span>
-      <Button size="xs" variant="secondary" onClick={onOpen}>
-        {t('chat.sessionContinuation.openSuccessor')}
-        <ArrowRight aria-hidden />
-      </Button>
-    </div>
+      <DesktopSessionLinkScope projectPath={projectPath}>
+        <Trans
+          i18nKey="chat.sessionContinuation.handedOffTo"
+          components={{
+            session: <SessionChip href={href} label={title} className="mx-0.5 translate-y-0 align-baseline" />,
+          }}
+        />
+      </DesktopSessionLinkScope>
+    </ComposerStatusBanner>
   )
 }
 
-/** The continued-in row for the composer's session, when it has a successor. */
+/** The handed-off composer lock for the active session, until the person unsets it. */
 export function SessionContinuationBanner() {
   const scope = useSessionScope()
   const projectPath = useChatStore((s) => scope?.projectPath ?? s.activeProject)
   const continuedIn = useActiveSession((s) => s._continuedIn ?? null)
-  if (!projectPath || !continuedIn) return null
+  const sessionId = useActiveSession((s) => scope?.sessionId ?? s._activeSessionId)
+  const reclaimed = useContinuationReclaimed(sessionId)
+  const [busy, setBusy] = useState(false)
+  if (!projectPath || !continuedIn || !sessionId || reclaimed) return null
   return (
     <SessionContinuedNotice
-      onOpen={() => {
-        void useChatStore.getState().switchToSession(projectPath, continuedIn)
-        useMosaicStore.getState().focusOrReplaceFocused(projectPath, continuedIn)
+      projectPath={projectPath}
+      successorId={continuedIn}
+      busy={busy}
+      onUnsettle={() => {
+        setBusy(true)
+        void setSessionFlags(projectPath, sessionId, { isSettled: false })
+          .then(() => { reclaimContinuation(sessionId) })
+          .catch((error: unknown) => {
+            toast.error(error instanceof Error ? error.message : String(error))
+            setBusy(false)
+          })
       }}
     />
   )

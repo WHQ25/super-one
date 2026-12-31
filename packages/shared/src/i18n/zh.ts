@@ -3152,6 +3152,7 @@ export const zh: Messages = {
       approve: '批准',
       dismiss: '关闭',
       continuedIn: '这个会话已在新会话中继续。',
+      handedOffTo: '这个会话已移交给 <session/>。',
       openSuccessor: '打开',
       handoffBadge: '已移交',
       handoffDivider: '移交自',

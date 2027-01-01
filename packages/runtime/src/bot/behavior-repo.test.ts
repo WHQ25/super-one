@@ -3,7 +3,7 @@ import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeF
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as isoGit from 'isomorphic-git'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildBehaviorRebasePrompt,
   deployBehaviorRepo,
@@ -20,6 +20,11 @@ import {
   setBehaviorGitBackendForTests,
   type BehaviorGitBackend,
 } from './behavior-repo'
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>()
+  return { ...actual, execFileSync: vi.fn(actual.execFileSync) }
+})
 
 const tempDirs: string[] = []
 
@@ -191,6 +196,56 @@ describe.each(['system', 'isomorphic'] as const)('behavior-repo (%s backend)', (
     expect(await resolveActionRevisionCommit(home, v1Hash.slice(0, 7))).toBe(v1Hash)
     await expect(resolveActionRevisionCommit(home, '--exec=bad')).rejects.toThrow('Invalid actionsRevision')
     await expect(resolveActionRevisionCommit(home, 'v999')).rejects.toThrow('not found')
+  })
+
+  it('runs no Git process for repeated events until a ref or the templates change', async () => {
+    const home = makeTempDir()
+    const v1 = { 'pipeline.json': '{}\n', 'a/index.ts': 'export const v = 1\n' }
+    await ensureBehaviorRepo(home, v1)
+    const first = await ensureBehaviorRepo(home, v1)
+    const runtimeDir = await resolveBehaviorRuntimeDir(home, 'custom')
+
+    vi.mocked(execFileSync).mockClear()
+    expect(await ensureBehaviorRepo(home, { ...v1 })).toEqual(first)
+    expect(await resolveBehaviorRuntimeDir(home, 'custom')).toBe(runtimeDir)
+    expect(execFileSync).not.toHaveBeenCalled()
+
+    const updated = await ensureBehaviorRepo(home, { ...v1, 'a/index.ts': 'export const v = 2\n' })
+    expect(updated.upstreamCommit).not.toBe(first.upstreamCommit)
+    expect(updated.deployedCommit).toBe(first.deployedCommit)
+  })
+
+  it('sees refs that another process moves, packs, or deletes', async () => {
+    const home = makeTempDir()
+    const v1 = { 'pipeline.json': '{}\n', 'a/index.ts': 'export const v = 1\n' }
+    const { behaviorsDir, upstreamCommit } = await ensureBehaviorRepo(home, v1)
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: behaviorsDir, encoding: 'utf8' }).trim()
+    const runtimeSource = async () => {
+      await ensureBehaviorRepo(home, v1)
+      return readFileSync(join(await resolveBehaviorRuntimeDir(home, 'custom'), 'a/index.ts'), 'utf8')
+    }
+    expect(await runtimeSource()).toBe('export const v = 1\n')
+
+    writeFileSync(join(behaviorsDir, 'a/index.ts'), 'export const v = 2\n', 'utf8')
+    git('add', '-A')
+    git('-c', 'user.name=Agent', '-c', 'user.email=agent@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Agent edit')
+    const agentCommit = git('rev-parse', 'HEAD')
+    expect((await ensureBehaviorRepo(home, v1)).mainCommit).toBe(agentCommit)
+    expect(await runtimeSource()).toBe('export const v = 1\n')
+
+    git('update-ref', 'refs/heads/deployed', agentCommit)
+    expect(await runtimeSource()).toBe('export const v = 2\n')
+    git('pack-refs', '--all')
+    expect(await runtimeSource()).toBe('export const v = 2\n')
+    git('update-ref', 'refs/heads/deployed', upstreamCommit)
+    expect(await runtimeSource()).toBe('export const v = 1\n')
+
+    git('update-ref', 'refs/heads/upstream', agentCommit)
+    const resynced = await ensureBehaviorRepo(home, v1)
+    expect(git('rev-parse', `${resynced.upstreamCommit}^{tree}`)).toBe(git('rev-parse', `${upstreamCommit}^{tree}`))
+
+    git('update-ref', '-d', 'refs/heads/deployed')
+    expect((await ensureBehaviorRepo(home, v1)).deployedCommit).toBe(resynced.upstreamCommit)
   })
 })
 

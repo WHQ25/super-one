@@ -54,6 +54,11 @@ let pathResolved = false
 const inFlightBehaviorEnsure = new Map<string, Promise<{ behaviorsDir: string; upstreamCommit: string; mainCommit: string; deployedCommit: string }>>()
 const inFlightActionsEnsure = new Map<string, Promise<{ actionsDir: string }>>()
 
+// Every Bot event resolves the same few branches. Remember what Git last
+// verified; the ref itself is still read each time, so external moves are seen.
+const verifiedBranches = new Map<string, string>()
+const syncedUpstreams = new Map<string, { templateHash: string; commitHash: string }>()
+
 export function setBehaviorGitPathResolver(resolver: (() => Promise<void>) | null): void {
   pathResolver = resolver
   pathResolved = false
@@ -288,7 +293,25 @@ async function isoStageAll(dir: string): Promise<boolean> {
   return after.some(([, headStatus, , stageStatus]) => stageStatus !== headStatus)
 }
 
+async function readBranchOid(dir: string, ref: string): Promise<string | null> {
+  if (!ref.startsWith('refs/heads/')) return null
+  try {
+    return await isoGit.resolveRef({ fs, dir, ref })
+  } catch {
+    return null // Missing, or a ref storage format only system Git can read.
+  }
+}
+
 async function tryResolveRef(cwd: string, ref: string): Promise<string | null> {
+  const key = `${cwd}\0${ref}`
+  const oid = await readBranchOid(cwd, ref)
+  if (oid && verifiedBranches.get(key) === oid) return oid
+  const commitHash = await resolveCommit(cwd, ref)
+  if (commitHash && commitHash === oid) verifiedBranches.set(key, oid)
+  return commitHash
+}
+
+async function resolveCommit(cwd: string, ref: string): Promise<string | null> {
   const backend = await getBehaviorGitBackend()
   if (backend === 'system') {
     try {
@@ -314,6 +337,17 @@ function writeFilesToDir(dir: string, files: Record<string, string>): void {
 }
 
 async function syncUpstreamRef(behaviorsDir: string, files: Record<string, string>): Promise<string> {
+  const templateHash = createHash('sha256').update(JSON.stringify(files)).digest('hex')
+  const synced = syncedUpstreams.get(behaviorsDir)
+  if (synced?.templateHash === templateHash && await tryResolveRef(behaviorsDir, UPSTREAM_REF) === synced.commitHash) {
+    return synced.commitHash
+  }
+  const commitHash = await writeUpstreamRef(behaviorsDir, files)
+  syncedUpstreams.set(behaviorsDir, { templateHash, commitHash })
+  return commitHash
+}
+
+async function writeUpstreamRef(behaviorsDir: string, files: Record<string, string>): Promise<string> {
   const backend = await getBehaviorGitBackend()
   if (backend === 'system') {
     const tmpDir = mkdtempSync(join(tmpdir(), 'superone-behaviors-upstream-'))

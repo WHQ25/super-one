@@ -1,3 +1,4 @@
+import type { SessionSidebarQuery } from '@superone/runtime/server'
 import { getDb } from './database'
 import { deriveHarnessId, deriveAcpAgentId } from '../session/session-repo'
 import { readBotSpec } from '@superone/shared/bot'
@@ -105,23 +106,19 @@ const SESSION_COLUMNS = `
   (SELECT to_session_id FROM session_continuations WHERE from_session_id = s.id) AS continued_in`
 
 /**
- * Spawn grants only. A child that lives on another machine keeps a row here as
- * its mailbox (`config_json.remote.environmentId`); that grant is not a parent
- * the sidebar should nest.
+ * Build the remote mailbox IDs once per statement. A correlated OR across
+ * child_session_id and the detached handoff's JSON target scans every grant
+ * for every session. Neither branch may feed NULL to NOT IN.
  */
-/**
- * True when session `s` is only the local mailbox row of a collaboration child
- * that lives on another machine, including one its parent since detached
- * (that grant takes the shape of a handoff).
- */
-export const REMOTE_CHILD_ENDPOINT_SQL = `EXISTS (
-  SELECT 1 FROM session_collaboration_grants endpoint
-  WHERE json_extract(endpoint.config_json, '$.remote.environmentId') IS NOT NULL
-    AND (
-      (endpoint.child_session_id = s.id AND COALESCE(endpoint.kind, 'spawn') = 'spawn')
-      OR (endpoint.kind = 'handoff' AND json_extract(endpoint.config_json, '$.handoffSessionId') = s.id)
-    )
-)`
+export const REMOTE_CHILD_ENDPOINT_SQL = `(s.id IN (
+  SELECT child_session_id FROM session_collaboration_grants
+  WHERE COALESCE(kind, 'spawn') = 'spawn' AND child_session_id IS NOT NULL
+    AND json_extract(config_json, '$.remote.environmentId') IS NOT NULL
+  UNION ALL
+  SELECT json_extract(config_json, '$.handoffSessionId') FROM session_collaboration_grants
+  WHERE kind = 'handoff' AND json_extract(config_json, '$.handoffSessionId') IS NOT NULL
+    AND json_extract(config_json, '$.remote.environmentId') IS NOT NULL
+))`
 
 /**
  * True when grant `g` has its parent here. A parent on another machine is
@@ -270,18 +267,21 @@ export function getDesktopSessionRow(sessionId: string): DesktopSessionRow | nul
   return toRow(row, loadBotSourcesMap(db, [row]))
 }
 
-/**
- * Every session of this desktop. Families stay together: a parent and its spawn
- * children share a page, ordered like the local sidebar list. Mailbox endpoints
- * for children on another machine are omitted. No projectId spans every project.
- */
-export function listDesktopSessionRows(projectId?: string): DesktopSessionRow[] {
-  const projectFilter = projectId ? 'AND s.project_id = ?' : ''
-  const sql = `
+/** Event retention only needs membership, without family ordering or row hydration. */
+export function listDesktopSessionIds(): string[] {
+  return getDb().prepare(`
+    SELECT s.id FROM sessions s JOIN projects p ON p.id = s.project_id
+    WHERE NOT ${REMOTE_CHILD_ENDPOINT_SQL}
+  `).pluck().all() as string[]
+}
+
+/** Families share recency, including children that do not match the sidebar filter. */
+function groupedSessions(projectFilter: string): string {
+  return `
     WITH related_sessions AS (
-      SELECT ${SESSION_COLUMNS},
-             g.parent_session_id,
-             COALESCE(g.parent_session_id, s.id) AS root_session_id
+      SELECT s.id, s.is_pinned, s.is_hidden, s.is_settled, p.path AS project_path,
+             COALESCE(s.last_user_message_at, s.created_at) AS updated_at,
+             g.parent_session_id, COALESCE(g.parent_session_id, s.id) AS root_session_id
       FROM sessions s
       JOIN projects p ON p.id = s.project_id
       ${SPAWN_PARENT_JOIN}
@@ -292,17 +292,63 @@ export function listDesktopSessionRows(projectId?: string): DesktopSessionRow[] 
       SELECT related_sessions.*,
              MAX(updated_at) OVER (PARTITION BY root_session_id) AS group_last_active_at
       FROM related_sessions
-    )
-    SELECT * FROM grouped_sessions
-    ORDER BY group_last_active_at DESC,
-             CASE WHEN parent_session_id IS NULL THEN 0 ELSE 1 END,
-             updated_at DESC`
+    )`
+}
+
+const FAMILY_ORDER = `ORDER BY group_last_active_at DESC,
+  CASE WHEN parent_session_id IS NULL THEN 0 ELSE 1 END, updated_at DESC`
+
+function readDesktopRows(pageSql: string, params: (string | number)[]): DesktopSessionRow[] {
   const db = getDb()
-  const rows = (projectId
-    ? db.prepare(sql).all(projectId)
-    : db.prepare(sql).all()) as Row[]
+  const rows = db.prepare(`
+    SELECT ${SESSION_COLUMNS}, page.parent_session_id
+    FROM (${pageSql}) page
+    JOIN sessions s ON s.id = page.id
+    JOIN projects p ON p.id = s.project_id
+    ORDER BY page.group_last_active_at DESC,
+             CASE WHEN page.parent_session_id IS NULL THEN 0 ELSE 1 END, page.updated_at DESC
+  `).all(...params) as Row[]
   const botSources = loadBotSourcesMap(db, rows)
   return rows.map((row) => toRow(row, botSources))
+}
+
+/** All hosted sessions, or one project's families, excluding remote mailboxes. */
+export function listDesktopSessionRows(projectId?: string): DesktopSessionRow[] {
+  return readDesktopRows(`
+    ${groupedSessions(projectId ? 'AND s.project_id = ?' : '')}
+    SELECT * FROM grouped_sessions`, projectId ? [projectId] : [])
+}
+
+/** Cut the page before reading controllers, continuations, bot sources or live sessions. */
+export function listDesktopSidebarPage(input: SessionSidebarQuery): { rows: DesktopSessionRow[]; total: number } {
+  const params: string[] = []
+  const filters = ['COALESCE(is_hidden, 0) = 0']
+  if (input.kind === 'pinned') {
+    filters.push('is_pinned = 1', 'COALESCE(is_settled, 0) = 0')
+  } else {
+    filters.push('is_settled = 1')
+    if (input.projectPath) {
+      filters.push('project_path = ?')
+      params.push(input.projectPath)
+    }
+  }
+  const where = filters.join(' AND ')
+  const rows = readDesktopRows(`
+    ${groupedSessions('')}
+    SELECT * FROM grouped_sessions WHERE ${where}
+    ${FAMILY_ORDER} LIMIT ? OFFSET ?`, [...params, input.limit, input.offset])
+  // A short non-empty page establishes the total. Empty out-of-range pages still need a count.
+  if (rows.length < input.limit && (rows.length > 0 || input.offset === 0)) {
+    return { rows, total: input.offset + rows.length }
+  }
+  const total = getDb().prepare(`
+    SELECT COUNT(*) FROM (
+      SELECT s.is_hidden, s.is_pinned, s.is_settled, p.path AS project_path
+      FROM sessions s JOIN projects p ON p.id = s.project_id
+      WHERE NOT ${REMOTE_CHILD_ENDPOINT_SQL}
+    ) WHERE ${where}
+  `).pluck().get(...params) as number
+  return { rows, total }
 }
 
 export function getRemoteControlledSession(sessionId: string): RemoteControlledSessionRow | null {

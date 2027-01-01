@@ -255,6 +255,43 @@ it('clears the in-flight request after a failed load so a later refresh can reco
   expect(mockEnvironment.listSessions).toHaveBeenCalledTimes(2)
 })
 
+it('coalesces a burst of project notices without rereading unrelated settled pages', async () => {
+  let changed!: (projectPath?: string) => void
+  vi.mocked(window.app.onSessionChanged).mockImplementation(callback => { changed = callback; return () => {} })
+  const { result } = setup()
+  await act(async () => {
+    await result.current.loadFolderSessions(FOLDER, 'expand')
+    await result.current.loadFolderSessions('/project-b', 'expand')
+  })
+  mockEnvironment.listSessions.mockClear()
+  mockEnvironment.listSettledSessions.mockClear()
+  mockEnvironment.listPinnedSessions.mockClear()
+  await act(async () => { changed(FOLDER); changed(FOLDER); changed(FOLDER) })
+  await waitFor(() => expect(mockEnvironment.listSettledSessions).toHaveBeenCalledTimes(1))
+  expect(mockEnvironment.listSettledSessions).toHaveBeenCalledWith('local', expect.objectContaining({ projectPath: FOLDER }))
+  expect(mockEnvironment.listPinnedSessions).toHaveBeenCalledTimes(1)
+  expect(mockEnvironment.listSessions).toHaveBeenCalledTimes(1)
+})
+
+it('keeps other hosts’ pins intact without sending them local project refreshes', async () => {
+  let changed!: (projectPath?: string) => void
+  vi.mocked(window.app.onSessionChanged).mockImplementation(callback => { changed = callback; return () => {} })
+  mockEnvironment.listPinnedSessions.mockImplementation(async id => [{
+    sessionId: id, title: id, folderName: 'app', folderPath: id === 'local' ? FOLDER : 'remote:peer:/work',
+    lastActiveAt: '2026-03-01T00:00:00.000Z', messageCount: 1, isPinned: true,
+  }])
+  const { result } = renderHook(() => useSidebarSessions({
+    currentFolder: null, selectedHostConnectionId: 'local', hostProjects: [], pinnedConnectionIds: ['local', 'peer'],
+  }))
+  await waitFor(() => expect(result.current.pinnedSessions).toHaveLength(2))
+  mockEnvironment.listPinnedSessions.mockClear()
+  mockEnvironment.listPinnedSessions.mockResolvedValue([])
+  act(() => changed(FOLDER))
+  await waitFor(() => expect(mockEnvironment.listPinnedSessions).toHaveBeenCalled())
+  expect(mockEnvironment.listPinnedSessions.mock.calls).toEqual([['local']])
+  expect(result.current.pinnedSessions.map(row => row.sessionId)).toEqual(['peer'])
+})
+
 it('refreshes a phone-created voice session in another cached project without selecting it', async () => {
   let changed!: (projectPath?: string) => void
   vi.mocked(window.app.onSessionChanged).mockImplementation(callback => { changed = callback; return () => {} })

@@ -107,7 +107,7 @@ function desktopCollaborationPort(listProfiles: () => SessionAgentProfile[]): Co
 export interface DesktopDomainDeps {
   restore?: import('../session/session-restore-facts').DesktopRestorePorts
   /** Every session row of this desktop. */
-  rows: DesktopSessionRows<DesktopSessionRow>
+  rows: DesktopSessionRows<DesktopSessionRow> & { listIds(): string[] }
   userDataDir: string
   /** Shown to controllers as this environment's name; the host name by default. */
   label?: string
@@ -316,7 +316,7 @@ export class DesktopDomain {
   }
 
   compactEventLog(options: { vacuum?: boolean; retainWindowMs?: number; now?: number } = {}): EventLogCompactResult {
-    const known = new Set<string>(this.domainRows.list().map((row) => row.sessionId))
+    const known = new Set<string>(this.domainRows.listIds())
     const busy = new Set<string>()
     for (const id of new Set([...known, ...this.recorder.sessionIds()])) {
       const live = this.domainSessions.getSession(id)

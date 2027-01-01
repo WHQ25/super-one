@@ -9,6 +9,9 @@ import {
   getDesktopSessionRow,
   getRemoteControlledSession,
   listDesktopSessionRows,
+  listDesktopSessionIds,
+  listDesktopSidebarPage,
+  REMOTE_CHILD_ENDPOINT_SQL,
   remoteControllerInfo,
   setSessionRemoteController,
 } from './db-remote-controlled-sessions'
@@ -44,6 +47,43 @@ beforeEach(() => {
 })
 
 describe('remote-controlled sessions', () => {
+  it('builds the mailbox exclusion set once, even with nullable spawn and handoff targets', () => {
+    const sql = `SELECT id FROM sessions s WHERE NOT ${REMOTE_CHILD_ENDPOINT_SQL}`
+    db.current!.exec(`
+      INSERT INTO session_collaboration_grants VALUES
+        ('local', NULL, 'spawn', '{"remote":{"environmentId":"peer"}}'),
+        ('local', NULL, 'handoff', '{"remote":{"environmentId":"peer"}}'),
+        ('local', 'remote', NULL, '{"remote":{"environmentId":"peer"}}')
+    `)
+    expect(db.current!.prepare(sql).pluck().all()).toEqual(['local'])
+    const plan = db.current!.prepare('EXPLAIN QUERY PLAN ' + sql).all() as { detail: string }[]
+    expect(plan.map(row => row.detail).join(' ')).not.toContain('CORRELATED')
+  })
+
+  it('pages after family ordering and visibility filters and counts beyond the last settled page', () => {
+    db.current!.exec(`
+      UPDATE sessions SET is_settled = 1;
+      INSERT INTO projects VALUES ('p2', '/other', 'other', '2026-01-01');
+      INSERT INTO sessions (id, project_id, created_at, is_pinned, is_hidden, is_settled) VALUES
+        ('active', 'p1', '2026-01-08', 1, 0, 0),
+        ('child', 'p1', '2026-01-09', 0, 0, 0),
+        ('hidden', 'p1', '2026-01-10', 1, 1, 1),
+        ('pin', 'p2', '2026-01-11', 1, 0, NULL),
+        ('other', 'p2', '2026-01-12', 1, 0, 1),
+        ('mailbox', 'p1', '2026-01-13', 1, 0, 1);
+      INSERT INTO session_collaboration_grants VALUES
+        ('local', 'child', 'spawn', '{}'),
+        ('local', NULL, 'handoff', '{"remote":{"environmentId":"peer"},"handoffSessionId":"mailbox"}')
+    `)
+    const all = listDesktopSessionRows()
+    const settled = { kind: 'settled' as const, projectPath: '/work/app', offset: 0, limit: 1 }
+    expect(listDesktopSidebarPage(settled)).toMatchObject({ rows: [{ sessionId: 'local' }], total: 2 })
+    expect(listDesktopSidebarPage({ ...settled, offset: 1 })).toMatchObject({ rows: [{ sessionId: 'remote' }], total: 2 })
+    expect(listDesktopSidebarPage({ ...settled, offset: 2 })).toEqual({ rows: [], total: 2 })
+    expect(listDesktopSidebarPage({ kind: 'pinned', limit: 1, offset: 0 }).rows).toEqual(all.filter(r => r.sessionId === 'pin'))
+    expect(listDesktopSessionIds().sort()).toEqual(all.map(r => r.sessionId).sort())
+  })
+
   it('marks a session with its controller', () => {
     expect(setSessionRemoteController('remote', { clientSessionId: 'c1', label: 'Desktop A', permissionMode: 'acceptEdits' }, 'codex-base')).toBe(true)
 

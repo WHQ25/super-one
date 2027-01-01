@@ -21,7 +21,7 @@ import { addRecentFolder, getRecentFolders } from '../recent-folders'
 import { localDraftStore } from '../db/db-drafts'
 import { createSession as createSessionRow, loadSessionMessage, loadSessionMessagesPaginated, renameSession, setSessionTags, pinSession, hideSession, settleSession, settleSpawnChildren, deleteSession } from '../db/db-sessions'
 import { asChildTurnView, remoteSpawnChildRunning, runningSpawnChildIds } from '../session/settle-guard'
-import { getDesktopSessionRow, listDesktopSessionRows, setSessionRemoteController } from '../db/db-remote-controlled-sessions'
+import { getDesktopSessionRow, listDesktopSessionIds, listDesktopSessionRows, listDesktopSidebarPage, setSessionRemoteController } from '../db/db-remote-controlled-sessions'
 import { disableDesktopHarness, enableDesktopHarness, getHarnessManager, probeDesktopHarness } from '../harness/service'
 import { ensureShellPath } from '../shell-path'
 import { readAppSettings } from '../app-settings-service'
@@ -219,7 +219,11 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
       close: (id) => sessions.disposeSession(id),
       fork: async (input, assertControl) => (await import('../session/session-fork')).forkSession(input, assertControl),
     },
-    rows: { get: getDesktopSessionRow, list: listDesktopSessionRows, loadMessages: loadSessionMessagesPaginated, loadMessage: loadSessionMessage },
+    rows: {
+      get: getDesktopSessionRow, list: listDesktopSessionRows, listIds: listDesktopSessionIds,
+      listSidebarPage: listDesktopSidebarPage,
+      loadMessages: loadSessionMessagesPaginated, loadMessage: loadSessionMessage,
+    },
     mcpAppResources: getMcpAppResourceStore,
     continuations: async () => (await import('../session/session-continuation')).desktopContinuations,
     restore: desktopRestorePorts,
@@ -289,7 +293,7 @@ export function readDesktopNodeEventStats(): NodeEventStats | null {
 export function compactDesktopNodeEventLog(vacuum: boolean): EventLogCompactResult {
   if (domain) return domain.compactEventLog({ vacuum })
   const dbPath = desktopNodeHostPaths(app.getPath('userData')).db
-  const externalSessionIds = listDesktopSessionRows().map((row) => row.sessionId)
+  const externalSessionIds = listDesktopSessionIds()
   const db = openNodeDatabase(dbPath)
   try {
     return compactEnvironmentEvents(db, {

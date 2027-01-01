@@ -72,6 +72,7 @@ import type {
   RpcContext as HostRpcContext,
   RpcResult,
   SessionHostPort,
+  SessionSidebarQuery,
   WorkspaceGitPort,
 } from './rpc-context'
 
@@ -498,8 +499,8 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'session.fork': (payload, ctx) => handleSessionFork(payload, ctx),
   'session.get': (payload, ctx) => handleSessionGet(payload, ctx),
   'session.list': (payload, ctx) => handleSessionList(payload, ctx),
-  'session.listPinned': (payload, ctx) => handleSessionListPinned(payload, ctx),
-  'session.listSettled': (payload, ctx) => handleSessionListSettled(payload, ctx),
+  'session.listPinned': (payload, ctx) => handleSessionSidebarPage(payload, ctx, 'pinned'),
+  'session.listSettled': (payload, ctx) => handleSessionSidebarPage(payload, ctx, 'settled'),
   'session.searchTitle': (payload, ctx) => handleSessionSearchTitle(payload, ctx),
   'session.acquireControl': (payload, ctx) => handleSessionAcquireControl(payload, ctx),
   'session.renewControl': (payload, ctx) => handleSessionRenewControl(payload, ctx),
@@ -2612,82 +2613,51 @@ function handleSessionList(payload: unknown, ctx: RpcContext): RpcResult {
   return { result: rows.map(s => mapSessionRow(s, ctx)) }
 }
 
-/**
- * Cross-project pinned sessions for this node — the sidebar's Pinned section.
- * Cross-project by nature, so it cannot be scoped by the per-project access
- * check `session.list` relies on; `readSession` gates the whole node instead.
- *
- * Each row carries projectPath/projectName because the client keys pinned rows
- * by project path (`remote:<connectionId>:<path>`) and has no reason to hold a
- * full project list just to resolve them.
- */
-function handleSessionListPinned(payload: unknown, ctx: RpcContext): RpcResult {
-  const denied = requireScopes(ctx.client, OPERATION_SCOPES.readSession)
-  if (denied) return denied
-  const p = asRecord(payload)
-  const limit =
-    typeof p.limit === 'number' && Number.isFinite(p.limit)
-      ? Math.min(Math.max(Math.floor(p.limit), 0), 500)
-      : 200
-  // Pass no projectId so SessionRuntime spans every project; it already sorts
-  // newest-first, so slicing after the filter keeps the freshest pins.
-  const rows = meshRows(
-    ctx.client,
-    ctx.sessions
-      .list(undefined)
-      .filter((s) => s.isPinned === true && s.isHidden !== true && s.isSettled !== true),
-  ).slice(0, limit)
-  return {
-    result: rows.map((s) => {
-      const project = s.projectId ? ctx.projects.get(s.projectId) : null
-      return {
-        ...mapSessionRow(s, ctx),
-        projectPath: project?.path ?? s.cwd ?? '',
-        projectName: project?.name ?? '',
-      }
-    }),
+// A desktop project lookup rebuilds its recent-folder list. Cache even missing
+// projects for this one synchronous RPC, never across project edits.
+function sessionProjectLookup(ctx: RpcContext) {
+  const projects = new Map<string, ReturnType<typeof ctx.projects.get>>()
+  return (session: NodeSessionRecord) => {
+    const id = session.projectId
+    if (!id) return null
+    if (!projects.has(id)) projects.set(id, ctx.projects.get(id))
+    return projects.get(id)
   }
 }
 
-/** Cross-project settled sessions. Same gate and row shape as `session.listPinned`. */
-function handleSessionListSettled(payload: unknown, ctx: RpcContext): RpcResult {
+/** Cross-project pins and settled pages share the readSession gate and row shape. */
+function handleSessionSidebarPage(payload: unknown, ctx: RpcContext, kind: SessionSidebarQuery['kind']): RpcResult {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readSession)
   if (denied) return denied
   const p = asRecord(payload)
-  const limit =
-    typeof p.limit === 'number' && Number.isFinite(p.limit)
-      ? Math.min(Math.max(Math.floor(p.limit), 0), 500)
-      : 200
-  const offset =
-    typeof p.offset === 'number' && Number.isFinite(p.offset)
-      ? Math.max(Math.floor(p.offset), 0)
-      : 0
-  const projectPath = typeof p.projectPath === 'string' && p.projectPath ? p.projectPath : undefined
-  const matched = meshRows(
-    ctx.client,
-    ctx.sessions
-      .list(undefined)
-      .filter((s) => s.isSettled === true && s.isHidden !== true)
-      .filter((s) => {
-        if (!projectPath) return true
-        const project = s.projectId ? ctx.projects.get(s.projectId) : null
-        return (project?.path ?? s.cwd ?? '') === projectPath
-      }),
-  )
-  const rows = matched.slice(offset, offset + limit)
-  return {
-    result: {
-      sessions: rows.map((s) => {
-        const project = s.projectId ? ctx.projects.get(s.projectId) : null
-        return {
-          ...mapSessionRow(s, ctx),
-          projectPath: project?.path ?? s.cwd ?? '',
-          projectName: project?.name ?? '',
-        }
-      }),
-      total: matched.length,
-    },
+  const limit = typeof p.limit === 'number' && Number.isFinite(p.limit)
+    ? Math.min(Math.max(Math.floor(p.limit), 0), 500)
+    : 200
+  const offset = kind === 'settled' && typeof p.offset === 'number' && Number.isFinite(p.offset)
+    ? Math.max(0, Math.floor(p.offset))
+    : 0
+  const projectPath = kind === 'settled' && typeof p.projectPath === 'string' && p.projectPath ? p.projectPath : undefined
+  const projectOf = sessionProjectLookup(ctx)
+  // A harness-scoped grant must filter before both pagination and the count.
+  let page = meshHarnessFilterActive(ctx.client) ? undefined
+    : ctx.sessions.listSidebarPage?.({ kind, limit, offset, ...(projectPath ? { projectPath } : {}) })
+  if (!page) {
+    const matched = meshRows(ctx.client, ctx.sessions.list(undefined)).filter(s => {
+      if (s.isHidden === true) return false
+      if (kind === 'pinned') return s.isPinned === true && s.isSettled !== true
+      return s.isSettled === true && (!projectPath || (projectOf(s)?.path ?? s.cwd ?? '') === projectPath)
+    })
+    page = { rows: matched.slice(offset, offset + limit), total: matched.length }
   }
+  const sessions = page.rows.map(s => {
+    const project = projectOf(s)
+    return {
+      ...mapSessionRow(s, ctx),
+      projectPath: project?.path ?? s.cwd ?? '',
+      projectName: project?.name ?? '',
+    }
+  })
+  return { result: kind === 'pinned' ? sessions : { sessions, total: page.total } }
 }
 
 /**
@@ -2716,10 +2686,11 @@ function handleSessionSearchTitle(payload: unknown, ctx: RpcContext): RpcResult 
   const pathSet = projectPaths && projectPaths.length > 0 ? new Set(projectPaths) : null
   const matchTags = p.matchTags === true
   const ranked: Array<{ rank: 0 | 1 | 2 | 3; row: ReturnType<typeof mapSessionRow> & { projectPath: string; projectName: string } }> = []
+  const projectOf = sessionProjectLookup(ctx)
   for (const session of ctx.sessions.list(undefined)) {
     if (session.isHidden === true) continue
     if (!meshSessionVisible(ctx.client, session.harnessId)) continue
-    const project = session.projectId ? ctx.projects.get(session.projectId) : null
+    const project = projectOf(session)
     const projectPath = project?.path ?? session.cwd ?? ''
     if (pathSet && !pathSet.has(projectPath)) continue
     const rank = sessionSearchTier(session.title ?? '', matchTags ? session.tags ?? [] : [], query)

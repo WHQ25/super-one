@@ -19,7 +19,8 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
     super()
   }
 
-  private get routed(): boolean {
+  /** Another member forwards this environment's calls; the provider is not at the other end of the link. */
+  get routed(): boolean {
     return this.target.environmentId !== this.connection.environmentId
   }
 
@@ -77,8 +78,17 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
     const streams = this.connection.streams
     if (!this.connected || !streams) throw unavailable()
     const subscriptionId = randomUUID()
+    // The forwarding member changed or withdrew its grant: it ends this subscription and keeps the
+    // connection. Subscribing again tells which.
+    const stopRevoked = this.listen(event => {
+      if (event.type !== 'grant_revoked' || event.subscriptionId !== subscriptionId || !streams.closeStream(subscriptionId)) return
+      this.cleanup.delete(close)
+      stopRevoked()
+      handlers.onEnd(unavailable())
+    })
     const close = () => {
       this.cleanup.delete(close)
+      stopRevoked()
       if (streams.closeStream(subscriptionId)) void this.rpc('topic.unsubscribe', { subscriptionId }).catch(() => {})
     }
     streams.openStream(subscriptionId, handlers)
@@ -88,6 +98,7 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
       if (!this.connected) throw unavailable()
     } catch (error) {
       this.cleanup.delete(close)
+      stopRevoked()
       streams.closeStream(subscriptionId)
       throw error
     }

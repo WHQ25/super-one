@@ -95,6 +95,11 @@ function isTransportFailure(err: unknown): boolean {
   return (err as { transport?: boolean } | null)?.transport === true
 }
 
+/** The member forwarding this environment has no link to it right now. Nothing was withdrawn. */
+export function isRouteUnavailable(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 'unavailable'
+}
+
 /** A deadline leaves the socket up. Retry the topic; do not end the feed. */
 function isSubscribeDeadline(err: unknown): boolean {
   const e = err as { code?: unknown; transport?: unknown; rpcError?: unknown } | null
@@ -413,8 +418,8 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
    * so the caller sees one gapless sequence, or hears through `onResnapshot`
    * which sessions to read again. A stream that opens again is on another
    * socket, whose node holds none of the old one's windows: `onRealign` asks
-   * for every followed session to be read again. Transport failures and a
-   * missed subscribe deadline retry until `shouldStop` says the connection
+   * for every followed session to be read again. Transport failures, a
+   * forwarding member without its link, and a missed subscribe deadline retry until `shouldStop` says the connection
    * will not come back; any other error ends the iteration.
    */
   async *subscribeEvents(input: SubscribeEventsInput): AsyncIterable<EnvironmentEventEnvelope> {
@@ -457,7 +462,8 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
           // share that round trip. The ack is still awaited before this resolves.
           const pending = opened.update(next)
           input.onUpdateQueued?.(next)
-          await pending
+          // A stream that ended meanwhile has nothing to update; the next open carries this set.
+          await pending.catch((err: unknown) => { if (!ended) throw err })
         })
         stream = await opening
         if (opened) input.onRealign?.()
@@ -465,7 +471,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
       } catch (err) {
         stopWatch?.()
         stream?.close()
-        if ((!isTransportFailure(err) && !isSubscribeDeadline(err)) || input.shouldStop?.(err as Error)) throw err
+        if ((!isTransportFailure(err) && !isRouteUnavailable(err) && !isSubscribeDeadline(err)) || input.shouldStop?.(err as Error)) throw err
         await abortableDelay(RESUBSCRIBE_DELAY_MS, signal)
         continue
       }

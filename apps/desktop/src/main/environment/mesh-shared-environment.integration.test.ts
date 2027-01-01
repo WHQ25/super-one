@@ -7,6 +7,7 @@ import { setCryptoBackend } from '@superone/relay-client'
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { addMeshMember, createMesh, rawPublicKeyFromPem } from '@superone/runtime/mesh'
 import { meshOfferChains, writeMeshGrants } from '@superone/runtime/mesh/delegations'
+import { notifyMeshStepsRevoked } from '@superone/runtime/mesh/grant-watch'
 import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
 import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import * as memberLinks from '@superone/runtime/mesh/member-links'
@@ -16,12 +17,23 @@ import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/st
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { normalizeNodeAgentSettings } from '@superone/runtime/settings'
 import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
+import { createSimulatedTurnRunner } from '@superone/runtime/session'
+import { startNodeRuntime } from '../../../../../apps/cli/src/runtime'
 import { startTestDesktopNode } from '../node-host/node-host-test-fixtures'
 import { desktopNodeHostPaths } from '../node-host/paths'
 import { meshAgentRoutes } from './mesh-agent-routes'
 import { MeshAgentEnvironments } from './mesh-agent-environments'
 import { EnvironmentHost } from './environment-host'
 
+const electron = vi.hoisted(() => ({ store: new Map<string, string>() }))
+vi.mock('electron', () => ({
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (value: string) => { const id = `t-${electron.store.size}`; electron.store.set(id, value); return Buffer.from(id) },
+    decryptString: (value: Buffer) => electron.store.get(value.toString())!,
+  },
+  app: { getPath: () => tmpdir() },
+}))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
 
 const cleanup: Array<() => unknown> = []
@@ -175,4 +187,115 @@ it.each([true, false])('routes server projects, sessions and terminals independe
   share(false)
   await vi.waitFor(async () => expect(await shared()).toEqual([]), { timeout: 5000 })
   await expect(current.listProjects()).rejects.toThrow()
+}, 25_000)
+
+/** A real CLI node paired with the Mac, which shares it with the viewer. */
+async function sharedNode() {
+  const shared = sharedServer()
+  const { nodeHome, mac, viewer, server, userDataDir, root } = shared
+  const node = await startNodeRuntime({
+    nodeHome: server.home, bindHost: '127.0.0.1', bindPort: 0, simulatedHarness: true,
+    turnRunner: createSimulatedTurnRunner({ chunks: ['a', 'b', 'c'], delayMs: 60 }),
+  })
+  cleanup.push(() => node.stop())
+  const macSide = new EnvironmentHost(join(root, 'mac-host'), { discoverLan: async () => [] })
+  cleanup.push(() => macSide.dispose())
+  const paired = await macSide.pairRemote({ baseUrl: node.server.url, pairingToken: node.auth.createPairingToken().token, label: 'Build' })
+  const macHost = await startTestDesktopNode({
+    userDataDir, projectDir: join(root, 'project'), listen: { bindPort: 0 },
+    mesh: {
+      rpcRouter: createMemberRpcRouter(id => macSide.phoneRouteTarget(id), { meshHome: () => nodeHome, pairedClients: true }),
+      agentSettings: () => normalizeNodeAgentSettings({ experimentalMeshEnabled: true }),
+    },
+  })
+  cleanup.push(macHost.close)
+  setActiveMeshDomain({ nodeHome: viewer.home, memberFingerprint: viewer.key, experimentalMeshEnabled: () => true, inMesh: () => true, offered: () => [] })
+  const create = memberLinks.createMeshMemberLinks
+  vi.spyOn(memberLinks, 'createMeshMemberLinks').mockImplementation(options => create({
+    ...options,
+    routesOf: member => member.key === mac.publicKeyFingerprint
+      ? [{ id: 'mac', relayLegs: 0, open: () => new WebSocket(macHost.host.url.replace(/^http/, 'ws') + '/ws') }]
+      : [],
+  }))
+  const host = new EnvironmentHost(viewer.home)
+  cleanup.push(() => host.dispose())
+  const statuses: string[] = []
+  const events: string[] = []
+  host.onRemoteSessionActivity(event => statuses.push(`${event.activity.sessionId}:${event.activity.status}`))
+  host.setAgentEventSink(event => events.push(event.type))
+  await host.memberLinks.current()!.sync()
+  const connectionId = `mesh-${server.key}`
+  await vi.waitFor(async () => expect(await host.listEnvironments()).toContainEqual(expect.objectContaining({ connectionId, state: 'connected' })), { timeout: 5000 })
+  const gateway = macSide.connections.getGateway(server.environmentId)!
+  const project = await gateway.openProject!(root)
+  const newSession = async () => (await gateway.sessions.create({ project: { environmentId: server.environmentId, projectId: project.projectId }, providerId: 'codex' })).sessionId
+  const turn = async (sessionId: string) => {
+    const resource = { environmentId: server.environmentId, sessionId }
+    const lease = await gateway.sessions.acquireControl({ resource, ttlMs: 60_000 })
+    await gateway.sessions.send({ session: resource, leaseId: lease.leaseId, generation: lease.generation, text: 'go', clientMessageId: `u-${Math.random()}` })
+  }
+  return { ...shared, node, macSide, macConnectionId: paired.connectionId, host, connectionId, project, newSession, turn, statuses, events }
+}
+
+/** Runs a turn on the node from the Mac and waits until the viewer's sidebar saw it start and end. */
+async function expectTurnInSidebar(shared: Awaited<ReturnType<typeof sharedNode>>, sessionId: string) {
+  shared.statuses.length = 0
+  await shared.turn(sessionId)
+  await vi.waitFor(() => {
+    expect(shared.statuses).toContain(`${sessionId}:streaming`)
+    expect(shared.statuses.at(-1)).toBe(`${sessionId}:idle`)
+  }, { timeout: 4000 })
+}
+
+it('streams a shared node session opened on the viewer, and keeps its sidebar state live', async () => {
+  const shared = await sharedNode()
+  const sessionId = await shared.newSession()
+  await shared.host.openRemoteSession(shared.connectionId, {
+    sessionId, projectPath: `remote:${shared.connectionId}:${shared.project.path}`, transcript: true,
+  })
+  await expectTurnInSidebar(shared, sessionId)
+  await vi.waitFor(() => expect(shared.events).toContain('message_complete'))
+}, 25_000)
+
+it('follows the session list again after its share was changed', async () => {
+  const shared = await sharedNode()
+  const sessionId = await shared.newSession()
+  await expectTurnInSidebar(shared, sessionId)
+  // Given back before the viewer exchanges offers: its environment stays, only the subscription ends.
+  shared.share(false)
+  shared.share(true)
+  await new Promise(resolve => setTimeout(resolve, 1500))
+  expect(shared.host.connections.isConnected(shared.connectionId)).toBe(true)
+  await expectTurnInSidebar(shared, sessionId)
+}, 25_000)
+
+it('retries the session list while the forwarding desktop is redialing the node', async () => {
+  const shared = await sharedNode()
+  const sessionId = await shared.newSession()
+  await expectTurnInSidebar(shared, sessionId)
+  const { connections } = shared.macSide
+  ;(connections.getClient(shared.macConnectionId) as unknown as { ws: { terminate(): void } }).ws.terminate()
+  await vi.waitFor(() => expect(connections.isConnected(shared.macConnectionId)).toBe(false))
+  // Subscribing again now answers `unavailable`, and the viewer's own link stays up: only the retry brings it back.
+  notifyMeshStepsRevoked(shared.nodeHome, shared.viewer.key, shared.server.key)
+  await vi.waitFor(() => expect(connections.isConnected(shared.macConnectionId)).toBe(true), { timeout: 8000 })
+  await new Promise(resolve => setTimeout(resolve, 1500))
+  await expectTurnInSidebar(shared, sessionId)
+}, 30_000)
+
+it('reads and writes a shared node\'s settings only once access is passed on', async () => {
+  const { host, connectionId, server, mac, viewer, nodeHome } = await sharedNode()
+  const listed = async () => (await host.listEnvironments()).find(item => item.connectionId === connectionId)
+  expect(await listed()).toMatchObject({ manageable: false })
+  await expect(host.getRemoteAgentSettings(connectionId)).rejects.toMatchObject({ code: 'forbidden' })
+
+  const grants = [{ capability: 'agent' }, { capability: 'access' }]
+  expect(writeMeshGrants(server.home, { memberFingerprint: mac.publicKeyFingerprint, grants })).toEqual({ ok: true })
+  recordMeshPeerReport(nodeHome, server.key, {
+    offered: ['agent', 'access'], granted: ['agent', 'access'], chains: meshOfferChains(server.home, mac.publicKeyFingerprint),
+  })
+  expect(writeMeshGrants(nodeHome, { memberFingerprint: viewer.key, originMember: server.key, grants })).toEqual({ ok: true })
+  await vi.waitFor(async () => expect(await listed()).toMatchObject({ manageable: true }), { timeout: 5000 })
+  await host.patchRemoteAgentSettings(connectionId, { claude: { defaultEffort: 'high' } })
+  expect(await host.getRemoteAgentSettings(connectionId)).toMatchObject({ claude: { defaultEffort: 'high' } })
 }, 25_000)

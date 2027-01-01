@@ -1,15 +1,18 @@
 import { createMeshMemberLinks, type MeshMemberLinks, type MeshMemberLinksOptions } from '@superone/runtime/mesh/member-links'
+import { meshStatus } from '@superone/runtime/mesh/store'
 import type { MemberLink } from '@superone/runtime/mesh/member-router'
 import { createMeshTargetWake, keepMeshWakeCancels, type MeshTargetLink, type MeshTargetWake } from '@superone/runtime/mesh/target-wake'
 import { getActiveMeshDomain, meshActiveDomain } from '../node-host/mesh-domain-ref'
-import { meshAgentRoutes, type MeshAgentRoute, type MeshAgentRoutes } from './mesh-agent-routes'
+import { meshAgentRoutes, type MeshAgentRoute, type MeshAgentRoutes, type MeshRouteGap } from './mesh-agent-routes'
 
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
 
 export interface DesktopMemberLinksOptions {
   /** Whether this desktop has a pairing with the environment: that member is reached over it and never dialed here. */
   paired(environmentId: string, memberKey: string): boolean
-  onEnvironment?(key: string, route: MeshAgentRoute | null, away?: boolean): void
+  onEnvironment?(key: string, route: MeshAgentRoute | null, gap?: MeshRouteGap): void
+  /** List the environments kept from an earlier run in this mesh; the member each was reached through, by key. */
+  restoreEnvironments?(meshId: string): ReadonlyMap<string, string>
   /** This desktop's pairing with a member's environment, for a call it sends as that pairing's member; null while not connected. */
   pairing(environmentId: string): MeshTargetLink | null
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
@@ -52,8 +55,15 @@ export class DesktopMemberLinks {
     const skip = (member: { key: string; environmentId: string }) =>
       this.options.paired(member.environmentId, member.key) || !!getActiveMeshDomain()?.isHeld?.(member.key)
     this.home = nodeHome
-    const routes = this.options.onEnvironment
-      ? meshAgentRoutes(nodeHome, member => !enabled() || skip(member), this.options.onEnvironment)
+    const { onEnvironment } = this.options
+    const meshId = meshStatus(nodeHome).meshId
+    const routes = onEnvironment
+      ? meshAgentRoutes(
+          nodeHome, member => !enabled() || skip(member),
+          // A link that ends with the mesh setting, or as this desktop quits, withdraws nothing.
+          (key, route, gap) => onEnvironment(key, route, route || enabled() ? gap : 'stopped'),
+          meshId ? this.options.restoreEnvironments?.(meshId) : undefined,
+        )
       : null
     this.routes = routes
     this.links = createMeshMemberLinks({

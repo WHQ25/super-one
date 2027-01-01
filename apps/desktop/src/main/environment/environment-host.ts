@@ -74,6 +74,7 @@ import { ArtifactTransferService } from './artifact-transfer-service'
 import { meshDesktopCatalog } from './mesh-desktop-catalog'
 import { MeshEnvironmentClient } from './mesh-environment-client'
 import { isMeshEnvironment } from './mesh-environment-id'
+import { meshEnvironmentFile } from './mesh-environment-file'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
 import { WorkspaceRouter } from './workspace-router'
@@ -330,7 +331,8 @@ export class EnvironmentHost {
         this.connections.listKnown({ pairedOnly: true }).some(item =>
           item.environmentId === environmentId || item.environmentAliases?.includes(environmentId) || item.nodePublicKeyFingerprint === key)
     },
-    onEnvironment: (key, route, away) => this.connections.meshEnvironments.update(key, route, away),
+    onEnvironment: (key, route, gap) => this.connections.meshEnvironments.update(key, route, gap),
+    restoreEnvironments: (meshId) => this.connections.meshEnvironments.restore(meshId),
     pairing: (environmentId) => {
       const known = this.connections.listKnown({ pairedOnly: true }).find((item) => item.environmentId === environmentId)
       const link = known ? this.connections.meshPeerLink(known.connectionId) : null
@@ -447,6 +449,7 @@ export class EnvironmentHost {
       loadKnownEnvironments: () => this.loadKnown(),
       saveKnownEnvironment: (env) => this.saveKnown(env),
       deleteKnownEnvironment: (connectionId) => this.deleteKnown(connectionId),
+      meshEnvironmentStore: meshEnvironmentFile(dataDir, (line) => logMain('warn', line)),
       onSupervisorState: (snapshot) => this.publishStatus(snapshot),
       onConnected: (connectionId) => this.syncMeshPeer(connectionId),
       // Existing-connection dials (including first) rebuild tunnels here under the
@@ -3483,6 +3486,7 @@ export class EnvironmentHost {
     for (const known of this.connections.listKnown()) {
       const gateway = this.connections.getGateway(known.environmentId)
       const snapshot = this.connections.getSupervisor(known.connectionId)
+      const mesh = this.connections.meshEnvironments.get(known.connectionId)
       // Capabilities come from the descriptor cached at connect. A list must
       // not dial environment.descriptor per call; an unreachable node stays
       // listed without those fields.
@@ -3526,7 +3530,7 @@ export class EnvironmentHost {
         label: known.label,
         kind: 'remote',
         ...(isMeshEnvironment(known.connectionId)
-          ? { meshOnly: true, manageable: this.connections.meshEnvironments.get(known.connectionId)?.route.manageable === true }
+          ? { meshOnly: true, manageable: mesh?.manageable === true }
           : {}),
         state,
         ...(typeof known.desired === 'boolean' ? { desired: known.desired } : {}),

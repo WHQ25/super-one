@@ -476,8 +476,11 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
           // Told; nothing is held from it, so there is nothing to call over a connection to it. This device
           // closed it, and dials again only when it has something new to tell.
           state.failures = 0
-          connection.close()
           drop(state)
+          // Published before it closes: what was held here was withdrawn, not only out of reach.
+          publishLink(connection)
+          options.onLink?.(connection, null)
+          connection.close()
           return
         }
         adopt(state, member, connection, route)

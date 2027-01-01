@@ -2098,7 +2098,13 @@ leaves any pairing alone.
   and what is held over the pairing stays. So a desktop dials the members
   it has no pairing with: another desktop, or a node it never paired. The
   links start with the desktop's listener and follow the mesh the desktop
-  is in.
+  is in. An environment reached over them stays listed as disconnected when
+  its link closes, and goes away when the grant is withdrawn, the member
+  leaves the mesh, or the setting goes off (`mesh-agent-routes.ts`).
+  `mesh-environments.json` in the user data directory keeps the list with
+  the mesh it belongs to and the member each was reached through, and no
+  credential. A restart lists them as disconnected until a link reaches
+  them or the roster or that member shows they were withdrawn.
 
 **Route hints** (`packages/runtime/src/mesh/route-hints.ts`) say where a
 member can be reached. They are not part of the roster.

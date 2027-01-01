@@ -306,6 +306,7 @@ export const BOT_HOME_POST_INPUT_SCHEMA = {
     },
     replyTo: { type: 'string', description: 'Optional Home entryId this post replies to.' },
     requestId: { type: 'string', description: 'Optional active Home requestId; defaults to the current turn request when active.' },
+    readyToSettle: { type: 'boolean', description: 'Set true only on the final post when all work is complete and no follow-up is pending. Omit for progress or questions.' },
     postKey: { type: 'string', description: 'Optional idempotency key to deduplicate retries of this post.' },
   },
   additionalProperties: false,

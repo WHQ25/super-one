@@ -22,11 +22,11 @@ export function buildBotEvolutionGuide(options?: {
     'Five-layer bot home structure:',
     `1. Behaviors (${behaviorsDir}) — event-driven folders behaviors/<id>/index.ts + index.test.ts, orchestrated by behaviors/pipeline.json.`,
     `   - Supported events (${BOT_PIPELINE_EVENT_TYPES.length}): ${BOT_PIPELINE_EVENT_TYPES.join(', ')}. Omitted events or empty arrays run no code and incur no model call.`,
-    '   - Default pipeline.json: { "message_received": ["evolution", "session-router", "dispatch"], "message_routed": [], "message_posted": [], "turn_finished": [], "session_settled": ["evolution"] }.',
+    '   - Default pipeline.json: { "message_received": ["evolution", "session-router", "dispatch"], "message_routed": [], "message_posted": [], "turn_finished": [], "session_created": ["session-router"], "session_settled": ["evolution"] }.',
     '   - Arrays run serially. Forking uses { "parallel": [branch1, branch2] }, where each branch is a serial array. To stay strictly tree-shaped (no fan-in), a parallel block must be the last item of its array.',
     '   - Validation rejects unknown or legacy event keys (including "message"), duplicate IDs, and non-final parallel blocks. Disable a node via { "id": "<id>", "enabled": false }.',
     '   - Each behavior supports either a single index.ts exporting optional meta = { name, description, descriptions?: Partial<Record<EventType, string>>, actionsRevision?: string, timeoutMs?: number } and async function run(event, ctx), OR multiple per-event files imported and registered in index.ts via export const handlers = { message_received, session_settled, ... }.',
-    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (models/ask/boolean/choose/chooseMany/score/box), ctx.actions (list/call), ctx.home (read/post), ctx.sessions (list/inspect/read/send/dispatch/spawn/notify), ctx.tasks (list/inspect/cancel).',
+    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (models/ask/boolean/choose/chooseMany/score/box), ctx.actions (list/call), ctx.home (read/post), ctx.sessions (list/inspect/read/send/dispatch/spawn/notify/settle), ctx.tasks (list/inspect/cancel).',
     '   - Routing selects a target ({ kind: "existing", sessionId }, { kind: "new" }, or { kind: "fork", sourceSessionId }) and dispatches via ctx.sessions.send({ event, target, contextIds? }). Fast deterministic handlers publish explicitly via ctx.home.post({ text, widget?, artifacts?, replyTo? }) and return { stop: true }.',
     '   - ctx.sessions.dispatch({ event?, key?, mode?: "parallel" | "serial", tasks: [{ target, instruction?, contextIds?, runtime?, replyTo?: "home" | "behavior", tag? }] }) returns { batchId, tasks, deduplicated }. Supply the current message event to forward it, otherwise give each task an instruction. Use a stable key for retries. Return { stop: true } after handling a message.',
     '   - For internal work set replyTo: "behavior". On task_finished, filter by event.tag/status before dispatching follow-ups. Read (await ctx.tasks.inspect(event.taskId)).result?.text or ctx.tasks.list({ batchId: event.batchId }). Cancel via ctx.tasks.cancel(taskId).',
@@ -47,7 +47,11 @@ export function buildBotEvolutionGuide(options?: {
 
 export const INITIAL_SESSION_ROUTER_BEHAVIOR_SOURCE = `export const meta = {
   name: 'Session router',
-  description: 'Select eligible Home sessions for incoming requests, or start a fresh session',
+  description: 'Route incoming requests and settle completed Home sessions when a new one starts',
+  descriptions: {
+    message_received: 'Select eligible Home sessions for incoming requests, or start a fresh session',
+    session_created: 'Settle completed Home sessions after an hour of inactivity',
+  },
 }
 
 const LAST_ACCEPTED_KEY = 'router.lastAcceptedSessionId'
@@ -56,6 +60,7 @@ const LEGACY_LAST_ASSIGNMENT_KEY = 'router.lastUserSessionId'
 const PRIMARY_TASK_KEY = 'router.primaryTaskSessionId'
 const GENERAL_KEY = '${BOT_GENERAL_SESSION_KEY}'
 const GENERAL_CONTEXT_LIMIT = ${BOT_GENERAL_CONTEXT_LIMIT}
+const SETTLE_IDLE_MS = 60 * 60 * 1000
 const MAX_CANDIDATE_SESSIONS = 20
 const CONTEXT_CHAR_BUDGET = 14000
 const ATTACHMENT_CONTINUITY_WINDOW_MS = 10 * 60 * 1000
@@ -164,7 +169,22 @@ function buildDecisionContext(event, sessions, entries, recentGroup) {
   return lines.join('\\n')
 }
 
+async function settleCompletedSessions(event, ctx) {
+  if (event.role !== 'home') return {}
+  const cutoff = Date.parse(event.occurredAt) - SETTLE_IDLE_MS
+  const generalId = await ctx.kv.get(GENERAL_KEY)
+  const sessions = await ctx.sessions.list({ role: 'home', readyToSettle: true })
+  for (const s of sessions) {
+    if (s.sessionId === event.sessionId || s.sessionId === generalId || s.sessionId === event.forkSourceSessionId) continue
+    if (Date.parse(s.readyToSettleAt) <= cutoff) {
+      await ctx.sessions.settle(s.sessionId, SETTLE_IDLE_MS, s.readyToSettleAt)
+    }
+  }
+  return {}
+}
+
 export async function run(event, ctx) {
+  if (event?.type === 'session_created') return settleCompletedSessions(event, ctx)
   if (!event || event.type !== 'message_received') return {}
   const text = typeof event.text === 'string' ? event.text.trim() : ''
   const hasAttachments = Array.isArray(event.attachments) && event.attachments.length > 0
@@ -548,6 +568,28 @@ export const INITIAL_SESSION_ROUTER_TEST_SOURCE = `export async function test(t)
     },
   )
   t.deepEqual(generalBusy?.state?.target, { kind: 'new' })
+
+  const settled = []
+  const readyToSettleAt = '2026-01-01T00:00:00.000Z'
+  const created = { type: 'session_created', sessionId: 'new', role: 'home', occurredAt: '2026-01-01T01:00:00.000Z', forkSourceSessionId: 'parent' }
+  const lifecycle = {
+    kv: { get: async () => 'general' },
+    sessions: {
+      list: async input => {
+        t.equal(input.readyToSettle, true)
+        return [
+          ...['old', 'new', 'general', 'parent'].map(sessionId => ({ sessionId, readyToSettleAt })),
+          { sessionId: 'recent', readyToSettleAt: '2026-01-01T00:00:00.001Z' },
+          { sessionId: 'unfinished' },
+        ]
+      },
+      settle: async (...args) => settled.push(args),
+    },
+  }
+  await t.runBehavior('./index.ts', { ...created, role: 'work' }, lifecycle)
+  t.equal(settled.length, 0)
+  await t.runBehavior('./index.ts', created, lifecycle)
+  t.deepEqual(settled, [['old', 3600000, readyToSettleAt]])
 }
 `
 

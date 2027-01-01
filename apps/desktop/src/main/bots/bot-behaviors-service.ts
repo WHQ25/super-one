@@ -124,8 +124,10 @@ export interface BotBehaviorsServiceDeps {
     bot: BotBehaviorBotMeta
     role?: string
     parentSessionId?: string
+    readyToSettle?: boolean
     limit?: number
   }) => Promise<BotSessionListItem[]> | BotSessionListItem[]
+  sessionSettle?: (botId: string, sessionId: string, minIdleMs: number, readyToSettleAt?: string) => boolean
   sessionInspect?: (input: {
     bot: BotBehaviorBotMeta
     sessionId: string
@@ -390,15 +392,23 @@ export class BotBehaviorsService {
           if (!this.deps.dispatchTasks) throw new Error('Task dispatch unavailable')
           return this.deps.dispatchTasks(bot.botId, payload, key, hooks?.signal)
         },
-        list: async (input?: { role?: string; parentSessionId?: string; limit?: number }) => {
+        list: async (input?: { role?: string; parentSessionId?: string; readyToSettle?: boolean; limit?: number }) => {
           trace.push({ kind: 'sessions.list', target: input?.role ?? 'home' })
           if (!this.deps.sessionsList) return []
           return this.deps.sessionsList({
             bot,
             ...(input?.role ? { role: input.role } : {}),
+            ...(input?.readyToSettle === true ? { readyToSettle: true } : {}),
             ...(input?.parentSessionId ? { parentSessionId: input.parentSessionId } : {}),
             ...(input?.limit !== undefined ? { limit: input.limit } : {}),
           })
+        },
+        settle: async (sessionId: string, minIdleMs = 0, readyToSettleAt?: string) => {
+          assertActive()
+          trace.push({ kind: 'sessions.settle', target: sessionId, detail: { minIdleMs, readyToSettleAt } })
+          const settled = this.deps.sessionSettle?.(bot.botId, sessionId, minIdleMs, readyToSettleAt) ?? false
+          if (settled) hooks?.onEffect?.(true)
+          return settled
         },
         inspect: async (sessionId: string) => {
           trace.push({ kind: 'sessions.inspect', target: sessionId })

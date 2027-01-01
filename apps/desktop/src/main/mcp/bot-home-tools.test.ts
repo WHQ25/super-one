@@ -83,7 +83,7 @@ vi.mock('./main-thread-session-guard', () => ({
 }))
 
 import { ensureBotsSchema, insertBotNodeSession } from '../db/db-bots'
-import { ensureBotHomeSchema } from '../db/db-bot-home'
+import { ensureBotHomeSchema, getBotSessionRole, recordBotSessionUserActivity, saveBotSessionRole } from '../db/db-bot-home'
 import { BotHomeService } from '../bots/bot-home-service'
 import { registerActiveHomeSessionTurn } from '../bots/bot-home-side-effects'
 import { listSuperoneMcpTools, executeSuperoneMcpTool } from './superone-mcp-tool-surface'
@@ -249,6 +249,26 @@ describe('Bot Home 3-profile tool surface and explicit posting', () => {
     } finally {
       unregister()
     }
+  })
+
+  it('records readiness on commit and never restores it on a duplicate post after a follow-up', async () => {
+    const db = state.db!
+    const sessionId = 'bot-home-1'
+    saveBotSessionRole(db, { botId: 'b1', sessionId, role: 'home', createdAt: new Date().toISOString() })
+    const ready = () => getBotSessionRole(db, sessionId)?.readyToSettleAt
+    const post = (args: Record<string, unknown>) => executeSuperoneMcpTool(sessionId, 'bot_home_post', args)
+    const done = { text: 'Done', readyToSettle: true, postKey: 'done' }
+    await post(done)
+    expect(ready()).toBeTruthy()
+    expect((await post({ ...done, readyToSettle: false })).isError).toBe(true)
+    expect(ready()).toBeTruthy()
+    recordBotSessionUserActivity(db, sessionId, { text: 'One more thing' })
+    await post(done)
+    expect(ready()).toBeUndefined()
+    await post({ ...done, postKey: 'done-again' })
+    expect(ready()).toBeTruthy()
+    await post({ text: 'Checking another detail' })
+    expect(ready()).toBeUndefined()
   })
 
   it('supports silent completion, multiple posts per request, postKey deduplication, and suggestion registration', async () => {

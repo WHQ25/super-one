@@ -17,6 +17,7 @@ function postError(code: BotHomeErrorCode, message: string): Error & { code: Bot
 }
 
 function hashPostPayload(input: {
+  readyToSettle?: boolean
   requestId: string | null
   replyToEntryId?: string
   authorKind: 'bot' | 'system'
@@ -29,6 +30,7 @@ function hashPostPayload(input: {
     requestId: input.requestId,
     replyToEntryId: input.replyToEntryId ?? null,
     authorKind: input.authorKind,
+    ...(input.readyToSettle ? { readyToSettle: true } : {}),
     text: input.text,
     widgets: input.widgets,
     artifacts: input.artifacts ?? [],
@@ -133,6 +135,7 @@ export function commitBotHomePost(params: {
   }
 
   const payloadHash = input.payloadHash?.trim() || hashPostPayload({
+    readyToSettle: input.readyToSettle,
     requestId: input.requestId ?? null,
     replyToEntryId: input.replyToEntryId,
     authorKind,
@@ -219,6 +222,12 @@ export function commitBotHomePost(params: {
     }
 
     const now = new Date().toISOString()
+    if (input.expectedSessionId && authorKind === 'bot' && environmentId === 'local') {
+      db.prepare(`
+        UPDATE bot_session_roles SET ready_to_settle_at = ?
+        WHERE bot_id = ? AND session_id = ? AND role = 'home' AND settled_at IS NULL
+      `).run(input.readyToSettle === true ? now : null, botId, input.expectedSessionId)
+    }
     const entryId = `entry_${randomUUID()}`
     const maxPosRow = db.prepare('SELECT COALESCE(MAX(position), 0) AS pos FROM bot_home_entries WHERE home_id = ?')
       .get(homeId) as { pos: number }

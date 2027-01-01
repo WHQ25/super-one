@@ -3,6 +3,7 @@ import type { BotHomeService } from './bot-home-service'
 import { prepareBotHomePost, type PreparedBotHomePost } from './bot-home-post-prep'
 
 export interface PublicationInput {
+  readyToSettle?: boolean
   botId: string
   environmentId: string
   sessionId?: string
@@ -54,7 +55,8 @@ export async function publishBotHomePost(
     beforeCommit?.()
     const { widget, appView, artifacts, payloadHash } = result.prepared
     return home.commitPost({
-      botId, homeId, postKey, requestId, replyToEntryId, text, widget, appView, artifacts, payloadHash, ...options,
+      botId, homeId, postKey, requestId, replyToEntryId, text, widget, appView, artifacts, payloadHash,
+      readyToSettle: input.readyToSettle, ...options,
     })
   }
   if (!postKey) return publish()

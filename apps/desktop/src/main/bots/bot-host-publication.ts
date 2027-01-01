@@ -153,6 +153,7 @@ export function createBotHostPublication(deps: {
         replyToEntryId: input.replyToEntryId,
         text: input.text,
         postKey: input.postKey,
+        readyToSettle: input.readyToSettle,
         ...(environmentId === 'local' && row ? { isAuthorizedFile: (filePath: string) => isBotCheckoutPath(row, filePath) } : {}),
         resolveTemplates: async (id) => {
           if (!row || (input.sessionId && !isAuthorizedOwnedSession(row.id, environmentId, input.sessionId))) {

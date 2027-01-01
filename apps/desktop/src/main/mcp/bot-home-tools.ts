@@ -156,6 +156,7 @@ export async function executeBotHomePost(
     replyTo?: string
     requestId?: string
     postKey?: string
+    readyToSettle?: boolean
   },
   owner: ResolvedHomeOwner,
   activeRuntime: BotHomeToolRuntime | null = runtime,
@@ -181,7 +182,7 @@ export async function executeBotHomePost(
   }
   try {
     const committed = await publishBotHomePost(activeRuntime.home, {
-      ...owner, requestId, replyToEntryId, text, postKey,
+      ...owner, requestId, replyToEntryId, text, postKey, readyToSettle: args.readyToSettle === true,
       widget: args.widget, appView: args.appView, artifacts: args.artifacts,
     }, activeRuntime.preparePost, {
       expectedSessionId: owner.sessionId,

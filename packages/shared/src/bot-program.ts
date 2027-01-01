@@ -86,6 +86,7 @@ export interface BotSessionListItem {
   settledAt?: string | null
   busy: boolean
   hasPendingInteractions: boolean
+  readyToSettleAt?: string
   workerTitles: string[]
   supportsFork: boolean
   automatic?: boolean
@@ -368,6 +369,7 @@ export interface BotSessionRoleBinding {
   supervisingParentSessionId?: string
   predecessorSessionId?: string
   settledAt?: string | null
+  readyToSettleAt?: string
   settlementReason?: string
   successorSessionId?: string
   lastUserActivityAt?: string | null
@@ -449,6 +451,7 @@ export interface BotBehaviorDryRunTraceEntry {
     | 'sessions.read'
     | 'sessions.send'
     | 'sessions.spawn'
+    | 'sessions.settle'
     | 'sessions.notify'
     | 'sessions.dispatch'
     | 'tasks.inspect'

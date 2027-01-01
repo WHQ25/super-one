@@ -55,6 +55,7 @@ export const INITIAL_PIPELINE_MANIFEST: BotPipelineManifest = {
   message_routed: [],
   message_posted: [],
   turn_finished: [],
+  session_created: [BOT_SESSION_ROUTER_BEHAVIOR_ID],
   session_settled: [
     BOT_EVOLUTION_BEHAVIOR_ID,
   ],

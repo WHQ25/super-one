@@ -32,6 +32,7 @@ export interface BotHomePostPrepContext {
   authorKind?: 'bot' | 'system'
   text?: string
   postKey?: string
+  readyToSettle?: boolean
   resolveTemplates?: (id: string) => Promise<OwnTemplates>
   isAuthorizedFile?: (filePath: string) => boolean
   isAuthorizedDelegatedSession?: (parentSessionId: string, targetSessionId: string) => boolean
@@ -706,6 +707,7 @@ export async function prepareBotHomePost(
       requestId: ctx.requestId ?? null,
       replyToEntryId: ctx.replyToEntryId ?? null,
       authorKind: ctx.authorKind ?? 'bot',
+      ...(ctx.readyToSettle ? { readyToSettle: true } : {}),
       text: typeof ctx.text === 'string' ? ctx.text : '',
       widget: preWidget.fingerprint ?? null,
       artifacts: artifactsRes.fingerprint ?? [],

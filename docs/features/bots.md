@@ -1216,6 +1216,17 @@ raw session transcripts to Home:
   conflicting requests run serially. The last accepted group informs the
   following decision without pinning an attachment to a random recipient.
   Ordinary single-target requests retain pre-action handoff.
+- **Home session cleanup.** The final `bot_home_post` can set
+  `readyToSettle: true` when no work or follow-up remains. The post transaction
+  records the timestamp. A new turn or subsequent unmarked post clears it.
+  On `session_created` for a Home session, the same default `session-router`
+  behavior lists marked sessions via `ctx.sessions.list({ role: 'home',
+  readyToSettle: true })` and skips the new session, General and the fork source.
+  After at least one hour of inactivity it calls
+  `ctx.sessions.settle(sessionId, minIdleMs, readyToSettleAt)`. The local host
+  rechecks the marker, ownership, idle time, pending interactions, background
+  tasks and attached workers before emitting `session_settled`. No timer or
+  model decision is needed. Custom pipelines can choose their own policy.
 - **User-launched suggestions (`@native/ui/task-suggestion`).** Ordinary
   sessions may publish `@native/ui/task-suggestion` via `widget_show` with the
   ordinary agent/settings picker and independent launch (preserving historical

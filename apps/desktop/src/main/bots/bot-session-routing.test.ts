@@ -11,6 +11,32 @@ import { desktopPrincipal, hostTest } from './bot-runtime-host.test-fixtures'
 import { setupHost } from './bot-routing.test-fixtures'
 
 describe('Default Bot session routing', () => {
+  it('settles only ready, idle Home sessions on creation of another Home session', async () => {
+    const { botId, homePath, host, makeSession, fakeBots } = setupHost()
+    await host.behaviors.ensureWorkspace(homePath)
+    const db = hostTest.db
+    const old = new Date(Date.now() - 3601000).toISOString()
+    for (const id of ['done', 'busy', 'recent', 'unfinished', 'general']) {
+      saveBotSessionRole(db, {
+        botId, sessionId: id, role: 'home', createdAt: old,
+        harnessId: 'claude', modelId: hostTest.row!.spec!.runtime.model, accessScope: 'local',
+      })
+      const session = makeSession(id)
+      if (id === 'busy') Object.assign(session, { runtimeIdleBlocker: () => 'background tasks' })
+      if (id !== 'unfinished') {
+        db.prepare('UPDATE bot_session_roles SET ready_to_settle_at = ? WHERE session_id = ?')
+          .run(id === 'recent' ? new Date().toISOString() : old, id)
+      }
+    }
+    setBotKv(db, botId, 'router.generalSessionId', 'general')
+    fakeBots.createHomeSession(botId)
+    await host.events.whenIdle()
+    expect(getBotSessionRole(db, 'done')?.settledAt).toBeTruthy()
+    for (const id of ['busy', 'recent', 'unfinished', 'general']) {
+      expect(getBotSessionRole(db, id)?.settledAt).toBeFalsy()
+    }
+  })
+
   it('reuses General below 128K and settles it only on the next accepted independent request', async () => {
     const decisions = await import('./bot-host-sessions')
     let choice = 'general'

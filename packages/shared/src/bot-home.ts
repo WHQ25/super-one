@@ -536,6 +536,7 @@ export interface BotHomeSendResult {
 }
 
 export interface BotHomePostInput {
+  readyToSettle?: boolean
   botId?: string
   homeId?: BotHomeId
   requestId?: string | null

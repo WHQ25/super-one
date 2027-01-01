@@ -5,7 +5,7 @@ import { botForNodeSession, getBotRow } from '../db/db-bots'
 import { botNodeId, resolveBotNode } from './bot-node'
 import { getActiveHomeSessionTurn } from './bot-home-side-effects'
 import { getDb } from '../db/database'
-import { getBotSessionRole, listBotSessionRoles } from '../db/db-bot-home'
+import { getBotSessionRole, listBotSessionRoles, mapTaskRow } from '../db/db-bot-home'
 import type { SessionManager } from '../session/types'
 import { isSessionCompatibleForReuse, resolveEffectiveRuntime, type BotRouterBotMeta } from './bot-router-runtime'
 import { redactText } from './bot-redaction'
@@ -136,15 +136,46 @@ export function createBotHostSessionAccess(deps: {
     }
   }
 
+  const idleDuration = (sessionId: string, blocked: Set<string>, timestamps: (string | null | undefined)[]) => {
+    if (blocked.has(sessionId) || getActiveHomeSessionTurn(sessionId)) return
+    const live = deps.sessions.getSession(sessionId)
+    const now = Date.now()
+    const blocker = live?.runtimeIdleBlocker?.(now, 0)
+    if (blocker && blocker !== 'no runtime') return
+    const latest = getDb().prepare(
+      'SELECT created_at FROM chat_messages WHERE session_id = ? ORDER BY sort_order DESC LIMIT 1',
+    ).get(sessionId) as { created_at: string } | undefined
+    const last = Math.max(live?.lastRuntimeActivityAt ?? 0,
+      ...[...timestamps, latest?.created_at].flatMap(value => value ? [Date.parse(value)] : []))
+    return last > 0 && last <= now ? now - last : undefined
+  }
+
+  const canSettle = (botId: string, sessionId: string, minIdleMs: number, readyToSettleAt?: string): boolean => {
+    if (!sessionId || typeof sessionId !== 'string' || !Number.isFinite(minIdleMs) || minIdleMs < 0) return false
+    deps.assertCanRun(botId)
+    const info = inspectBotSession(botId, sessionId)
+    if (!info?.eligibleForDispatch || info.sessionRef.environmentId !== 'local' || info.busy ||
+        info.hasPendingInteractions || info.workerSessionIds.length) return false
+    const binding = getBotSessionRole(getDb(), sessionId)
+    if (!binding || binding.botId !== botId || binding.role !== 'home') return false
+    if (readyToSettleAt !== undefined && binding.readyToSettleAt !== readyToSettleAt) return false
+    const idle = idleDuration(sessionId, blockedSessions(botId), [
+      binding.createdAt, binding.readyToSettleAt, binding.lastUserActivityAt, binding.lastBackgroundActivityAt,
+    ])
+    return idle !== undefined && idle >= minIdleMs
+  }
+
   const listBotSessions = ({
     botId,
     role,
     parentSessionId,
+    readyToSettle,
     limit,
   }: {
     botId: string
     role?: string
     parentSessionId?: string
+    readyToSettle?: boolean
     limit?: number
   }): BotSessionListItem[] => {
     const db = getDb()
@@ -178,6 +209,7 @@ export function createBotHostSessionAccess(deps: {
     const items: BotSessionListItem[] = []
     const defaultRuntime = metaForRuntime ? resolveEffectiveRuntime(metaForRuntime) : null
     for (const binding of roles) {
+      if (readyToSettle && (!binding.readyToSettleAt || binding.settledAt)) continue
       const environmentId = binding.accessScope ?? 'local'
       if (metaForRuntime && environmentId !== metaForRuntime.environmentId) continue
       if (parentSessionId && parents.get(binding.sessionId) !== parentSessionId) continue
@@ -199,10 +231,12 @@ export function createBotHostSessionAccess(deps: {
       const harnessId = binding.harnessId ?? metaForRuntime?.spec.runtime.harnessId
       const supportsFork = environmentId === 'local' && Boolean(harnessId && HARNESS_CAPABILITIES[harnessId]?.supportsFork)
       const settled = Boolean(binding.settledAt || meta?.settled)
+      if (readyToSettle && settled) continue
       const liveActivity = live?.activityStatus?.() ?? 'idle'
       const busy = live ? (liveActivity !== 'idle' && liveActivity !== 'error') : Boolean(getActiveHomeSessionTurn(binding.sessionId, environmentId))
       const hasPendingInteractions = live ? (live.getPendingInteractions?.().length ?? 0) > 0 : false
       items.push({
+        ...(binding.readyToSettleAt ? { readyToSettleAt: binding.readyToSettleAt } : {}),
         sessionId: binding.sessionId,
         botId,
         role: binding.role,
@@ -225,7 +259,7 @@ export function createBotHostSessionAccess(deps: {
       })
     }
     const maxItems = Math.max(1, Math.min(50, limit ?? 20))
-    return items.slice(0, maxItems)
+    return readyToSettle && limit === undefined ? items : items.slice(0, maxItems)
   }
 
   const readBotSession = async ({
@@ -321,10 +355,25 @@ export function createBotHostSessionAccess(deps: {
   }
 
   return {
+    canSettle,
     inspectBotSession,
     listBotSessions,
     readBotSession,
   }
+}
+
+function blockedSessions(botId: string): Set<string> {
+  const db = getDb()
+  const pending = db.prepare("SELECT owner_id FROM bot_home_interactions WHERE bot_id = ? AND state = 'pending'")
+    .all(botId) as { owner_id: string }[]
+  const blocked = new Set(pending.map(row => row.owner_id))
+  const rows = db.prepare("SELECT * FROM bot_home_tasks WHERE bot_id = ? AND status IN ('open', 'running', 'waiting')")
+    .all(botId) as Record<string, unknown>[]
+  for (const task of rows.map(mapTaskRow)) {
+    if (task.speakerSessionRef) blocked.add(task.speakerSessionRef.sessionId)
+    for (const ref of task.sessionRefs) blocked.add(ref.sessionId)
+  }
+  return blocked
 }
 
 // Historical supervisor IDs survive takeover. Only an attached worker belongs

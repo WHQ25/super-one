@@ -347,6 +347,7 @@ export function ensureBotHomeSchema(db: Database.Database): void {
   ensureColumn(db, 'bot_session_roles', 'settled_at', 'TEXT')
   ensureColumn(db, 'bot_session_roles', 'settlement_reason', 'TEXT')
   ensureColumn(db, 'bot_session_roles', 'successor_session_id', 'TEXT')
+  ensureColumn(db, 'bot_session_roles', 'ready_to_settle_at', 'TEXT')
   ensureColumn(db, 'bot_session_roles', 'last_user_activity_at', 'TEXT')
   ensureColumn(db, 'bot_session_roles', 'last_background_activity_at', 'TEXT')
   ensureColumn(db, 'bot_session_roles', 'title', 'TEXT')
@@ -488,6 +489,7 @@ function mapSessionRoleRow(row: Record<string, unknown>): BotSessionRoleBinding 
     ...(row.settled_at !== undefined ? { settledAt: row.settled_at ? String(row.settled_at) : null } : {}),
     ...(row.settlement_reason ? { settlementReason: String(row.settlement_reason) } : {}),
     ...(row.successor_session_id ? { successorSessionId: String(row.successor_session_id) } : {}),
+    ...(row.ready_to_settle_at ? { readyToSettleAt: String(row.ready_to_settle_at) } : {}),
     ...(row.last_user_activity_at !== undefined
       ? { lastUserActivityAt: row.last_user_activity_at ? String(row.last_user_activity_at) : null }
       : {}),
@@ -535,7 +537,7 @@ export function markBotSessionRoleSettled(
   const settledAt = input.settledAt ?? new Date().toISOString()
   db.prepare(`
     UPDATE bot_session_roles
-    SET settled_at = COALESCE(settled_at, ?),
+    SET settled_at = COALESCE(settled_at, ?), ready_to_settle_at = NULL,
         settlement_reason = COALESCE(settlement_reason, ?),
         successor_session_id = COALESCE(?, successor_session_id),
         summary = COALESCE(?, summary)
@@ -560,7 +562,7 @@ export function recordBotSessionUserActivity(
   const nextTitle = input.title?.trim() || row.title || (cleaned ? cleaned.slice(0, 80) : null)
   db.prepare(`
     UPDATE bot_session_roles
-    SET last_user_activity_at = ?,
+    SET last_user_activity_at = ?, ready_to_settle_at = NULL,
         first_user_text = ?,
         recent_user_texts_json = ?,
         title = COALESCE(?, title)
@@ -570,7 +572,7 @@ export function recordBotSessionUserActivity(
 
 export function recordBotSessionBackgroundActivity(db: Database.Database, sessionId: string, timestamp?: string): void {
   ensureBotHomeSchema(db)
-  db.prepare('UPDATE bot_session_roles SET last_background_activity_at = ? WHERE session_id = ?')
+  db.prepare('UPDATE bot_session_roles SET last_background_activity_at = ?, ready_to_settle_at = NULL WHERE session_id = ?')
     .run(timestamp ?? new Date().toISOString(), sessionId)
 }
 

@@ -25,7 +25,7 @@ describe('Bot message and lifecycle events', () => {
     const homeId = botHomeIdFor(botId)
     const now = new Date().toISOString()
     for (const eventType of BOT_PIPELINE_EVENT_TYPES) {
-      if (eventType === 'message_received' || eventType === 'session_settled') continue
+      if (eventType === 'message_received' || eventType === 'session_created' || eventType === 'session_settled') continue
       await host.events.emit({
         type: eventType,
         eventId: `evt_empty_${eventType}`,

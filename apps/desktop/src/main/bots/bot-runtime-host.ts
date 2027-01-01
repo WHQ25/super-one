@@ -640,8 +640,14 @@ export function initBotRuntimeHost(deps: {
       }
     },
     homePost: async ({ bot, payload }) => publication.commitBehaviorHomePost(bot.botId, payload),
-    sessionsList: ({ bot, role, parentSessionId, limit }) =>
-      sessionAccess.listBotSessions({ botId: bot.botId, role, parentSessionId, limit }),
+    sessionsList: ({ bot, ...options }) => sessionAccess.listBotSessions({ botId: bot.botId, ...options }),
+    sessionSettle: (botId, sessionId, minIdleMs, readyToSettleAt) => {
+      if (!sessionAccess.canSettle(botId, sessionId, minIdleMs, readyToSettleAt)) return false
+      if (getBotKv(getDb(), botId, BOT_GENERAL_SESSION_KEY) === sessionId) return false
+      void notifySessionSettled({ botId, sessionId, role: 'home', status: 'completed' })
+        .catch(err => log.warn('[bots] Home settlement notification failed: %s', String(err)))
+      return true
+    },
     sessionInspect: async ({ bot, sessionId }) => sessionAccess.inspectBotSession(bot.botId, sessionId),
     sessionRead: ({ bot, sessionId, roles, limit, includeFirst }) =>
       sessionAccess.readBotSession({ botId: bot.botId, sessionId, roles, limit, includeFirst, checkActivation: true }),

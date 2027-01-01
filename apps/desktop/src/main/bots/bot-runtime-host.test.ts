@@ -219,7 +219,7 @@ describe('initBotRuntimeHost production wiring (P0-1, P0-4, P1-5)', () => {
     expect(texts).toContain('wrapped content assistant reply')
     expect(texts.some((t) => t.includes('internal hidden') || t.includes('tool_use'))).toBe(false)
     expect(texts.some((t) => t.includes('must not duplicate'))).toBe(false)
-  }, 15000)
+  })
 
   it('P0-4: projects real harness permission/question/plan events into Home, checks lease, handles failure/retry & stale expiry, and cancels active sessions', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'superone-host-p04-'))

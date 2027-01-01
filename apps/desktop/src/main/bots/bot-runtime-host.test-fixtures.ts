@@ -1,3 +1,4 @@
+import './bot-script-inline.test-fixtures'
 import type Database from 'better-sqlite3'
 import { CollaborationStore } from '@superone/runtime/collaboration'
 import { afterEach, vi } from 'vitest'

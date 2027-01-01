@@ -10,8 +10,6 @@ import { desktopPrincipal, hostTest } from './bot-runtime-host.test-fixtures'
 
 import { setupHost } from './bot-routing.test-fixtures'
 
-// Each routed message runs the default pipeline for real: three script processes plus
-// Git calls. Cases that route several messages therefore need more than the 5s default.
 describe('Default Bot session routing', () => {
   it('reuses General below 128K and settles it only on the next accepted independent request', async () => {
     const decisions = await import('./bot-host-sessions')
@@ -49,7 +47,7 @@ describe('Default Bot session routing', () => {
     } finally {
       choose.mockRestore()
     }
-  }, 15000)
+  })
 
   it('uses persisted context_tokens when General is unloaded from memory', async () => {
     const decisions = await import('./bot-host-sessions')
@@ -81,7 +79,7 @@ describe('Default Bot session routing', () => {
     } finally {
       choose.mockRestore()
     }
-  }, 15000)
+  })
 
   it('does not reuse or settle General while busy, pending, working, or when replacement fails before acceptance', async () => {
     const decisions = await import('./bot-host-sessions')
@@ -158,7 +156,7 @@ describe('Default Bot session routing', () => {
     } finally {
       choose.mockRestore()
     }
-  }, 15000)
+  })
 
   it('falls back safely when the Decision model is unavailable', async () => {
     const decisions = await import('./bot-host-sessions')
@@ -183,7 +181,7 @@ describe('Default Bot session routing', () => {
     } finally {
       choose.mockRestore()
     }
-  }, 15000)
+  })
 
   it('replays routing cases with deterministic Decision fakes and verifies clean, deduplicated, budgeted Decision context', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'superone-m4-routing-'))

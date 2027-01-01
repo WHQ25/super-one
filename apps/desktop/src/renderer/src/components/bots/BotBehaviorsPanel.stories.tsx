@@ -262,6 +262,9 @@ export const Flowchart: Story = {
     await expect(canvas.getByText('Dispatch')).toBeVisible()
     await expect(canvas.getByText('Event logger')).toBeVisible()
     await expect(canvas.getByText('Evolution')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-event-node="message_received"]')).not.toBeNull()
+    await expect(canvasElement.querySelector('[data-event-node="session_settled"]')).not.toBeNull()
+    await expect(canvasElement.querySelector('[data-event-node="task_finished"]')).toBeNull()
     await expect(canvas.queryByTestId('behavior-inspector')).toBeNull()
     await expect(canvasElement.querySelector('[data-behavior-mode-toggle]')).toBeNull()
     await expect(canvasElement.querySelector('[data-behavior-rebase-btn]')).toBeNull()
@@ -316,6 +319,10 @@ export const DefaultMode: Story = {
 export const TaskFinished: Story = {
   args: { initialView: baseView },
   play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-event-node="task_finished"]')).toBeNull()
+    await userEvent.click(canvasElement.querySelector('[data-behavior-filter-trigger]')!)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('option', { name: /^task_finished/ }))
     await userEvent.click(canvasElement.querySelector('[data-event-node="task_finished"]')!)
     const inspector = canvasElement.querySelector('[data-event-inspector="task_finished"]')
     await expect(inspector).toHaveTextContent('batchId: string')
@@ -384,6 +391,11 @@ export const Empty: Story = {
       logs: [],
       skillCount: 0,
     },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('No behaviors configured.')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-behavior-event]')).toBeNull()
   },
 }
 

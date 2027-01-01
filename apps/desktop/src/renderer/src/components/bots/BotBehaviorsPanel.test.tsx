@@ -168,7 +168,11 @@ describe('BotBehaviorsPanel', () => {
     expect(eventInspector?.textContent).toContain('ctx.home.post')
     expect(eventInspector?.textContent).not.toContain('Context API')
     expect(screen.queryByText('Execution mode')).toBeNull()
+    expect(document.querySelector('[data-event-node="task_finished"]')).toBeNull()
 
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-filter-trigger]')!)
+    await user.click(await screen.findByRole('option', { name: /^task_finished/ }))
+    await user.keyboard('{Escape}')
     await user.click(document.querySelector<HTMLButtonElement>('[data-event-node="task_finished"]')!)
     const finished = document.querySelector('[data-event-inspector="task_finished"]')
     expect(finished?.textContent).toContain('batchId: string')
@@ -752,7 +756,31 @@ describe('BotBehaviorsPanel', () => {
     expect(await screen.findByText('Failed to load behaviors')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => {
-      expect(screen.getAllByText('No behaviors subscribed to this event.').length).toBeGreaterThan(0)
+      expect(screen.getByText('No behaviors configured.')).toBeTruthy()
     })
+    expect(document.querySelector('[data-behavior-event]')).toBeNull()
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-filter-trigger]')!)
+    await user.click(screen.getByRole('button', { name: 'All' }))
+    expect(screen.getAllByText('No behaviors subscribed to this event.').length).toBeGreaterThan(0)
+  })
+
+  it('shows only events with behaviors until the filter includes the rest', async () => {
+    const user = userEvent.setup()
+    render(<BotBehaviorsPanel botId="bot-ci" api={botApiFixture([botFixture()])} initialView={VIEW} />)
+
+    expect(document.querySelector('[data-behavior-event="message_received"]')).not.toBeNull()
+    expect(document.querySelector('[data-behavior-event="session_settled"]')).not.toBeNull()
+    expect(document.querySelector('[data-behavior-event="task_finished"]')).toBeNull()
+    expect(document.querySelectorAll('[data-behavior-event]')).toHaveLength(2)
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-filter-trigger]')!)
+    await user.click(await screen.findByRole('option', { name: /^task_finished/ }))
+    expect(document.querySelector('[data-behavior-event="task_finished"]')).not.toBeNull()
+    expect(screen.getByText('No behaviors subscribed to this event.')).toBeTruthy()
+    expect(document.querySelector('[data-behavior-event="message_received"]')).not.toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'All' }))
+    expect(document.querySelectorAll('[data-behavior-event]').length).toBeGreaterThan(2)
   })
 })

@@ -39,7 +39,7 @@ import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { cn } from '@superone/ui/lib/utils'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import type { BotBehaviorItemView, BotBehaviorMode, BotBehaviorViewRef, BotBehaviorsView, BotPipelineEventType, BotPipelineManifest } from '@superone/shared/bot-program'
-import { BOT_BEHAVIOR_EVENT_BY_TYPE } from '@superone/shared/bot-program'
+import { BOT_BEHAVIOR_EVENT_BY_TYPE, flattenPipelineNodes } from '@superone/shared/bot-program'
 import { HighlightedCodeBlock } from '@/components/chat/markdown/CodeBlock'
 import { codePlugin } from '@/components/chat/markdown/code-plugins'
 import { BehaviorCodeCard } from './BehaviorCodeCard'
@@ -55,6 +55,12 @@ import {
 
 import { P, EVENTS, NODE_HEIGHT, INSPECTOR_ASIDE_CLASS, EVENT_PAYLOADS, behaviorDisplayName, layoutBehaviorTree, TreeConnectorsSvg, EventNodeCard, BehaviorNodeCard, setNodeEnabled, VersionStatusDot } from './bot-behavior-tree'
 export { layoutBehaviorTree, type BehaviorTreeLayout, type BehaviorTreeLayoutNode, type BehaviorTreeLayoutEdge } from './bot-behavior-tree'
+
+type EventSelection = 'subscribed' | BotPipelineEventType[]
+
+function eventsWithBehaviors(view: BotBehaviorsView): BotPipelineEventType[] {
+  return EVENTS.filter((eventType) => flattenPipelineNodes(view.pipeline[eventType] ?? []).length > 0)
+}
 
 export interface BotBehaviorsPanelProps {
   botId: string
@@ -80,7 +86,7 @@ export function BotBehaviorsPanel({
     initialSelectedNodeId ? `message_received:${initialSelectedNodeId}` : null,
   )
   const [filterMode, setFilterMode] = useState<'event' | 'behavior'>('event')
-  const [selectedEvents, setSelectedEvents] = useState<BotPipelineEventType[]>([...EVENTS])
+  const [eventSelection, setEventSelection] = useState<EventSelection>('subscribed')
   const [selectedBehaviorId, setSelectedBehaviorId] = useState<string | null>(null)
   const [filterPickerOpen, setFilterPickerOpen] = useState(false)
   const [selectedRef, setSelectedRef] = useState<BotBehaviorViewRef | null>(initialView?.selectedRef ?? null)
@@ -351,6 +357,8 @@ export function BotBehaviorsPanel({
     }
   }
 
+  const subscribedEvents = eventsWithBehaviors(view)
+  const selectedEvents = eventSelection === 'subscribed' ? subscribedEvents : eventSelection
   const isFiltered = filterMode === 'behavior'
     ? selectedBehaviorId !== null
     : selectedEvents.length < EVENTS.length
@@ -378,10 +386,11 @@ export function BotBehaviorsPanel({
   const toggleEventFilter = (eventType: BotPipelineEventType) => {
     setFilterMode('event')
     setSelectedBehaviorId(null)
-    setSelectedEvents((prev) => {
-      if (prev.includes(eventType)) {
-        if (prev.length === 1) return prev
-        const next = prev.filter((e) => e !== eventType)
+    setEventSelection((prev) => {
+      const current = prev === 'subscribed' ? subscribedEvents : prev
+      if (current.includes(eventType)) {
+        if (current.length <= 1) return prev
+        const next = current.filter((event) => event !== eventType)
         setSelectedKey((cur) => {
           if (!cur || cur === 'pipeline') return cur
           if (cur === `event:${eventType}` || cur.startsWith(`${eventType}:`)) return null
@@ -389,7 +398,7 @@ export function BotBehaviorsPanel({
         })
         return next
       }
-      return EVENTS.filter((e) => e === eventType || prev.includes(e))
+      return EVENTS.filter((event) => event === eventType || current.includes(event))
     })
   }
   const selectBehaviorFilter = (id: string) => {
@@ -553,7 +562,7 @@ export function BotBehaviorsPanel({
                 {filterMode === 'event' && selectedEvents.length < EVENTS.length && (
                   <button
                     type="button"
-                    onClick={() => setSelectedEvents([...EVENTS])}
+                    onClick={() => setEventSelection([...EVENTS])}
                     className="cursor-pointer text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
                   >
                     {t(`${P}.filterAll`)}
@@ -694,6 +703,9 @@ export function BotBehaviorsPanel({
                 : selectedEvents
               if (filterMode === 'behavior' && !activeBehaviorGroup) {
                 return <p className="text-xs text-muted-foreground">{t(`${P}.noBehaviorsForFilter`)}</p>
+              }
+              if (visibleEvents.length === 0) {
+                return <p className="text-xs text-muted-foreground">{t(`${P}.empty`)}</p>
               }
               return (
                 <div className="space-y-8" {...(highlightedBehaviorId ? { 'data-behavior-filter-view': highlightedBehaviorId } : {})}>

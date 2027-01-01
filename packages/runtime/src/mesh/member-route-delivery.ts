@@ -12,6 +12,8 @@ interface View {
   mapper: ReturnType<typeof createNodeSessionEventMapper>; ports: typeof defaultChatCorePorts
   /** The phone holds a transcript window the source keeps current under this holder id. */
   windowHolder?: string
+  /** The holder the reader itself named, put back on the patches it receives. */
+  namedHolder?: string
 }
 
 /** A routed reader reduces only full upstream data; summarized upstream bodies remain on their source node. */
@@ -30,7 +32,7 @@ export class RoutedDelivery {
       this.views.set(id, { state,
         version: loaded.cursor.version, epoch: loaded.cursor.epoch, summarized: loaded.summarized === true,
         // A read beside the window (a partial message's copy) keeps the phone following its window.
-        ...(retained?.windowHolder !== undefined ? { windowHolder: retained.windowHolder } : {}),
+        ...(retained?.windowHolder !== undefined ? { windowHolder: retained.windowHolder, namedHolder: retained.namedHolder } : {}),
         mapper: retained?.mapper ?? createNodeSessionEventMapper({ sessionId: loaded.sessionId, projectPath: '', providerId: String(state.sessionProvider ?? loaded.state.providerId ?? loaded.state.harnessId ?? '') }),
         ports: retained?.ports ?? { ...defaultChatCorePorts, streaming: createStreamingToolInputStore() } })
     }
@@ -39,9 +41,10 @@ export class RoutedDelivery {
   /**
    * A transcript window the source served for this phone (`holder`). The
    * source keeps it current with `transcript_window` patches tagged with the
-   * holder, which `frame` relays in place of the content events.
+   * holder, which `frame` relays in place of the content events. `named` is the
+   * holder the reader asked with; a desktop accepts only patches that carry it.
    */
-  window(environmentId: string, loaded: TranscriptWindowResult, delivery: ConnectionDelivery, holder: string): TranscriptWindowResult {
+  window(environmentId: string, loaded: TranscriptWindowResult, delivery: ConnectionDelivery, holder: string, named?: string): TranscriptWindowResult {
     const id = JSON.stringify([environmentId, loaded.sessionId])
     const previous = this.views.get(id)
     const sameEpoch = previous?.epoch === loaded.cursor.epoch
@@ -50,7 +53,7 @@ export class RoutedDelivery {
     state.realtimeThreadMessages = loaded.restore?.realtimeThreadMessages ?? (sameEpoch ? previous.state.realtimeThreadMessages : [])
     this.views.set(id, {
       state, version: Math.max(loaded.cursor.version, sameEpoch ? previous.version : 0), epoch: loaded.cursor.epoch,
-      summarized: loaded.summarized === true, windowHolder: holder,
+      summarized: loaded.summarized === true, windowHolder: holder, namedHolder: named,
       mapper: (sameEpoch ? previous.mapper : undefined) ?? createNodeSessionEventMapper({ sessionId: loaded.sessionId, projectPath: '', providerId: String(state.sessionProvider ?? '') }),
       ports: (sameEpoch ? previous.ports : undefined) ?? { ...defaultChatCorePorts, streaming: createStreamingToolInputStore() },
     })
@@ -84,7 +87,7 @@ export class RoutedDelivery {
           // Patches for other phones this desktop relays for stay with them.
           if (event.holder !== view.windowHolder) return []
           const { holder: _holder, ...own } = event
-          return [own]
+          return [view.namedHolder === undefined ? own : { ...own, holder: view.namedHolder }]
         }
         const next = view.summarized ? delivery.shape(event) : delivery.event(event, envelope.aggregateId, detailRows)
         return view.windowHolder === undefined ? next : next.flatMap(item => windowLiveEvent(item) ?? [])

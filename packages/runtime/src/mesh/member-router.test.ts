@@ -3,6 +3,7 @@ import { ALL_AUTH_SCOPES, DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION } from
 import type { AuthenticatedClient } from '../server/auth-service'
 import { createConnectionRpc } from '../server/connection-rpc'
 import type { RpcContext } from '../server/rpc-context'
+import { ConnectionDelivery, deliveryPolicy } from '../stream'
 import { createMemberRpcRouter, type MemberLink } from './member-router'
 
 const client: AuthenticatedClient = { clientSessionId: 'paired-1', scopes: [...ALL_AUTH_SCOPES], devicePublicKeyFingerprint: 'device', devicePublicKeyPem: 'pem' }
@@ -58,6 +59,30 @@ describe('member router on a host with no link', () => {
     expect(replies.find((reply) => reply.requestId === 'r2')).toMatchObject({ type: 'rpc_result' })
     rpc.dispose()
     router.close()
+  })
+})
+
+describe('member router relaying transcript windows', () => {
+  it('keeps one window at the source per session a desktop shows, and one for a phone', async () => {
+    const holders: Record<string, string[]> = {}
+    const rpc = vi.fn(async (_method: string, p: { sessionId: string; holder: string }) => {
+      (holders[p.sessionId] ??= []).push(p.holder)
+      return { sessionId: p.sessionId, schema: 1, messages: [], older: null, newer: null, total: 0, cursor: { sequence: '1', version: 1, epoch: 'e' } }
+    })
+    const link = { environmentId: 'env-node', client: { rpc, subscribeDetail: vi.fn(), unsubscribeDetail: vi.fn() }, follow: vi.fn() } as unknown as MemberLink
+    const open = () => createMemberRpcRouter(() => link, { pairedClients: true }).open(client)
+    const ctx = { streams: { delivery: new ConnectionDelivery(deliveryPolicy('lan', 'desktop')) } } as unknown as RpcContext
+    const desktop = open()
+    for (const sessionId of ['a', 'b', 'a']) {
+      expect((await desktop.dispatch('env-node', 'session.transcriptWindow', { sessionId, holder: `desktop:${sessionId}` }, ctx)).error).toBeUndefined()
+    }
+    expect(holders.a![0]).toBe(holders.a![1])
+    expect(holders.a![0]).not.toBe(holders.b![0])
+    // Never the holder the host in between uses for its own window on the same connection.
+    expect(holders.a![0]).not.toBe('desktop:a')
+    const phone = open()
+    await phone.dispatch('env-node', 'session.transcriptWindow', { sessionId: 'c' }, ctx)
+    expect(holders.c).toEqual(['paired-1'])
   })
 })
 

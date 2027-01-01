@@ -1,5 +1,5 @@
 import { omitHeldRestoreData, WindowRestoreCache } from '@superone/shared/transcript-window/restore-data'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { ControlLease, ControlLostEvent, RpcError, SessionLoadResult, TopicSubscribeInput } from '@superone/shared/environment'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 import { isNodeMutatingCall } from '@superone/shared/environment/rpc-mutating-methods'
@@ -55,6 +55,13 @@ export interface MemberRpcRouter {
 }
 const error = (code: string, message: string) => Object.assign(new Error(message), { code })
 const record = (payload: unknown): Record<string, unknown> => payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : {}
+/**
+ * The holder a routed reader's window has at the source. A phone shows one
+ * session and names no holder. A desktop names one per session it shows, and
+ * the source drops a holder's other sessions, so each keeps its own.
+ */
+const routedWindowHolder = (actor: string, named: string | undefined) =>
+  named === undefined ? actor : `${actor}:${createHash('sha256').update(named).digest('hex').slice(0, 32)}`
 const notGranted = (what: string, reason: 'not_granted' | 'unavailable' = 'not_granted') =>
   Object.assign(error('forbidden', `not granted: ${what}`), { details: { reason } })
 
@@ -421,17 +428,19 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               return { result: await grants.release(grant) }
             }
             if (method === TRANSCRIPT_WINDOW_METHOD) {
-              // The source keeps this phone's window current under its own holder id on the shared feed.
+              // The source keeps this reader's window current under its own holder id on the shared feed.
               // This hop and the phone receive different reader projections.
               const auxiliary = restoreCache.view(environmentId, String(p.sessionId))
               const { haveRestore, ...rest } = p
+              const named = typeof p.holder === 'string' && p.holder ? p.holder : undefined
+              const holder = routedWindowHolder(actor, named)
               const upstream = await send<TranscriptWindowResult>(method, {
-                ...rest, holder: actor, ...(p.includeState !== false && auxiliary.revision ? { haveRestore: auxiliary.revision } : {}),
+                ...rest, holder, ...(p.includeState !== false && auxiliary.revision ? { haveRestore: auxiliary.revision } : {}),
               })
               const loaded = auxiliary.read(upstream)
               if (closed) throw error('unavailable', 'Phone connection closed')
               auxiliary.remember(upstream)
-              return { result: omitHeldRestoreData(views.window(environmentId, loaded, deliveryFor(environmentId, ctx), actor), haveRestore) }
+              return { result: omitHeldRestoreData(views.window(environmentId, loaded, deliveryFor(environmentId, ctx), holder, named), haveRestore) }
             }
             if (method === 'session.load') {
               const loaded = await send<SessionLoadResult>(method, p)

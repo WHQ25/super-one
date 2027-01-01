@@ -5419,6 +5419,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle(AgentIpcChannels.APP_SETTINGS_GET, () => readAppSettings())
   ipcMain.handle(AgentIpcChannels.APP_SETTINGS_SAVE, (_e, patch) => applyAppSettingsPatch(patch))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_STATUS, async () => (await import('./node-host/node-host-controller')).nodeHostStatus())
+  ipcMain.handle(AgentIpcChannels.MESH_REFRESH_DEVICES, async (_e, memberKey: unknown) => {
+    if (memberKey !== undefined && (typeof memberKey !== 'string' || !/^[a-f0-9]{64}$/.test(memberKey))) {
+      throw new Error('Invalid mesh member')
+    }
+    return (await import('./environment/environment-host')).getEnvironmentHost().refreshMeshDevices(memberKey)
+  })
   ipcMain.handle(AgentIpcChannels.MESH_DEVICES_VIEW, async () =>
     (await import('./node-host/desktop-mesh-ipc')).getDesktopMeshDevicesView())
   ipcMain.handle(AgentIpcChannels.MESH_CREATE, async () =>

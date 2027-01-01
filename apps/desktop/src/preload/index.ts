@@ -2074,6 +2074,8 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.WINDOW_CLOSE_PROMPT_RESPOND, response),
   getNodeHostStatus: () =>
     ipcRenderer.invoke(AgentIpcChannels.NODE_HOST_STATUS),
+  refreshMeshDevices: (memberKey?: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_REFRESH_DEVICES, memberKey),
   getMeshDevicesView: () =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_DEVICES_VIEW),
   createMesh: () =>

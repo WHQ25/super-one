@@ -448,11 +448,11 @@ export class EnvironmentHost {
   }
 
   /** Device mesh: bind to a connected member and exchange what each side offers the other. */
-  private syncMeshPeer(connectionId: string): void {
+  private async syncMeshPeer(connectionId: string): Promise<void> {
     const link = this.connections.meshPeerLink(connectionId)
     if (!link) return
     this.watchMeshOffers(connectionId)
-    void import('../node-host/mesh-peer-sync')
+    await import('../node-host/mesh-peer-sync')
       .then(({ syncMeshPeer, watchLocalMeshOffers }) => {
         watchLocalMeshOffers((except) => this.syncMeshPeers(except))
         return syncMeshPeer(link)
@@ -486,6 +486,16 @@ export class EnvironmentHost {
     const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
     if (known && isMeshEnvironment(known.connectionId)) return this.connections.getClient(known.connectionId)
     return (known ? this.connections.meshPeerLink(known.connectionId) : null) ?? this.memberInvocations.link(environmentId)
+  }
+
+  /** Get fresh route hints from existing pairings before probing unpaired members. */
+  async refreshMeshDevices(memberKey?: string) {
+    const links = this.memberLinks.current()
+    if (!links) return []
+    const paired = this.connections.connectedIds().filter(id =>
+      !isMeshEnvironment(id) && (!memberKey || this.connections.nodeKeyOf(id)?.toLowerCase() === memberKey))
+    await Promise.all(paired.map(id => this.syncMeshPeer(id)))
+    return links.refresh(memberKey)
   }
 
   /** Re-run the device-mesh exchange on every connected environment, after this desktop's grants or offers changed. */

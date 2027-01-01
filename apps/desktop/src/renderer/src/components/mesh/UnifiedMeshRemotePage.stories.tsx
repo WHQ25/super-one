@@ -9,6 +9,7 @@ import { STABLE_DOWNLOADS } from '../settings/mobile-app-download-fixtures'
 import { UnifiedMeshRemotePage } from './UnifiedMeshRemotePage'
 
 type Params = {
+  discoverOnRefresh?: boolean
   mesh?: MeshDevicesSnapshot
   devices?: PairedDevice[]
   controllers?: NodeHostController[]
@@ -82,6 +83,12 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
     let currentMesh = structuredClone(p.mesh ?? RICH_MESH)
     let devices = structuredClone(p.devices ?? [])
     let controllers = structuredClone(p.controllers ?? [])
+    mockIpc('app', 'refreshMeshDevices', async (key: unknown) => {
+      await new Promise(resolve => setTimeout(resolve, 600))
+      if (p.discoverOnRefresh) currentMesh = structuredClone(RICH_MESH)
+      return currentMesh.roster.filter(m => !m.entry && m.kind !== 'phone' && (!key || key === m.key))
+        .map(m => ({ key: m.key, name: m.name, status: !key && m.key === STUDIO_KEY ? 'noRoute' : 'connected' }))
+    })
     mockIpc('app', 'getMeshDevicesView', async () => currentMesh)
     mockIpc('app', 'createMesh', async () => {
       currentMesh = {
@@ -809,5 +816,20 @@ export const ArchivedMeshProfiles: Story = {
     await userEvent.click(await canvas.findByText('Hangqi MacBook Pro'))
     await expect(await canvas.findByText("Office Mac mini's mesh")).toBeInTheDocument()
     await expect(canvas.getAllByRole('button', { name: 'Switch' })).toHaveLength(2)
+  },
+}
+
+export const RefreshAfterRejoin: Story = {
+  parameters: {
+    discoverOnRefresh: true,
+    withEnvironments: false,
+    mesh: { ...RICH_MESH, roster: RICH_MESH.roster.slice(0, 1), grants: [], held: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Refresh Devices' }))
+    await expect(await canvas.findByRole('button', { name: 'Refreshing devices…' })).toBeDisabled()
+    await userEvent.click(await canvas.findByText('Mac Studio'))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reconnect' }))
   },
 }

@@ -1,3 +1,9 @@
+export interface MeshRefreshResult {
+  key: string
+  name: string
+  status: 'connected' | 'noGrants' | 'noRoute' | 'refused' | 'failed' | 'managed'
+}
+
 export type MeshDevicePresence = 'online' | 'offline' | 'needs-upgrade' | 'suspended'
 export type MeshRoutePath = 'lan' | 'tailscale' | 'relay' | 'ssh' | 'direct'
 

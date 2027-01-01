@@ -2053,6 +2053,17 @@ export type Messages = {
           leaveConfirmDescription: string
           frozenWarning: string
           meshIdLabel: string
+          refreshDevices: string
+          refreshing: string
+          reconnect: string
+          checked: string
+          empty: string
+          connected: string
+          noGrants: string
+          noRoute: string
+          refused: string
+          failed: string
+          managed: string
           deviceCount: string
         }
         inspector: {
@@ -9297,6 +9308,17 @@ export const en: Messages = {
           leaveConfirmDescription: 'This device stops serving this mesh and returns to the mesh it was in before, if any. The mesh stays under Other Meshes, so this device can return without a code.',
           frozenWarning: 'Roster is frozen due to conflicting ownership handovers. Review devices before making changes.',
           meshIdLabel: 'Mesh ID',
+          refreshDevices: 'Refresh Devices',
+          refreshing: 'Refreshing devices…',
+          reconnect: 'Reconnect',
+          checked: 'Device check completed at {{time}}',
+          empty: 'No other computers or nodes found.',
+          connected: 'Connected',
+          noGrants: 'No capabilities shared with you',
+          noRoute: 'No route available',
+          refused: 'Connection refused',
+          failed: 'Connection failed',
+          managed: 'Managed by an existing connection',
           deviceCount: '{{count}} reachable devices',
         },
         inspector: {

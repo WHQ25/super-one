@@ -151,6 +151,16 @@ describe('a desktop\'s own links to members of its mesh', () => {
     return { ...fixture, host, remotes }
   }
 
+  it('publishes a manually refreshed desktop and retains the active connection', async () => {
+    const { studio, host, remotes } = await environment({ full: true })
+    expect(await host.refreshMeshDevices(studio.key)).toMatchObject([{ key: studio.key, status: 'connected' }])
+    const [remote] = await remotes()
+    expect(remote).toMatchObject({ environmentId: studio.environmentId, state: 'connected' })
+    const client = host.connections.getClient(remote!.connectionId)
+    await host.refreshMeshDevices()
+    expect(host.connections.getClient(remote!.connectionId)).toBe(client)
+  }, 15_000)
+
   it('makes a desktop with Full Control a live environment without persisting a pairing', async () => {
     const { desktop, studio, calls, host, remotes, disable } = await environment({ full: true })
     const changed = vi.fn()

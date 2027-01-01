@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
   Crown,
+  RefreshCw,
   Shield,
   X,
 } from 'lucide-react'
@@ -23,6 +24,7 @@ export function MeshNodeDrawer(props: {
   localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
+  onReconnect: (key: string) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -95,6 +97,16 @@ export function MeshNodeDrawer(props: {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
+          {node.nodeKind === 'mesh-member' && node.member?.kind !== 'phone' && node.fingerprint && (
+            <IconButton
+              size="sm"
+              tooltip={t('settings.remote.mesh.status.reconnect')}
+              disabled={props.busy || node.suspended}
+              onClick={() => props.onReconnect(node.fingerprint!)}
+            >
+              <RefreshCw />
+            </IconButton>
+          )}
           <MeshNodeActionsMenu node={node} mesh={props.mesh} busy={props.busy} actions={props.actions} />
           <IconButton
             size="sm"

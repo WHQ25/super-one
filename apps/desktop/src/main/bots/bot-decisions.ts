@@ -1,3 +1,4 @@
+import type { Experimental_DecisionStatePart } from 'ai'
 import { botAllDecisionModels, type BotDecisionModel, type BotSpec } from '@superone/shared/bot'
 import type { TaskBudgetController } from '@superone/runtime/bot'
 import { createDecisionClient, estimateTokens, validateChoice, type DecisionRequest, type DecisionResponse } from '../decision/decide'
@@ -43,13 +44,17 @@ export function listBotDecisionModels(bot: Bot) {
 // network sources, provider file handles or transport settings in the host.
 function prepareState(state: DecisionRequest['state']): DecisionRequest['state'] {
   if (!Array.isArray(state)) return redact(state)
-  return state.map(part => {
+  // The mapped parts must stay DecisionStatePart. A bare map is contextually
+  // typed against every DecisionState member, and the JSON object branch
+  // widens each `type` literal to string.
+  const parts: readonly Experimental_DecisionStatePart[] = state.map((part): Experimental_DecisionStatePart => {
     if (part.type === 'json') return { type: 'json', value: redact(part.value) }
     if (part.type === 'text') return { type: 'text', text: redactSecrets(part.text) }
     if (part.type !== 'file' || typeof part.mediaType !== 'string' || typeof part.data !== 'string'
       || !/^[A-Za-z0-9+/]+={0,2}$/.test(part.data)) throw new Error('Invalid inline media')
     return { type: 'file', mediaType: part.mediaType, data: part.data }
   })
+  return parts
 }
 
 function redact<T>(value: T): T {

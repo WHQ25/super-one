@@ -11,6 +11,8 @@ export interface MeshAgentRoute {
   kind: 'desktop' | 'node'
   /** The member in between carries this desktop's own connection to the provider; without it, it sends each call on. */
   tunnel?: { nodeHome: string; member: { key: string; publicKey: string; environmentId: string } }
+  /** `access` reaches this device by the same link, so the provider's settings can be read and changed. */
+  manageable: boolean
 }
 
 type Member = { key: string; environmentId: string }
@@ -97,9 +99,11 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
     const agents = report.held.filter(path => path.capability === 'agent' || path.capability === '*')
     if (report.granted.includes('agent') && report.offered.includes('agent') &&
       agents.some(path => path.origin === key && path.chain.length === 1)) {
-      routes.set(key, { connection, descriptor: meshDescriptor(descriptor), label: peer.name, kind: peer.kind })
+      routes.set(key, { connection, descriptor: meshDescriptor(descriptor), label: peer.name, kind: peer.kind, manageable: report.granted.includes('access') })
       reconcile(key)
     }
+    // `*` never carries `access`; a chain passes it on only by name.
+    const managed = new Set(report.held.filter(path => path.capability === 'access' && path.chain.length === 2).map(path => path.origin))
     const shared = new Set(agents.filter(path => path.chain.length === 2).map(path => path.origin))
     passedOn.set(connection, new Set([...shared, ...report.away ?? []]))
     for (const target of members ?? []) {
@@ -115,6 +119,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
           } else routes.set(target.key, {
             connection, descriptor: meshDescriptor(result, true), label: `${target.name} ← ${peer.name}`, kind,
             ...(report.carried?.includes(target.key) ? { tunnel: { nodeHome, member: { key: target.key, publicKey: target.publicKey, environmentId: target.environmentId } } } : {}),
+            manageable: managed.has(target.key),
           })
           reconcile(target.key)
         }, () => {

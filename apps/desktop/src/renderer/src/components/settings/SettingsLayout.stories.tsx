@@ -126,10 +126,10 @@ export const Narrow: Story = {
 export const Devices: Story = { decorators: [seed({ settingsTab: 'remote', experimentalMeshEnabled: true })] }
 
 /** A paired node with two projects, so the sidebar shows the machine menu. */
-function mockRemoteNode(): void {
+function mockRemoteNode(extra: object = {}): void {
   mockIpc('environment', 'listItems', async () => [
     { connectionId: 'local', environmentId: 'local', label: 'This Mac', kind: 'local', state: 'connected' },
-    { connectionId: 'node-1', environmentId: 'env-1', label: 'Build Box', kind: 'remote', state: 'connected', desired: true },
+    { connectionId: 'node-1', environmentId: 'env-1', label: 'Build Box', kind: 'remote', state: 'connected', desired: true, ...extra },
   ])
   mockIpc('environment', 'onStatusEvent', () => () => {})
   mockIpc('environment', 'onProjectsChanged', () => () => {})
@@ -165,4 +165,10 @@ export const RemoteTarget: Story = {
 export const RemoteTargetNoProject: Story = {
   beforeEach: () => { mockStoryIpc(); mockRemoteNode() },
   decorators: [seed({ experimentalRemoteNodesEnabled: true, settingsTab: 'providers', settingsTarget: { connectionId: 'node-1', projectPath: null } })],
+}
+
+/** A node another desktop shares for sessions only: its settings need admin access. */
+export const SharedTargetWithoutAccess: Story = {
+  beforeEach: () => { mockStoryIpc(); mockRemoteNode({ label: 'Build Box ← Studio', meshOnly: true, manageable: false }) },
+  decorators: [seed({ experimentalMeshEnabled: true, settingsTab: 'harnesses', settingsTarget: { connectionId: 'node-1', projectPath: null } })],
 }

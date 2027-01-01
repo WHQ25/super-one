@@ -17,7 +17,7 @@ import { HarnessesSettingsPage } from './pages/HarnessesSettingsPage'
 import { TerminalSettingsPage } from './pages/TerminalSettingsPage'
 import { EditorSettingsPage } from './pages/EditorSettingsPage'
 import { SettingsNavGroup, SettingsNavItem } from './SettingsNav'
-import { SettingsTargetMenu } from './SettingsTargetMenu'
+import { SettingsAccessDenied, SettingsTargetMenu, useUnmanageableTarget } from './SettingsTargetMenu'
 import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
 import { isComputerUseSupportedPlatform } from '@superone/shared/mention-capabilities'
 
@@ -75,6 +75,7 @@ export function SettingsLayout() {
   const navigateTo = useAppStore((s) => s.navigateTo)
   const contentRef = useRef<HTMLDivElement>(null)
   const remoteTarget = useAppStore((s) => s.settingsTarget.connectionId !== 'local')
+  const unmanageable = useUnmanageableTarget()
   useProviderScopeSync()
   const computerUseSupported = isComputerUseSupportedPlatform(window.app.platform)
   const settingsPageEntries = useSlotList('shell.settings.pages')
@@ -181,6 +182,7 @@ export function SettingsLayout() {
             <SlotList name="shell.settings.pages" props={{ area: 'content', activeTab: activeSettingsTab, onSelectTab: (tabId) => setSettingsTab(tabId as SettingsTab) }} />
           </PluginSlotErrorBoundary>
         )}
+        {unmanageable ? <SettingsAccessDenied name={unmanageable.label} /> : <>
         {activeSettingsTab === 'providers' && <ProvidersPage />}
         {activeSettingsTab === 'app-settings' && <AppSettingsPage />}
         {activeSettingsTab === 'appearance' && <AppearancePage />}
@@ -198,6 +200,7 @@ export function SettingsLayout() {
             <UsagePage />
           </Suspense>
         )}
+        </>}
       </div>
     </div>
   )

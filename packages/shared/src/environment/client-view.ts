@@ -23,6 +23,8 @@ export interface EnvironmentListItem {
   kind: 'local' | 'remote'
   /** Reached through an Agent grant, without a pairing or saved credential. */
   meshOnly?: boolean
+  /** `false` when the Mesh grant that reaches it leaves out `access`: its settings cannot be read or changed. */
+  manageable?: boolean
   /** Local is always `connected`; remote reflects its supervisor. */
   state: SupervisorState
   /**

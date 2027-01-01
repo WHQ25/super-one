@@ -265,6 +265,20 @@ describe('an environment another member passes on', () => {
     await vi.waitFor(() => expect(admittedCapabilityGrants(server.home, viewer.key)).toEqual([]), { timeout: 5000 })
   }, 40_000)
 
+  it('reads and writes the node\'s settings only once access is passed on', async () => {
+    const { host, row, connectionId, server, macHome, share } = await shared()
+    expect(await row()).toMatchObject({ manageable: false })
+    await expect(host.getRemoteAgentSettings(connectionId)).rejects.toMatchObject({ code: 'forbidden' })
+    const grants = [{ capability: 'agent' }, { capability: 'access' }]
+    expect(writeMeshGrants(server.home, { memberFingerprint: loadOrCreateIdentity(macHome).publicKeyFingerprint, grants })).toEqual({ ok: true })
+    // The Mac holds `access` once the node told it.
+    await vi.waitFor(() => expect(share(grants)).toEqual({ ok: true }), { timeout: 5000 })
+    await vi.waitFor(async () => expect(await row()).toMatchObject({ state: 'connected', manageable: true }), { timeout: 5000 })
+    await vi.waitFor(() => host.patchRemoteAgentSettings(connectionId, { claude: { defaultEffort: 'high' } }), { timeout: 5000 })
+    expect(await host.getRemoteAgentSettings(connectionId)).toMatchObject({ claude: { defaultEffort: 'high' } })
+    expect(host.connections.getClient(connectionId)).toBeInstanceOf(NodeRpcClient)
+  }, 40_000)
+
   it('cuts the member off when the node takes back what it granted the one in between', async () => {
     const { host, connectionId, server, viewer, macHome } = await shared()
     const client = host.connections.getClient(connectionId)!

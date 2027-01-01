@@ -65,6 +65,13 @@ const routedWindowHolder = (actor: string, named: string | undefined) =>
 const notGranted = (what: string, reason: 'not_granted' | 'unavailable' = 'not_granted') =>
   Object.assign(error('forbidden', `not granted: ${what}`), { details: { reason } })
 
+/**
+ * This host's link to an environment. `caller` is `member` once a mesh
+ * member's call was admitted by what this host passes on to it, and `paired`
+ * for a client whose pairing with this host is its only authorization.
+ */
+export type MemberLinkResolver = (environmentId: string, caller: 'member' | 'paired') => Promise<MemberLink> | MemberLink
+
 export interface MemberRouterOptions {
   /** A caller's delegated control of a resource was taken, renewed or ended. */
   changed?: ConstructorParameters<typeof RoutedGrants>[1]
@@ -152,7 +159,7 @@ function allowedRows(result: unknown, allowed: ReadonlySet<string>): unknown[] |
  * while the step it passes on stands, so a step taken back, or a host that
  * is away, stops the next action.
  */
-export function createMemberRpcRouter(resolve: (environmentId: string) => Promise<MemberLink> | MemberLink,
+export function createMemberRpcRouter(resolve: MemberLinkResolver,
   options: MemberRouterOptions = {}): MemberRpcRouter {
   const { changed, knows } = options
   const control = new RoutedControl()
@@ -193,15 +200,15 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
        * is not narrowed).
        */
       const admit = async (environmentId: string, method: string, payload: Record<string, unknown>, reported?: readonly string[]): Promise<{ target: MemberLink; hops: number; allowed: ReadonlySet<string> | null }> => {
-        const linkTo = async (nextHop: string) => {
-          const link = await resolve(nextHop)
+        const linkTo = async (nextHop: string, caller: 'member' | 'paired') => {
+          const link = await resolve(nextHop, caller)
           if (link.environmentId !== nextHop) throw error('identity_conflict', 'Route reached another environment')
           return link
         }
         const member = memberNow()
         if (!member) {
           if (client.mesh === true || options.pairedClients !== true) throw notGranted(method)
-          return { target: await linkTo(environmentId), hops: 1, allowed: null }
+          return { target: await linkTo(environmentId, 'paired'), hops: 1, allowed: null }
         }
         const home = options.meshHome?.() ?? null
         const capability = authorizeMeshCall({ method, payload, grants: [] }).capability || method
@@ -224,7 +231,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
           if (method === 'invocation.wake' && !sendsInvocationWakeOn({ capability, grants: path.grants })) continue
           let target: MemberLink
           try {
-            target = await linkTo(path.nextHop)
+            target = await linkTo(path.nextHop, 'member')
           } catch (failure) {
             refusal = failure
             continue

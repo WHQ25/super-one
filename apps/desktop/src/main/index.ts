@@ -1619,7 +1619,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   setLegacyScheduleCancellation(sessionId => scheduledSendService.clear(sessionId))
   const environmentHost = getEnvironmentHost()
   nodeOwnsSchedules = connectionId => environmentHost.servesScheduledSends(connectionId)
-  phoneRpcRouter ??= createMemberRpcRouter(environmentId => environmentHost.phoneRouteTarget(environmentId), {
+  phoneRpcRouter ??= createMemberRpcRouter((environmentId, caller) => environmentHost.phoneRouteTarget(environmentId, caller), {
     changed: (resource, lease) => environmentHost.publishPhoneControl(resource, lease,
       lease?.delegate?.startsWith('phone:') ? { kind: 'phone', label: phoneLabel(lease.delegate.slice('phone:'.length)) } : null),
     meshHome: () => meshActiveDomain()?.nodeHome ?? null,

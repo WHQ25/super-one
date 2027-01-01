@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
@@ -9,7 +9,7 @@ import { addMeshMember, createMesh, rawPublicKeyFromPem } from '@superone/runtim
 import { meshOfferChains, writeMeshGrants } from '@superone/runtime/mesh/delegations'
 import { notifyMeshStepsRevoked } from '@superone/runtime/mesh/grant-watch'
 import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
-import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
+import type { ControlLease, ExecutionEnvironmentDescriptor, SessionLoadResult, SessionStreamFrame } from '@superone/shared/environment'
 import * as memberLinks from '@superone/runtime/mesh/member-links'
 import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { dropMeshPeerPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
@@ -19,6 +19,7 @@ import { normalizeNodeAgentSettings } from '@superone/runtime/settings'
 import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { createSimulatedTurnRunner } from '@superone/runtime/session'
 import { startNodeRuntime } from '../../../../../apps/cli/src/runtime'
+import { encryptedPhone } from '../node-host/encrypted-phone-test-fixtures'
 import { startTestDesktopNode } from '../node-host/node-host-test-fixtures'
 import { desktopNodeHostPaths } from '../node-host/paths'
 import { meshAgentRoutes } from './mesh-agent-routes'
@@ -52,7 +53,7 @@ function sharedServer() {
   const { nodeHome } = desktopNodeHostPaths(userDataDir)
   const mac = loadOrCreateIdentity(nodeHome)
   createMesh(nodeHome, { name: 'Mac', kind: 'desktop' })
-  const add = (name: string, kind: 'node' | 'desktop') => {
+  const add = (name: string, kind: 'node' | 'desktop' | 'phone') => {
     const home = join(root, name)
     const identity = loadOrCreateIdentity(home)
     const key = identity.publicKeyFingerprint
@@ -74,7 +75,7 @@ function sharedServer() {
     memberFingerprint: viewer.key, originMember: server.key, grants: enabled ? [{ capability: 'agent' }] : [],
   })).toEqual({ ok: true })
   share(true)
-  return { nodeHome, mac, viewer, server, userDataDir, root, connectServer, share }
+  return { nodeHome, mac, viewer, server, userDataDir, root, add, connectServer, share }
 }
 
 it('prefers a direct Agent link, falls back once, and ignores a late reply after withdrawal', async () => {
@@ -364,4 +365,70 @@ it('reads and writes a shared node\'s settings only once access is passed on', a
   await vi.waitFor(async () => expect(await listed()).toMatchObject({ manageable: true }), { timeout: 5000 })
   await host.patchRemoteAgentSettings(connectionId, { claude: { defaultEffort: 'high' } })
   expect(await host.getRemoteAgentSettings(connectionId)).toMatchObject({ claude: { defaultEffort: 'high' } })
+}, 25_000)
+
+it('lets a mesh phone use a device the desktop reaches only through the mesh, as far as it is passed on', async () => {
+  const { nodeHome, mac, server, userDataDir, root, add } = sharedServer()
+  const phone = add('Phone', 'phone')
+  installMeshDocument(server.home, readMeshDocument(nodeHome)!)
+  writeFileSync(join(server.home, 'config.json'), JSON.stringify({ agent: { experimentalMeshEnabled: true } }))
+  const node = await startNodeRuntime({
+    nodeHome: server.home, bindHost: '127.0.0.1', bindPort: 0, simulatedHarness: true,
+    turnRunner: createSimulatedTurnRunner({ chunks: ['a', 'b'], delayMs: 30 }),
+  })
+  cleanup.push(() => node.stop())
+
+  // The Mac has no pairing with the node: only its own mesh link.
+  setActiveMeshDomain({ nodeHome, memberFingerprint: mac.publicKeyFingerprint, experimentalMeshEnabled: () => true, inMesh: () => true, offered: () => [] })
+  const create = memberLinks.createMeshMemberLinks
+  vi.spyOn(memberLinks, 'createMeshMemberLinks').mockImplementation(options => create({
+    ...options,
+    routesOf: member => member.key === server.key
+      ? [{ id: 'node', relayLegs: 0, open: () => new WebSocket(node.server.url.replace(/^http/, 'ws') + '/ws') }]
+      : [],
+  }))
+  const macSide = new EnvironmentHost(join(root, 'mac-host'), { discoverLan: async () => [] })
+  cleanup.push(() => macSide.dispose())
+  await macSide.memberLinks.current()!.sync()
+  await vi.waitFor(async () => expect(await macSide.listEnvironments()).toContainEqual(
+    expect.objectContaining({ environmentId: server.environmentId, meshOnly: true, state: 'connected' })), { timeout: 5000 })
+  const macHost = await startTestDesktopNode({
+    userDataDir, projectDir: join(root, 'project'), listen: { bindPort: 0 },
+    mesh: {
+      rpcRouter: createMemberRpcRouter((id, caller) => macSide.phoneRouteTarget(id, caller), { meshHome: () => nodeHome, pairedClients: true }),
+      agentSettings: () => normalizeNodeAgentSettings({ experimentalMeshEnabled: true }),
+    },
+  })
+  cleanup.push(macHost.close)
+  const { environmentId } = server
+  const projectDir = join(root, 'node-project')
+  mkdirSync(projectDir)
+  const open = (deviceId: string, member?: string) => encryptedPhone(cleanup, macHost.host.domain, 'lan', deviceId, [], {}, member)
+  const member = await open('member', phone.key)
+  const paired = await open('paired')
+  const projects = (client: typeof member) => client.rpc('project.list', {}, { environmentId })
+  const passOn = (capabilities: string[]) => expect(writeMeshGrants(nodeHome, {
+    memberFingerprint: phone.key, originMember: server.key, grants: capabilities.map(capability => ({ capability })),
+  })).toEqual({ ok: true })
+
+  await expect(projects(member)).rejects.toMatchObject({ code: 'forbidden' })
+  passOn(['agent'])
+  await expect(projects(member)).resolves.toEqual([])
+  // What another member grants this desktop is not part of a phone's pairing with it.
+  await expect(projects(paired)).rejects.toMatchObject({ code: 'forbidden' })
+
+  const { projectId } = await member.rpc<{ projectId: string }>('project.open', { path: projectDir }, { environmentId })
+  const { sessionId } = await member.rpc<{ sessionId: string }>('session.create', { projectId, harnessId: 'claude' }, { environmentId })
+  const loaded = await member.rpc<SessionLoadResult>('session.load', { sessionId }, { environmentId })
+  const frames: SessionStreamFrame[] = []
+  await member.subscribeTopics({
+    afterSequence: loaded.cursor.sequence, epoch: loaded.cursor.epoch, versions: { [sessionId]: loaded.cursor.version },
+    topics: [{ kind: 'session', environmentId, sessionId }],
+  }, { onFrame: frame => frames.push(frame), onEnd: vi.fn() })
+  const lease = await member.rpc<ControlLease>('session.acquireControl', { sessionId, ttlMs: 60_000 }, { environmentId })
+  await member.rpc('session.send', { sessionId, leaseId: lease.leaseId, generation: lease.generation, text: 'go', clientMessageId: 'u1' }, { environmentId })
+  await vi.waitFor(() => expect(JSON.stringify(frames)).toContain('message_complete'), { timeout: 5000 })
+
+  passOn([])
+  await expect(projects(member)).rejects.toMatchObject({ code: 'forbidden' })
 }, 25_000)

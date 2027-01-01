@@ -548,9 +548,9 @@ export class EnvironmentHost {
     return this.registry.get(environmentId)
   }
 
-  /** A paired phone may route only to a canonical, currently connected configured environment. */
+  /** Shows who controls a session on a node through this desktop. */
   private readonly routedPhonePresence = new RoutedControlPresence(environmentId => {
-    const target = this.phoneRouteTarget(environmentId)
+    const target = this.routeTarget(environmentId)
     const known = this.connections.listKnown().find(item => item.environmentId === environmentId)!
     return { client: target.client, projectKey: path => remoteProjectKey(known.connectionId, path) }
   }, event => this.agentEventSink?.(event), error => logMain('warn', `[routed-control] ${String(error)}`))
@@ -584,12 +584,21 @@ export class EnvironmentHost {
     return paths
   }
 
-  phoneRouteTarget(environmentId: string) {
-    const { known, client } = this.connectedClient(environmentId)
-    // A pairing with this desktop does not confer its grants on another desktop.
-    if (isMeshEnvironment(known.connectionId)) {
-      throw Object.assign(new Error('This member requires a direct Mesh grant'), { code: 'forbidden' })
+  /**
+   * Where the member router sends a phone's or a member's call. A pairing with this desktop does not confer
+   * what other members grant this desktop, so an environment held only through the mesh is for a caller the
+   * router admitted as a `member`, by what this desktop passes on to it.
+   */
+  phoneRouteTarget(environmentId: string, caller: 'member' | 'paired' = 'paired') {
+    const { known } = this.connectedClient(environmentId)
+    if (caller !== 'member' && isMeshEnvironment(known.connectionId)) {
+      throw Object.assign(new Error('This device is shared through the mesh. Join the mesh on this phone, then pass the device on to it.'), { code: 'forbidden' })
     }
+    return this.routeTarget(environmentId)
+  }
+
+  private routeTarget(environmentId: string) {
+    const { known, client } = this.connectedClient(environmentId)
     // A rejoin after the node came back reads its cut over the connection of that time.
     const join = (input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers) =>
       this.topicFollower(known.connectionId, this.connectedClient(environmentId).client, environmentId)(input, handlers)

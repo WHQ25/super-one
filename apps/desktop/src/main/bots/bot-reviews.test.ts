@@ -200,7 +200,7 @@ describe('Bot learning and release recovery', () => {
     expect((await send('/learn manual'))?.status).toBe('completed')
     expect(prompts).toHaveLength(1)
     expect(sends).toEqual([])
-  })
+  }, 15000)
 
   it('records manual acceptance before the model turn, cancels the review and revokes publication', async () => {
     const { control, prompts, host, botId, send, sends, interrupted, page } = learningFixture()

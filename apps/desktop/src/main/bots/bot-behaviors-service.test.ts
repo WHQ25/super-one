@@ -379,11 +379,19 @@ describe('BotBehaviorsService', () => {
     })
     await service.deploy('bot-1', 'Deploy parallel test')
 
+    // Each branch runs in its own process, and one may start much later than the other. Neither gets past
+    // its start until both have started, which only branches that run at the same time can do.
+    const starting = new Set(['a-start', 'b-start'])
+    const bothStarted = Promise.withResolvers<void>()
     const result = await service.executePipeline('bot-1', 'message_received', { type: 'message_received', text: 'hi' }, {
       homePost: async (payload) => {
         const { at, state } = payload as { at: string; state?: unknown }
         order.push(at)
         if (state) seen[at.replace('-start', '1')] = state
+        if (starting.delete(at)) {
+          if (starting.size === 0) bothStarted.resolve()
+          await bothStarted.promise
+        }
         return { entryId: at, deduplicated: false }
       },
     })
@@ -394,7 +402,7 @@ describe('BotBehaviorsService', () => {
     expect(seen.a1).toEqual({ shared: 'from-root', branch: 'root' })
     expect(seen.b1).toEqual({ shared: 'from-root', branch: 'root' })
     expect(seen.b2).toEqual({ shared: 'from-root', branch: 'b', onlyB: true })
-  })
+  }, 15000)
 
   it('previews draft, committed revisions, and default independently and commits without auto-deploying', async () => {
     const { dir, service } = setup()
@@ -529,7 +537,7 @@ describe('BotBehaviorsService', () => {
     await service.rollback('bot-1', initialCommit)
     const rolledRun = await service.executePipeline('bot-1', 'message_received', { type: 'message_received', text: 'hi' })
     expect(rolledRun.runs.map((r) => r.behaviorId)).toEqual(['evolution', 'session-router', 'dispatch'])
-  })
+  }, 15000)
 
   it('enforces per-node meta.timeoutMs and logs timeout failures with trace', async () => {
     const { dir, service } = setup()

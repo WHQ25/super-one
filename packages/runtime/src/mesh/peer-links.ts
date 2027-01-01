@@ -149,12 +149,20 @@ export function isDelegation(value: unknown): value is MeshDelegation {
     && typeof step.meshId === 'string' && typeof step.issuer === 'string' && typeof step.sig === 'string'
 }
 
-/** The chains of a report that verify on this host, as what the member passes to it. */
-function verifiedPaths(nodeHome: string, granter: string, raw: unknown): MeshHeldPath[] {
+/**
+ * The chains `granter` says it offers a member, this host by default, that
+ * verify here. A chain does not expire, so what another member holds counts
+ * only as just answered by the granter (`mesh.chainsFor`), never by its holder.
+ */
+export function verifiedPaths(
+  nodeHome: string,
+  granter: string,
+  raw: unknown,
+  self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint,
+): MeshHeldPath[] {
   if (!Array.isArray(raw) || raw.length === 0) return []
   const status = meshStatus(nodeHome)
   if (!status.inMesh || !status.meshId || !status.members) return []
-  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
   const verifier = nodeMeshVerifier()
   const held: MeshHeldPath[] = []
   for (const chain of raw.slice(0, MAX_REPORT_CHAINS)) {

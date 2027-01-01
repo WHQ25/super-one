@@ -22,6 +22,7 @@ import {
   resetMeshPeerLinksForTests,
   signMeshBind,
   unbindMeshClient,
+  verifiedPaths,
 } from './peer-links'
 import { rawPublicKeyFromPem, signMeshRecord } from './sign'
 import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from './store'
@@ -219,6 +220,26 @@ describe('passing a capability on with signed steps', () => {
     // the grant, and `access` from the provider's role as the mesh owner.
     expect(recordMeshPeerReport(provider.home, middle.key, { chains: result.host.chains }).held.map((path) => [path.origin, path.capability]))
       .toEqual([[middle.key, 'browser'], [middle.key, 'access']])
+  })
+
+  it('tells a member what another member holds through it, as the grants stand now', async () => {
+    const { provider, middle, consumer } = mesh('provider', 'middle', 'consumer')
+    writeMeshGrants(provider.home, { memberFingerprint: middle.key, grants: [{ capability: 'agent' }] })
+    report(provider, middle)
+    writeMeshGrants(middle.home, { memberFingerprint: consumer.key, originMember: provider.key, grants: [{ capability: 'agent' }] })
+    const ask = async (client: Partial<AuthenticatedClient>) => dispatchRpc('mesh.chainsFor', { member: consumer.key }, {
+      client: { clientSessionId: 'c', scopes: [...ALL_AUTH_SCOPES], devicePublicKeyFingerprint: 'device', devicePublicKeyPem: 'pem', ...client },
+      hooks: { experimentalMeshEnabled: () => true }, mesh: meshRpcPort(middle.home),
+    } as HostRpcContext)
+    const held = async () => verifiedPaths(provider.home, middle.key, ((await ask({})).result as { chains: unknown }).chains, consumer.key)
+    expect(await held()).toMatchObject([{ origin: provider.key, capability: 'agent', path: [provider.key, middle.key, consumer.key] }])
+    // A chain for one member is none for another.
+    expect(verifiedPaths(provider.home, middle.key, ((await ask({})).result as { chains: unknown }).chains)).toEqual([])
+
+    writeMeshGrants(middle.home, { memberFingerprint: consumer.key, originMember: provider.key, grants: [] })
+    expect(await held()).toEqual([])
+    // Only a member this host lets use `agent` may ask.
+    expect((await ask({ mesh: true, meshFingerprint: consumer.key })).error).toMatchObject({ code: 'forbidden' })
   })
 
   it('tells a bound paired client when its offers change, and drops its paths when the connection closes', () => {

@@ -235,8 +235,10 @@ const runHostAction: HostActionExecutor = async (
     return { outcome: 'failed', error: { code: 'forbidden', message: `${claimed.toolName} runs only for the session's controller` } }
   }
   // On an environment shared with this desktop the session's host is a member too, not a node paired here: it acts
-  // here only as far as this desktop grants it. Renaming, tagging or cleaning up its own session touches nothing here.
-  const sharedEnvironment = isMeshEnvironment(connectionId) && !REMOTE_SESSION_SCOPED_TOOLS.has(claimed.toolName)
+  // here only as far as this desktop grants it. Renaming, tagging or cleaning up its own session touches nothing here;
+  // a collaboration tool checks each machine it launches on itself, and the mailbox ones reach only its own peers.
+  const sharedEnvironment = isMeshEnvironment(connectionId)
+    && ![REMOTE_SESSION_SCOPED_TOOLS, NODE_SESSION_COLLAB_TOOLS, REMOTE_CHILD_MAILBOX_TOOLS].some((tools) => tools.has(claimed.toolName))
   if (claimed.meshGrants || memberConnection || sharedEnvironment) {
     const decision = claimed.meshGrants ? runTargetedTool({ tool: claimed.toolName, grants: claimed.meshGrants }) : { ok: true as const }
     if (!decision.ok) {

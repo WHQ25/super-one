@@ -435,6 +435,10 @@ describe('a tool run for another member', () => {
     await desktopHostActionExecutor(claimed({ toolName: 'session_rename', toolGroup: 'session', sessionId: 'node-session', args: { title: 'Shared' } }),
       new AbortController().signal, 'mesh-node')
     expect(envHost.renameSession).toHaveBeenCalled()
+    // Collaboration decides for each machine it launches on, and the mailbox serves only its own peers.
+    for (const tool of ['session_collab_list_agents', 'session_collab_retrieve']) {
+      expect(JSON.stringify(await run(tool, 'mesh-node'))).not.toContain('not granted')
+    }
   })
 
   it('runs no tool under a grant narrowed to part of its capability', async () => {

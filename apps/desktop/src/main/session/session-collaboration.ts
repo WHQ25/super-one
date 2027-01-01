@@ -58,6 +58,7 @@ import {
   type RemoteLinkPeer,
 } from './collaboration-remote'
 import { ensureRemoteEndpointRow } from './collaboration-remote-endpoint'
+import type { NodeAgentLaunchTarget } from './collaboration-mesh-check'
 import { codexLaunchPinsSpeed, resolveCodexServiceTier, toolResult } from './collaboration-host'
 import type { Session, SessionManager } from './types'
 import type { ProjectSnapshot } from '@superone/shared/environment'
@@ -664,7 +665,7 @@ async function confirmAndGrant(input: {
   remoteParent?: SessionAgentRemoteParent
   /** A launch whose `remote` names this machine runs here, in its planned checkout. */
   desktopEnvironmentId?: string
-  recheck?: () => string | null
+  recheck?: () => Promise<string | null>
 }) {
   const { launches, preapproved, signal } = input
   const needsReview = launches.filter((launch) => !preapproved.has(launch.launchId))
@@ -690,7 +691,8 @@ async function confirmAndGrant(input: {
   await assertRemoteLaunchConfigs(confirmed)
   // The re-check above waits on other machines: an action that ended meanwhile approves nothing.
   if (signal?.aborted) return toolResult({ status: 'cancelled' })
-  const refused = input.recheck?.()
+  const refused = await input.recheck?.()
+  if (signal?.aborted) return toolResult({ status: 'cancelled' })
   if (refused) return toolResult({ status: 'error', message: refused }, true)
   const granted = confirmed.map((launch) => desktopLaunch(launch, input.desktopEnvironmentId))
   return toolResult({
@@ -741,8 +743,8 @@ export async function requestNodeSessionAgents(input: {
   parent: NodeSessionParent
   args: RequestSessionAgentsArgs
   emitter: Required<HostConfirmEmitter>
-  /** Refusal of launches on `targets` running `harnesses`, or null. */
-  check: (targets: string[], harnesses: string[]) => string | null
+  /** Why these launches are refused now, or null. */
+  check: (launches: NodeAgentLaunchTarget[]) => Promise<string | null>
   signal?: AbortSignal
 }) {
   const { caller, parent, args } = input
@@ -764,9 +766,10 @@ export async function requestNodeSessionAgents(input: {
     }
     return { ...launch, environment: environmentId }
   }))
-  // A launch here needs only the caller's own `agent` grant, which `check` always requires.
-  const targets = resolved.map((launch) => launch.environment).filter((id) => id !== desktop?.environmentId)
-  const refused = input.check(targets, [])
+  const targets: NodeAgentLaunchTarget[] = resolved.map(({ environment }) => ({
+    environmentId: environment === desktop?.environmentId ? null : environment,
+  }))
+  const refused = await input.check(targets)
   if (refused) return toolResult({ status: 'error', message: refused }, true)
   const named = { ...args, launches: resolved }
   let facts: Promise<ParentRepoFacts> | undefined
@@ -774,10 +777,11 @@ export async function requestNodeSessionAgents(input: {
   const launches = normalizeLaunches(named, { id: caller.sessionId, launchCwd: null }, remotes)
   // What each launch runs: its agent's harness, or the harness of the session a link binds.
   const profiles = listSessionAgentProfiles()
-  const harnesses = launches.map((launch) => (launch.mode === 'link'
-    ? launch.peerHarnessId
-    : findSessionAgentProfile(profiles, launch.agentId)?.harnessId) ?? '').filter(Boolean)
-  const refusedHarness = input.check(targets, harnesses)
+  const running = launches.map((launch, index): NodeAgentLaunchTarget => {
+    const harness = launch.mode === 'link' ? launch.peerHarnessId : findSessionAgentProfile(profiles, launch.agentId)?.harnessId
+    return { ...targets[index]!, ...(harness ? { harness } : {}) }
+  })
+  const refusedHarness = await input.check(running)
   if (refusedHarness) return toolResult({ status: 'error', message: refusedHarness }, true)
   return confirmAndGrant({
     parentSessionId: caller.sessionId,
@@ -788,7 +792,7 @@ export async function requestNodeSessionAgents(input: {
     signal: input.signal,
     remoteParent: { environmentId: caller.environmentId, label: parent.label, projectPath: parent.project.path, title: parent.title },
     ...(desktop ? { desktopEnvironmentId: desktop.environmentId } : {}),
-    recheck: () => input.check(targets, harnesses),
+    recheck: () => input.check(running),
   })
 }
 

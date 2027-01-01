@@ -14,7 +14,7 @@ import { REMOTE_ENDPOINT_PROJECT_PREFIX } from '../db/remote-endpoint-project'
 import { findSessionAgentProfile, listSessionAgentProfiles } from './agent-profiles'
 import { errorResult, toolResult } from './collaboration-host'
 import { collaborationStore } from './collaboration-mailbox'
-import { checkNodeAgentLaunch } from './collaboration-mesh-check'
+import { nodeAgentLaunchCheck, type NodeAgentLaunchTarget } from './collaboration-mesh-check'
 import {
   connectedEnvironment,
   listRemoteAgentEnvironments,
@@ -90,27 +90,25 @@ function nodeConfirmEmitter(caller: NodeSessionCaller) {
 }
 
 /**
- * The machines a session on node `hostEnvironmentId` can launch on: this
- * desktop with its own profiles (the caller's `agent` grant here, checked
- * before any tool, covers it), and the other connected machines that each
- * accept `agent` from this desktop. Only the harnesses that grant admits are listed.
+ * The machines a session on node `hostEnvironmentId` can launch on, each with
+ * the harnesses it may run there: this desktop with its own profiles when it
+ * grants the node `agent`, and the other connected machines the node may use
+ * (`nodeAgentLaunchCheck`).
  */
 export async function nodeSessionAgentEnvironments(hostEnvironmentId: string): Promise<Awaited<ReturnType<typeof listRemoteAgentEnvironments>>> {
   const local = listSessionAgentProfiles()
+  const check = await nodeAgentLaunchCheck(hostEnvironmentId)
+  const admits = (launch: NodeAgentLaunchTarget) => check([launch]).ok
   const [desktop, remotes] = await Promise.all([
-    localCollabEnvironment(),
-    listRemoteAgentEnvironments(
-      local,
-      (environmentId) => environmentId !== hostEnvironmentId && checkNodeAgentLaunch(hostEnvironmentId, [environmentId]).ok,
-    ),
+    admits({ environmentId: null }) ? localCollabEnvironment() : undefined,
+    listRemoteAgentEnvironments(local, (environmentId) => environmentId !== hostEnvironmentId && admits({ environmentId })),
   ])
-  const admitted = new Map<string, boolean>()
-  const admits = (harnessId: string) => {
-    if (!admitted.has(harnessId)) admitted.set(harnessId, checkNodeAgentLaunch(hostEnvironmentId, [], [harnessId]).ok)
-    return admitted.get(harnessId)!
-  }
-  return (desktop ? [{ ...desktop, agents: local }, ...remotes] : remotes)
-    .map((env) => ({ ...env, agents: env.agents.filter((agent) => admits(agent.harnessId)) }))
+  const runnable = <T extends { harnessId: string }>(environmentId: string | null, agents: T[]) =>
+    agents.filter((agent) => admits({ environmentId, harness: agent.harnessId }))
+  return [
+    ...(desktop ? [{ ...desktop, agents: runnable(null, local) }] : []),
+    ...remotes.map((env) => ({ ...env, agents: runnable(env.environmentId, env.agents) })),
+  ]
 }
 
 /** The caller's machines to launch on, as `nodeSessionAgentEnvironments` lists them. */
@@ -135,7 +133,7 @@ async function listNodeSessionAgents(caller: NodeSessionCaller, args: { id?: str
 }
 
 /** The grant of `launchId` must be this caller's, and its machine and harness must still be accepted. */
-function checkStart(caller: NodeSessionCaller, args: SessionStartArgs): string | null {
+async function checkStart(caller: NodeSessionCaller, args: SessionStartArgs): Promise<string | null> {
   const launchId = typeof args.launchId === 'string' ? args.launchId.trim() : ''
   const grant = launchId ? collaborationStore().grantForLaunch(caller.sessionId, launchId) : null
   if (!grant) return null
@@ -145,7 +143,7 @@ function checkStart(caller: NodeSessionCaller, args: SessionStartArgs): string |
   const harness = grant.kind === 'link'
     ? config.peerHarnessId
     : findSessionAgentProfile(listSessionAgentProfiles(), grant.agent_id)?.harnessId ?? grant.agent_id.replace(/-base$/, '')
-  const decision = checkNodeAgentLaunch(caller.environmentId, target ? [target] : [], harness ? [harness] : [])
+  const decision = (await nodeAgentLaunchCheck(caller.environmentId))([{ environmentId: target ?? null, ...(harness ? { harness } : {}) }])
   return decision.ok ? null : decision.message
 }
 
@@ -162,7 +160,7 @@ export async function runNodeSessionCollabTool(
 ): Promise<ToolReply> {
   try {
     const { environmentId } = input
-    const decision = checkNodeAgentLaunch(environmentId)
+    const decision = (await nodeAgentLaunchCheck(environmentId))([])
     if (!decision.ok) return toolResult({ status: 'error', message: decision.message }, true)
     const caller: NodeSessionCaller = { ...input, environmentId: environmentId! }
     const mismatch = callerMismatch(caller)
@@ -176,14 +174,14 @@ export async function runNodeSessionCollabTool(
           parent: await describeNodeParent(caller),
           args: args as unknown as RequestSessionAgentsArgs,
           emitter: nodeConfirmEmitter(caller),
-          check: (targets, harnesses) => {
-            const result = checkNodeAgentLaunch(caller.environmentId, targets, harnesses)
+          check: async (launches) => {
+            const result = (await nodeAgentLaunchCheck(caller.environmentId))(launches)
             return result.ok ? null : result.message
           },
           ...(signal ? { signal } : {}),
         })
       case 'session_collab_start': {
-        const refused = checkStart(caller, args as unknown as SessionStartArgs)
+        const refused = await checkStart(caller, args as unknown as SessionStartArgs)
         if (refused) return toolResult({ status: 'error', message: refused }, true)
         return await startSessionAgent(caller.sessionId, args as unknown as SessionStartArgs, host)
       }

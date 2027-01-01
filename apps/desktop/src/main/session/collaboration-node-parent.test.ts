@@ -49,8 +49,9 @@ vi.mock('../git/worktree-ops', () => ({
   resolveMainWorktreeDir: async (cwd: string) => cwd,
 }))
 vi.mock('./collaboration-mesh-check', () => ({
-  checkNodeAgentLaunch: (caller: string | null, targets: readonly string[] = [], harnesses: readonly string[] = []) => {
-    const message = state.meshRefusal?.(caller, targets, harnesses) ?? null
+  nodeAgentLaunchCheck: async (caller: string | null) => (launches: ReadonlyArray<{ environmentId: string | null; harness?: string }>) => {
+    const targets = launches.flatMap((launch) => launch.environmentId ?? [])
+    const message = state.meshRefusal?.(caller, targets, launches.flatMap((launch) => launch.harness ?? [])) ?? null
     return message ? { ok: false, message } : { ok: true }
   },
 }))
@@ -74,7 +75,7 @@ import { collaborationWakeQueue, stopCollaborationWakes } from './collaboration-
 import { runRemoteChildMailboxTool } from './session-collaboration'
 import { sendSessionMessage } from './collaboration-messaging'
 import { wakeParentOfStoppedChild } from './collaboration-host'
-import { runNodeSessionCollabTool } from './collaboration-node-session'
+import { nodeSessionAgentEnvironments, runNodeSessionCollabTool } from './collaboration-node-session'
 import { continueRemoteChild } from './collaboration-remote-continuation'
 import { SESSION_AGENT_LAUNCHES_FIELD } from '@superone/shared/agent-types'
 
@@ -478,7 +479,10 @@ describe('a session on a node launching through this desktop', () => {
     state.meshRefusal = (_caller, targets) => (targets.includes('env-b') ? 'no' : null)
     expect(resultJson(await run('session_collab_list_agents', {})).environments.map((env: { environmentId: string }) => env.environmentId))
       .toEqual(['env-desk'])
-    // Without the caller's `agent` grant here, nothing is listed, this desktop included.
+    // Without the caller's `agent` grant here, only this desktop is left out.
+    state.meshRefusal = (_caller, targets) => (targets.length === 0 ? 'This desktop has not granted Node A Agent.' : null)
+    await expect(nodeSessionAgentEnvironments('env-a')).resolves.toMatchObject([{ environmentId: 'env-b', agents: [{ id: 'claude-base' }] }])
+    // A caller the mesh does not accept at all gets a refusal.
     state.meshRefusal = () => 'This desktop has not granted Node A Agent.'
     const refused = await run('session_collab_list_agents', {})
     expect(refused.isError).toBe(true)

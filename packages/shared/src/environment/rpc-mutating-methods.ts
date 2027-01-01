@@ -196,6 +196,23 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * Session writes a host takes from any client that may operate sessions,
+ * whoever controls the session: creating one, its list metadata, and rows or
+ * confirm cards another host adds. Clients send these without a lease, so a
+ * host that sends a call on must not ask for one either.
+ */
+export const LEASE_FREE_SESSION_WRITES: ReadonlySet<string> = new Set([
+  'session.create',
+  'session.rename',
+  'session.setTags',
+  'session.setUiFlags',
+  'session.cleanup',
+  'session.appendBotNotice',
+  'session.requestConfigConfirm',
+  'session.requestAgentsConfirm',
+])
+
+/**
  * Whether a call needs an idempotency key. `session.modUi` is mostly reads
  * (render, ask, attach); only its mutating ops (a press, a scroll) are keyed,
  * so a transport retry cannot run one twice.

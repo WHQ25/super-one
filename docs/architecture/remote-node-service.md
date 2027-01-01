@@ -1980,7 +1980,9 @@ decides only its own step, on every call
   widest page (500 rows).
 - Streams and control (topics, `session.load`, transcript windows, details,
   leases and fenced commands) reach one hop only. Over more hops they are
-  refused as `unavailable`; plain calls pass.
+  refused as `unavailable`; plain calls pass. Session writes the provider
+  takes without a lease (rename, tags, pin/hide/settle, cleanup:
+  `LEASE_FREE_SESSION_WRITES`) are plain calls here too.
 - Withdrawing a step, losing the chain behind it, or removing the provider
   closes what the member follows from that provider with `grant_revoked` for
   each subscription, and releases its delegated control there. The member's

@@ -30,6 +30,7 @@ import {
 import { createMultiHarnessRouter } from './session/harness-runners'
 import { createProductionTurnRunner } from './session/codex-turn-runner'
 import { HarnessManager } from './session/harness-manager'
+import { alignManagedHarnesses } from './session/harness-enable'
 import { CollaborationService } from './session/collaboration'
 import { WorkspaceWatchService } from '@superone/runtime/workspace/watch-service'
 import { WorkspaceTailWatchService } from '@superone/runtime/workspace/tail-watch-service'
@@ -617,6 +618,13 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       events.append(input)
     },
   })
+
+  // Not awaited: a download can take minutes, and sessions keep the installed runtime meanwhile.
+  if (!simulatedHarness) {
+    void alignManagedHarnesses(harnesses, providers).catch((err: unknown) => {
+      console.warn(`[harness] align failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
+  }
 
   writeFileSync(
     paths.runtimeJson,

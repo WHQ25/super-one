@@ -27,7 +27,7 @@ import {
   type NodeHarnessId,
 } from '@superone/shared/environment'
 import { resolveNodeHome, nodePaths } from '../config'
-import { resolveHarnessHomeRoot } from '@superone/runtime/harness'
+import { managedRuntimePin, resolveHarnessHomeRoot } from '@superone/runtime/harness'
 import { openNodeDatabase } from '../db/database'
 import { HarnessManager } from './harness-manager'
 import { probeHarnessReadiness } from './harness-runtime-ready'
@@ -634,6 +634,9 @@ function doctorOne(manager: HarnessManager, id: NodeHarnessId) {
   if (status.enabled && status.state === 'incompatible') {
     issues.push('incompatible')
   }
+  if (status.enabled && runtimePin(status)?.outdated) {
+    issues.push('runtime_outdated')
+  }
 
   return {
     id,
@@ -643,6 +646,11 @@ function doctorOne(manager: HarnessManager, id: NodeHarnessId) {
     installationPath: detail.installationPath,
     issues,
   }
+}
+
+function runtimePin(status: HarnessInstallationStatus) {
+  if (status.id !== 'claude' && status.id !== 'codex') return null
+  return managedRuntimePin(status.id, status.command, resolveHarnessHomeRoot())
 }
 
 function getShowDetail(manager: HarnessManager, id: NodeHarnessId): HarnessShowDetail {
@@ -659,7 +667,7 @@ function getShowDetail(manager: HarnessManager, id: NodeHarnessId): HarnessShowD
     lastProbedAt: row?.last_probed_at ?? null,
     installationPath: status.command ?? null,
     configSummary: buildPublicConfigSummary(id, row?.config_json ?? null, status),
-    requiredRuntimeVersion: requiredRuntimeVersion(id, manifest),
+    requiredRuntimeVersion: requiredRuntimeVersion(id, manifest) ?? runtimePin(status)?.required ?? null,
   }
 }
 

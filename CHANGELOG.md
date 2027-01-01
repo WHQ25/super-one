@@ -24,6 +24,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
+- Remote nodes: a node moves its Codex runtime to the version its CLI pins after an upgrade, so new models appear in the picker. The model list refreshes when the Codex binary changes, and a `codex` found on PATH follows later Codex updates (#522).
 - Mesh: shared agent environments show in the sidebar. Calls through a forwarding desktop use the verified provider, direct links replace borrowed routes, and Mesh can fill the catalog without remote node upgrades (#517).
 - Mesh: opening a session list no longer stalls desktop input. Mailbox ids are computed once, the sidebar pages before it loads session records, and project notices are coalesced (#519).
 - Session handoff: mobile rows no longer show a successor badge. The divider keeps even space above and below, and the predecessor title loads with the transcript.

@@ -72,6 +72,7 @@ The kernel in `packages/runtime/src/harness/`:
 | `enable.ts` | enable/disable orchestration, managed vs. external branch, `resolveExternalCommand` (PATH search) |
 | `managed-official.ts` | Pinned upstream versions (`OFFICIAL_CLAUDE_SDK_VERSION`, `OFFICIAL_CODEX_NPM_VERSION`) and platform package naming |
 | `managed-release.ts` | Release-manifest pins, SHA-256 verification, offline `releases/` installs |
+| `align.ts` | Move downloaded runtimes to the host's pin after a node upgrade (§7) |
 | `managed-layout.ts`, `home-path.ts` | Install root and versioned layout (§5) |
 | `managed-tarball-installer.ts`, `tarball-fetch.ts`, `resumable-download.ts` | R2 → npm tarball acquisition, Range-resumable download, extraction |
 | `cdn.ts`, `app-harness-pins.ts` | R2 object keys, channel manifests, per-app-version pins (§4) |
@@ -295,6 +296,18 @@ update unless each client installs its runtimes first. Three mechanisms cover it
    running app's pin (forced restart, wiped install, missing pins file), the
    blocking `harness-align` view (`HarnessAlignPage`) installs it before the main
    UI. When already aligned the gate is skipped without a flash.
+
+A CLI node has no UI to block. After it starts, `alignManagedHarnesses`
+(`packages/runtime/src/harness/align.ts`) installs the CLI's pin in the background
+for each enabled Claude/Codex runtime under `<harness root>/<id>/versions/`. The
+catalog row keeps its current runtime until the pin is on disk; a failed download
+is logged and tried again on the next start. Runtimes from `SUPERONE_*_BINARY`,
+PATH, the bundled Agent SDK or `--artifact` are left alone. `superone harness show`
+prints the pin as `requiredRuntime`, and `superone harness doctor` reports
+`runtime_outdated` while a runtime is behind it.
+
+On a node, `harness enable codex` prefers a `codex` on PATH over the pin and stores
+its launcher symlink, so updates made by the Codex installer apply to new sessions.
 
 External harnesses are never downloaded by onboarding, pre-fetch or alignment.
 

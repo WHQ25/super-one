@@ -18,7 +18,10 @@ import {
   NODE_HARNESS_IDS,
   type HarnessInstallationStatus,
 } from '@superone/shared/environment'
+import { OFFICIAL_CODEX_NPM_VERSION } from '@superone/runtime/harness'
 import { currentHostArch, currentHostPlatform } from './managed-harness-release'
+import { HarnessManager } from './harness-manager'
+import { openNodeDatabase } from '../db/database'
 import { nodePaths } from '../config'
 
 const dirs: string[] = []
@@ -236,6 +239,28 @@ describe('harness CLI (Stage 2)', () => {
       }
     },
   )
+
+  it('show and doctor report a managed runtime behind the CLI pin', async () => {
+    const home = withNodeHome()
+    vi.stubEnv('SUPERONE_CODEX_NPM_VERSION', '')
+    const db = openNodeDatabase(nodePaths(home).stateDb)
+    new HarnessManager(db).update('codex', {
+      enabled: true,
+      state: 'ready',
+      command: join(harnessHomeOf(home), 'codex', 'versions', '0.1.0', 'bin', 'codex'),
+      runtimeVersion: '0.1.0',
+    })
+    db.close()
+
+    const show = await runHarnessCli(['show', 'codex', '--json'])
+    expect(show.json).toMatchObject({
+      runtimeVersion: '0.1.0',
+      requiredRuntimeVersion: OFFICIAL_CODEX_NPM_VERSION,
+    })
+    const doctor = await runHarnessCli(['doctor', 'codex', '--json'])
+    expect(doctor.ok).toBe(false)
+    expect(JSON.stringify(doctor.json)).toContain('runtime_outdated')
+  })
 
   it('repair restores a corrupted managed payload', async () => {
     const home = withNodeHome()

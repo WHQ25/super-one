@@ -1961,7 +1961,9 @@ decides only its own step, on every call
   call is taken.
 - A target outside the roster has no chain; only `*` reaches it. A paired
   client that is no mesh member routes only on a host whose pairing is the
-  authorization (a desktop's paired phones). `mesh.*` is never sent on.
+  authorization (a desktop's paired phones), and only to what that host is
+  paired with: an environment it holds only through the mesh takes a member the
+  host passes it on to. `mesh.*` is never sent on.
 - A host that sends a member's call on names that member in the envelope's
   `reported` list, after whatever the member itself reported, so the list
   reads first caller first. The provider logs its direct caller, which it

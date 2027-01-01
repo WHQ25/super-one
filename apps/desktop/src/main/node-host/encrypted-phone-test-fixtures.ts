@@ -4,7 +4,8 @@ import { LINK_CHANNEL_FRAME, openLinkFrame, sealLinkFrame } from '@superone/rela
 import { openPhoneConnection, type PhoneConnection } from './phone-endpoint'
 import type { DesktopDomain } from './desktop-domain'
 
-export async function encryptedPhone(cleanup: Array<() => void>, domain: DesktopDomain, route: 'lan' | 'relay', deviceId: string, events: unknown[][] = [], hooks: NonNullable<ConstructorParameters<typeof RelayClient>[0]> = {}) {
+/** `member`: roster key of a phone that is in the desktop's mesh; without it the phone is only paired. */
+export async function encryptedPhone(cleanup: Array<() => void>, domain: DesktopDomain, route: 'lan' | 'relay', deviceId: string, events: unknown[][] = [], hooks: NonNullable<ConstructorParameters<typeof RelayClient>[0]> = {}, member?: string) {
   const credential = issueChannelCredential('aa'.repeat(32), `test-phone-key-${deviceId}`)
   let accepted: ReturnType<typeof acceptClientHello>
   let channel: SecureChannel
@@ -22,7 +23,7 @@ export async function encryptedPhone(cleanup: Array<() => void>, domain: Desktop
       } else if (envelope.type === LINK_CHANNEL_FRAME && envelope.msg?.type === 'channel_proof') {
         channel = accepted.finish(envelope.msg)
         connection = openPhoneConnection(domain, {
-          deviceId, keyId: credential.keyId, transport: route, buffered: () => 0,
+          deviceId, keyId: member ? `mesh:${member}` : credential.keyId, transport: route, buffered: () => 0,
           write: (frame) => emit({ type: 'terminal', data: sealLinkFrame(channel, { t: 'rpc' }, frame) }),
           close: () => socket.onclose?.(),
         })

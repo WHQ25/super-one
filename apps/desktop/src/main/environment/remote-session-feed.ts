@@ -7,6 +7,8 @@ import { RemoteTopicFollowers, type RemoteTopicStream } from './remote-topic-fol
 export interface RemoteSessionFeedSource {
   /** The node's durable head now: the stream starts after it. */
   head(): Promise<string>
+  /** Runs before the stream names a session, where the far side only streams sessions this connection has loaded. */
+  prepare?(sessionId: string): Promise<unknown>
   subscribe(
     afterSequence: string,
     signal: AbortSignal,
@@ -112,6 +114,12 @@ export class RemoteSessionFeed {
   /** Follows a session above the version `barrier` returns, read once the stream carries the session. */
   async follow(sessionId: string, listener: RemoteSessionListener, barrier: () => Promise<number>): Promise<() => void> {
     if (this.failure) throw this.failure
+    // Before the session joins `topics()`: one refused topic refuses the whole stream, the session list with it.
+    if (this.source.prepare && !this.followers.has(sessionId)) {
+      await this.source.prepare(sessionId)
+      if (this.failure) throw this.failure
+      if (this.abort.signal.aborted) throw new Error('session feed closed')
+    }
     let set = this.followers.get(sessionId)
     const added = !set
     if (!set) this.followers.set(sessionId, set = new Set())

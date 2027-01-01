@@ -1989,6 +1989,13 @@ decides only its own step, on every call
   connection and what it reaches from other providers stay. While the link
   to the member that passes a capability on is closed, nothing is withdrawn
   and calls through it answer `unavailable`.
+- A desktop following a provider through the router ends the named subscription on
+  `grant_revoked` and subscribes again, and keeps retrying while the answer
+  is `unavailable`. It loads a session before its topic joins the stream,
+  since the host forwards only sessions the connection has loaded.
+- The provider's settings need `access`, passed on by name. Without it the
+  desktop lists the environment with `manageable: false`, and Settings says
+  so instead of reading them.
 
 A CLI node serving a phone entry handles `session.restore`, `session.list`,
 `session.send` and `session.attachment` in
@@ -2167,8 +2174,8 @@ tunnels and Host Actions behave as on a paired node.
 - Taking a step back, narrowing either grant, removing the member or losing
   the pairing closes the consumer's connection with `4003`; it may connect
   again on what is left. The consumer
-  holds the scopes of a mesh client. It has no admin credential, so
-  `settings.get` and `mesh.grants.list` are refused.
+  has no admin credential: `settings.get` and the provider's other settings
+  are refused unless `access` is passed on by name.
 - The reply to `mesh.offers` names the providers the member can carry a
   connection to (`carried`) and those it still passes on but cannot reach now
   (`away`). An `away` environment stays in the list as disconnected and is

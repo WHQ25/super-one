@@ -72,6 +72,7 @@ import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { EnvironmentRegistryImpl } from './environment-registry'
 import { ArtifactTransferService } from './artifact-transfer-service'
 import { meshDesktopCatalog } from './mesh-desktop-catalog'
+import { MeshEnvironmentClient } from './mesh-environment-client'
 import { isMeshEnvironment } from './mesh-environment-id'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
@@ -153,7 +154,7 @@ import {
   recordPendingDraftFailure,
 } from '../db/db-drafts'
 import { flushPendingDraftItem } from '../pending-draft-flush'
-import { RemoteEnvironmentGateway } from './remote-environment-gateway'
+import { isRouteUnavailable, RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { MemberInvocations } from './member-invocations'
 import { DesktopMemberLinks } from './desktop-member-links'
 import type { NamedInvocation } from '@superone/runtime/mesh/target'
@@ -277,6 +278,7 @@ function settledPageFromRpc(raw: unknown): { sessions: unknown[]; total: number 
 
 /** How long after a resume / network wake a reused tunnel counts as suspect. */
 const LIFECYCLE_WAKE_WINDOW_MS = 30_000
+const SESSION_LIST_WATCH_RETRY_MS = 1_000
 
 /** A peer desktop downloads a full app build before it restarts. */
 const PEER_DESKTOP_UPDATE_TIMEOUT_MS = 30 * 60_000
@@ -2054,8 +2056,12 @@ export class EnvironmentHost {
     if (existing && (!existing.hasFailed() || this.remoteDrainBlock(connectionId) !== null)) return existing
     if (existing?.hasFailed()) this.replaceFailedSessionFeed(connectionId)
     const { gateway, environmentId } = this.resolveRemote(connectionId)
+    const meshClient = this.connections.meshEnvironments.get(connectionId)?.live?.client
+    const routed = meshClient instanceof MeshEnvironmentClient && meshClient.routed
     const feed = new RemoteSessionFeed({
       head: () => gateway.eventHeadSequence(),
+      // The member router streams a session only after this connection loaded it.
+      ...(routed ? { prepare: (sessionId: string) => gateway.sessions.load!({ session: { environmentId, sessionId }, limit: 1 }) } : {}),
       subscribe: (afterSequence, signal, { interest, onResnapshot, onRealign, onFrame, onTerminal, onDraft, onTopic, onUpdateQueued }) => gateway.subscribeEvents({
         environmentId,
         afterSequence,
@@ -2239,7 +2245,8 @@ export class EnvironmentHost {
     if (!summaries) this.remoteSummaries.set(connectionId, summaries = new Map())
     let scheduledIds = this.remoteScheduleIds.get(connectionId)
     if (!scheduledIds) this.remoteScheduleIds.set(connectionId, scheduledIds = new Set())
-    this.feedFor(connectionId).observe(remoteListObserver(connectionId, summaries, {
+    const feed = this.feedFor(connectionId)
+    feed.observe(remoteListObserver(connectionId, summaries, {
       sessionListChanged: (projectKey) => {
         for (const listener of [...this.sessionListListeners]) listener(connectionId, projectKey)
       },
@@ -2263,7 +2270,15 @@ export class EnvironmentHost {
         // A completion landing in a session on screen here is read as it lands.
         if (this.remoteSessionOnScreen(connectionId, event.activity.sessionId)) void this.reportSeen(connectionId, event.activity).catch(() => {})
       },
-    }, scheduledIds)).catch(() => { this.watchedSessionLists.delete(connectionId) })
+    }, scheduledIds)).catch((err: unknown) => {
+      if (this.sessionFeeds.get(connectionId) !== feed) return
+      this.watchedSessionLists.delete(connectionId)
+      // The connection to a forwarding member stays up while its own link is down, so no status change retries this.
+      if (!isRouteUnavailable(err)) return
+      setTimeout(() => {
+        if (this.sessionFeeds.get(connectionId) === feed && this.connections.isConnected(connectionId)) this.watchSessionList(connectionId)
+      }, SESSION_LIST_WATCH_RETRY_MS).unref?.()
+    })
   }
 
   /** Calls `onEvent` as each event of a remote session is pushed, without mapping it for the chat. */

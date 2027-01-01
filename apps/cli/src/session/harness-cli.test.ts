@@ -7,11 +7,12 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runHarnessCli } from './harness-cli'
 import {
   NODE_HARNESS_IDS,
@@ -27,6 +28,7 @@ const prevCli = process.env.SUPERONE_CLI_VERSION
 const prevCodexHome = process.env.CODEX_HOME
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   if (prevHome === undefined) delete process.env.SUPERONE_NODE_HOME
   else process.env.SUPERONE_NODE_HOME = prevHome
   if (prevHarnessHome === undefined) delete process.env.SUPERONE_HARNESS_HOME
@@ -209,6 +211,31 @@ describe('harness CLI (Stage 2)', () => {
     expect(loggedIn.ok).toBe(true)
     expect((loggedIn.json as HarnessInstallationStatus).state).toBe('ready')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'enable codex from PATH follows the launcher symlink and records its version',
+    async () => {
+      const home = withNodeHome()
+      const launcher = join(home, 'bin', 'codex')
+      mkdirSync(join(home, 'bin'))
+      const pointLauncherAt = (version: string) => {
+        const release = join(home, 'releases', version)
+        mkdirSync(release, { recursive: true })
+        writeFileSync(join(release, 'codex'), `#!/bin/sh\necho codex-cli ${version}\n`)
+        chmodSync(join(release, 'codex'), 0o755)
+        rmSync(launcher, { force: true })
+        symlinkSync(join(release, 'codex'), launcher)
+      }
+      vi.stubEnv('PATH', join(home, 'bin'))
+      vi.stubEnv('SUPERONE_CODEX_BINARY', '')
+
+      for (const version of ['1.2.3', '1.3.0']) {
+        pointLauncherAt(version)
+        const enabled = await runHarnessCli(['enable', 'codex', '--json'])
+        expect(enabled.json).toMatchObject({ command: launcher, runtimeVersion: version })
+      }
+    },
+  )
 
   it('repair restores a corrupted managed payload', async () => {
     const home = withNodeHome()

@@ -108,6 +108,7 @@ const CLI_CAPABILITY_FLAGS: HostCapabilityFlags = {
   // yet — streaming rows are reconciled to interrupted (see SessionRuntime).
   turnReattach: false,
   hostActionV1: true,
+  passedOnGrantsV1: true,
   botRoomTools: true,
   botPause: true,
   botExplicitHome: true,

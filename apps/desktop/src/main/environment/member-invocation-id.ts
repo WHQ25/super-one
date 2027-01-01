@@ -8,3 +8,7 @@ const PREFIX = 'member:'
 export const memberInvocationId = (environmentId: string): string => `${PREFIX}${environmentId}`
 
 export const isMemberInvocation = (connectionId: string): boolean => connectionId.startsWith(PREFIX)
+
+/** The environment such a connection id names; null for any other id. */
+export const memberInvocationEnvironment = (connectionId: string): string | null =>
+  isMemberInvocation(connectionId) ? connectionId.slice(PREFIX.length) : null

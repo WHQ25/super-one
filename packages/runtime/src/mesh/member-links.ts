@@ -3,7 +3,7 @@ import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environmen
 import { loadOrCreateIdentity } from '../server/identity'
 import type { NodeSocket } from '../server/node-socket'
 import { createRelayNodeDialer } from '../server/relay-node-link'
-import { meshOfferChains } from './delegations'
+import { meshOfferChains, meshPassedOnSteps } from './delegations'
 import { watchMeshOffers } from './grant-watch'
 import { connectMeshMember, type MeshMemberConnection, type MeshMemberRefusal } from './member-client'
 import type { MemberLink } from './member-router'
@@ -33,13 +33,16 @@ export async function exchangeMeshOffers(input: {
     granted: grantedToMember(input.nodeHome, key),
     chains: meshOfferChains(input.nodeHome, key),
     routes: knownMeshRouteHints(input.nodeHome),
-  }) as { host?: { chains?: unknown; routes?: unknown } } | null
+    passedOn: meshPassedOnSteps(input.nodeHome, key),
+  }) as { host?: { chains?: unknown; routes?: unknown; away?: unknown; carried?: unknown } } | null
   acceptMeshRouteHints(input.nodeHome, key, reply?.host?.routes)
   const row = (await input.descriptor()).members?.find((member) => member.key.toLowerCase() === key)
   return recordMeshPeerReport(input.nodeHome, key, {
     offered: row?.offered ?? [],
     granted: row?.callerGrants ?? [],
     chains: reply?.host?.chains ?? [],
+    away: reply?.host?.away,
+    carried: reply?.host?.carried,
   })
 }
 
@@ -283,6 +286,8 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     connection?.close()
   }
   const holdsFrom = (key: string) => (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
+    // A provider behind it is away, not withdrawn: this link is how the device hears that it is back.
+    || (meshPeerReport(nodeHome, key)?.away?.length ?? 0) > 0
     || meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === key)
   // What this device offers a member and where it says it is, without the signatures: a step with no stored row is signed anew each time it is read.
   const offersTo = (key: string) => JSON.stringify([

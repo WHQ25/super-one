@@ -238,7 +238,7 @@ export async function startTestDesktopNode(input: {
   userDataDir: string
   projectDir: string
   listen: DesktopNodeHostListen
-  mesh?: Pick<DesktopDomainDeps, 'rpcRouter' | 'agentSettings'>
+  mesh?: Pick<DesktopDomainDeps, 'rpcRouter' | 'agentSettings' | 'memberCarrier'>
 }) {
   execFileSync('git', ['init', '-q', input.projectDir])
   execFileSync('git', ['-C', input.projectDir, 'remote', 'add', 'origin', 'https://example.com/acme/app.git'])

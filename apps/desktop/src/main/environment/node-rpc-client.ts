@@ -13,6 +13,7 @@ import {
   type NodeSocketDialer,
   type SecureChannel,
 } from '@superone/runtime/server/secure-channel-client'
+import type { MeshChannelCredential } from '@superone/relay-client/mesh-channel'
 import { nodeWireCompression } from '@superone/runtime/server/wire-compression'
 import { RpcConnection, rpcWaitsForUser, type RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
@@ -37,10 +38,18 @@ type ChannelState = {
 export interface NodeRpcClientOptions {
   /** http(s) base URL, e.g. http://127.0.0.1:7788 */
   baseUrl: string
-  /** Obtain a fresh single-use WS ticket. */
-  getWsTicket: () => Promise<string>
+  /** Obtain a fresh single-use WS ticket. Every client but a `mesh` one has it. */
+  getWsTicket?: () => Promise<string>
   /** Device private key PEM for WS proof-of-possession. */
-  devicePrivateKeyPem: string
+  devicePrivateKeyPem?: string
+  /**
+   * Connects as a member of the node's mesh instead of as a paired device:
+   * the channel handshake proves the member key, and no ticket follows.
+   * Read for each dial, since it carries the roster as it is then.
+   */
+  mesh?: () => MeshChannelCredential
+  /** What the link is called where the dialer cannot tell: a connection another member carries. */
+  tier?: () => 'relay' | 'lan'
   expectedEnvironmentId?: string
   expectedNodePublicKeyFingerprint?: string
   /**
@@ -305,17 +314,17 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     if (this.closed || generation !== this.connectGeneration) {
       throw transportError('client closed')
     }
-    const channelCredential = this.opts.channel
+    const channelCredential = this.opts.mesh?.() ?? this.opts.channel
     // Header tickets are fetched before the socket. A channel node authenticates
     // on the socket itself once `channel_ready` says it can.
     let headerTicket: { ticket: string; ticketId: string; sig: string } | null = null
     if (!channelCredential) {
-      const ticket = await this.opts.getWsTicket()
+      const ticket = await this.wsTicket()
       if (this.closed || generation !== this.connectGeneration) {
         throw transportError('client closed')
       }
       const ticketId = ticket.split('.')[0] || ticket
-      headerTicket = { ticket, ticketId, sig: signWithDeviceKey(this.opts.devicePrivateKeyPem, ticketId) }
+      headerTicket = { ticket, ticketId, sig: this.ticketProof(ticketId) }
     } else if (this.closed || generation !== this.connectGeneration) {
       throw transportError('client closed')
     }
@@ -799,7 +808,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
 
   /** The link this client dials: a relay slot, or a socket of its own. */
   get tier(): 'relay' | 'lan' {
-    return this.dial ? 'relay' : 'lan'
+    return this.opts.tier?.() ?? (this.dial ? 'relay' : 'lan')
   }
 
   /**
@@ -885,6 +894,16 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     }
   }
 
+  private wsTicket(): Promise<string> {
+    if (!this.opts.getWsTicket) throw rpcResponseError('invalid_config', 'this connection has no pairing')
+    return this.opts.getWsTicket()
+  }
+
+  private ticketProof(ticketId: string): string {
+    if (!this.opts.devicePrivateKeyPem) throw rpcResponseError('invalid_config', 'this connection has no pairing')
+    return signWithDeviceKey(this.opts.devicePrivateKeyPem, ticketId)
+  }
+
   /** Pause the handshake slice around an old node's ticket fetch, then restart it. */
   private async fetchTicketOutsideHandshake<T>(
     handshake: { pauseHandshakeTimer(): void; restartHandshakeTimer(): void },
@@ -904,19 +923,21 @@ export class NodeRpcClient extends EnvironmentRpcClient {
    */
   private async attachThroughChannel(
     ws: NodeSocket,
-    credential: ChannelCredential,
+    credential: ChannelCredential | MeshChannelCredential,
     handshake: { pauseHandshakeTimer(): void; restartHandshakeTimer(): void; authSignal: AbortSignal },
   ): Promise<void> {
     let channel: SecureChannel
     let inlineAuth = false
+    let memberStatus: string | undefined
     try {
       const established = await establishSecureChannel(ws, credential, HANDSHAKE_TIMEOUT_MS)
       channel = established.channel
       inlineAuth = established.ready.inlineAuth === true
+      memberStatus = established.ready.status
     } catch (err) {
       const e = err as { code?: string; message?: string }
       // A wrong pairing secret needs user action, not a reconnect loop.
-      if (e.code === 'unauthorized') throw rpcResponseError('unauthorized', e.message || 'channel authentication failed')
+      if (e.code === 'unauthorized' && !this.opts.mesh) throw rpcResponseError('unauthorized', e.message || 'channel authentication failed')
       throw transportError(e.message || 'encrypted channel failed')
     }
     this.channels.set(ws, {
@@ -925,6 +946,11 @@ export class NodeRpcClient extends EnvironmentRpcClient {
       decoder: new WireDecoder(nodeWireCompression),
       framing: false,
     })
+    if (this.opts.mesh) {
+      // The node decides again on every dial: a suspension lifts, and a roster it just took may name this member.
+      if (memberStatus && memberStatus !== 'ok') throw transportError(`the node does not take this member: ${memberStatus}`)
+      return
+    }
     const authorize = inlineAuth ? this.opts.authorizeInline : undefined
     // An old node has no inline auth, so the ticket is minted on its own
     // channel. That round trip must not consume this socket's handshake budget.
@@ -934,9 +960,9 @@ export class NodeRpcClient extends EnvironmentRpcClient {
           timeoutMs: CHANNEL_CONNECT_TIMEOUT_MS,
           signal: handshake.authSignal,
         }))
-      : await this.fetchTicketOutsideHandshake(handshake, () => this.opts.getWsTicket())
+      : await this.fetchTicketOutsideHandshake(handshake, () => this.wsTicket())
     const ticketId = ticket.split('.')[0] || ticket
-    const sig = signWithDeviceKey(this.opts.devicePrivateKeyPem, ticketId)
+    const sig = this.ticketProof(ticketId)
     const requestId = randomUUID()
     await new Promise<void>((resolve, reject) => {
       const onAttach = (raw: WebSocket.RawData) => {

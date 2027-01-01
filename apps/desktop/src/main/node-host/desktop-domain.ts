@@ -64,6 +64,9 @@ import { usageLog } from '../agent/usage-log'
 import type { TerminalLeaseAuthority } from '../terminal/terminal-lease'
 import { controlHolderOf, type ControlHolderNames } from '../session/session-lease'
 import type { MemberRpcRouter } from '@superone/runtime/mesh/member-router'
+import { carryMemberTunnel } from '@superone/runtime/mesh/member-tunnel'
+import type { NodeSocket } from '@superone/runtime/server/node-socket'
+import type { TunnelStream } from '@superone/shared/environment/loopback-tunnel'
 import { repoIdentityOf } from './desktop-projects-port'
 import type { MiniAppRuntime } from '@superone/runtime/miniapp'
 import { createDesktopMiniAppRuntime } from './desktop-miniapps'
@@ -75,6 +78,7 @@ const DESKTOP_NODE_CAPABILITIES: HostCapabilityFlags = {
   hostActionV1: true,
   loopbackTunnelV1: true,
   loopbackH2ProxyV1: true,
+  passedOnGrantsV1: true,
 }
 
 /**
@@ -133,6 +137,13 @@ export interface DesktopDomainDeps {
   beforeDraftOpen?(draftId: string): Promise<void>
   topicNotices?: RpcContext['topicNotices']
   rpcRouter?: MemberRpcRouter
+  /** This desktop's paired environments, for a member that uses one over a connection of its own (`mesh/member-tunnel.ts`). */
+  memberCarrier?: {
+    /** Whether the member is connected here and admits others by this desktop's steps. */
+    carries(memberKey: string): boolean
+    /** Opens a socket to the environment, once it knows the steps this desktop passes on now. */
+    dial(environmentId: string): Promise<NodeSocket>
+  }
   /** What a client's project changes do beyond the registry, as the window applies them. */
   projectEdits?: DesktopProjectEdits
   /** Desktop methods beyond the shared families (`remote/phone-methods.ts`). */
@@ -189,7 +200,7 @@ export class DesktopDomain {
     private readonly context: DesktopRpcContext,
     private readonly domainRows: DesktopDomainDeps['rows'],
     private readonly domainSessions: NodeHostSessionManager,
-    private readonly phonePorts: Pick<DesktopDomainDeps, 'terminals' | 'drafts' | 'beforeDraftOpen' | 'phoneMethods' | 'catalog' | 'config' | 'resources' | 'codex' | 'projectEdits' | 'topicNotices' | 'rpcRouter'>,
+    private readonly phonePorts: Pick<DesktopDomainDeps, 'terminals' | 'drafts' | 'beforeDraftOpen' | 'phoneMethods' | 'catalog' | 'config' | 'resources' | 'codex' | 'projectEdits' | 'topicNotices' | 'rpcRouter' | 'memberCarrier'>,
     private readonly meshEnabled: () => boolean,
   ) {}
 
@@ -264,6 +275,7 @@ export class DesktopDomain {
         mesh: meshRpcPort(paths.nodeHome, {
           // An admin phone has this desktop join another mesh by itself.
           runMovedJoin: async (instruction) => (await import('./desktop-mesh-ipc')).runInstructedDesktopJoin(instruction),
+          carries: (memberKey) => deps.memberCarrier?.carries(memberKey) === true,
         }),
         ...(deps.agentSettings ? { agentSettings: deps.agentSettings } : {}),
         hooks: desktopRpcHooks(deps, paths.nodeHome),
@@ -294,7 +306,7 @@ export class DesktopDomain {
         },
         offered: () => hostOfferedCapabilities(context),
       })
-      return new DesktopDomain(db, events, identity, auth, leases, sessions, miniApps, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter }, () => deps.agentSettings?.().experimentalMeshEnabled === true)
+      return new DesktopDomain(db, events, identity, auth, leases, sessions, miniApps, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter, memberCarrier: deps.memberCarrier }, () => deps.agentSettings?.().experimentalMeshEnabled === true)
     } catch (err) {
       db.close()
       throw err
@@ -340,6 +352,16 @@ export class DesktopDomain {
   }
 
   openMemberRoute(client: import('@superone/runtime/server').AuthenticatedClient) { return this.phonePorts.rpcRouter?.open(client) }
+
+  /** Carries a member's own connection to an environment this desktop passes on to it. */
+  memberTunnel(caller: string) {
+    const carrier = this.phonePorts.memberCarrier
+    if (!carrier) return undefined
+    return (stream: TunnelStream, environmentId: string) => {
+      if (!this.experimentalMeshEnabled()) return stream.reset('forbidden')
+      carryMemberTunnel({ nodeHome: this.nodeHome, caller, environmentId, stream, dial: carrier.dial })
+    }
+  }
 
   /** A controller lost access (revoked, suspended, paused): its leases and draft grants end with it. */
   revokeClient(clientSessionId: string): void {

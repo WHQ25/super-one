@@ -51,6 +51,10 @@ export interface MeshPeerReport {
   granted: string[]
   /** What the member passes to this host with a verified chain: its own capabilities and those it holds from others. */
   held: MeshHeldPath[]
+  /** Members whose capabilities it passes to this host and cannot reach now: still granted, not withdrawn. */
+  away?: string[]
+  /** Members it can carry this host's own connection to (`member-tunnel.ts`). */
+  carried?: string[]
 }
 
 /** Bounds on one report, so a peer cannot make this host verify without limit. */
@@ -138,7 +142,7 @@ export function boundMeshClient(nodeHome: string, memberKey: string): string | n
   return links(nodeHome).clientByMember.get(lower(memberKey)) ?? null
 }
 
-function isDelegation(value: unknown): value is MeshDelegation {
+export function isDelegation(value: unknown): value is MeshDelegation {
   const step = value as Partial<MeshDelegation> | null
   return !!step && typeof step === 'object' && step.typ === 'delegation'
     && typeof step.from === 'string' && typeof step.to === 'string' && typeof step.capability === 'string'
@@ -210,10 +214,14 @@ function setHeldPaths(nodeHome: string, memberKey: string, report: MeshPeerRepor
   if (before.length !== after.length || before.some((key, index) => key !== after[index])) notifyMeshOffersChanged(nodeHome, memberKey)
 }
 
+const memberKeys = (list: unknown[]) => list.filter((item): item is string => typeof item === 'string').slice(0, MAX_REPORT_CHAINS).map(lower)
+
 export function recordMeshPeerReport(nodeHome: string, memberKey: string, raw: unknown): MeshPeerReport {
-  const body = (raw && typeof raw === 'object' ? raw : {}) as { offered?: unknown; granted?: unknown; chains?: unknown }
+  const body = (raw && typeof raw === 'object' ? raw : {}) as { offered?: unknown; granted?: unknown; chains?: unknown; away?: unknown; carried?: unknown }
   const key = lower(memberKey)
-  const report = { offered: capabilityList(body.offered), granted: capabilityList(body.granted), held: verifiedPaths(nodeHome, key, body.chains) }
+  const report = { offered: capabilityList(body.offered), granted: capabilityList(body.granted), held: verifiedPaths(nodeHome, key, body.chains),
+    ...(Array.isArray(body.away) ? { away: memberKeys(body.away) } : {}),
+    ...(Array.isArray(body.carried) ? { carried: memberKeys(body.carried) } : {}) }
   setHeldPaths(nodeHome, key, report)
   return report
 }
@@ -228,15 +236,19 @@ export function dropMeshPeerPaths(nodeHome: string, memberKey: string): void {
   if (report && report.held.length > 0) setHeldPaths(nodeHome, key, { ...report, held: [] }, false)
 }
 
-/** A client session closed: drop what its member passed to this host, unless the member has bound a newer session. */
-export function unbindMeshClient(nodeHome: string, clientSessionId: string): void {
+/**
+ * A client session closed: drop what its member passed to this host, unless
+ * the member has bound a newer session. Returns the member it dropped.
+ */
+export function unbindMeshClient(nodeHome: string, clientSessionId: string): string | null {
   const state = links(nodeHome)
   const member = state.memberByClient.get(clientSessionId)
-  if (!member) return
+  if (!member) return null
   state.memberByClient.delete(clientSessionId)
-  if (state.clientByMember.get(member) !== clientSessionId) return
+  if (state.clientByMember.get(member) !== clientSessionId) return null
   state.clientByMember.delete(member)
   dropMeshPeerPaths(nodeHome, member)
+  return member
 }
 
 export function meshPeerReport(nodeHome: string, memberKey: string): MeshPeerReport | null {

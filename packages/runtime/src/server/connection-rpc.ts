@@ -5,6 +5,7 @@ import {
 } from '@superone/shared/environment'
 import type { AuthenticatedClient } from './auth-service'
 import { ReceivedTunnelFrame, type ConnectionWire } from './connection-wire'
+import type { TunnelStream } from '@superone/shared/environment/loopback-tunnel'
 import { createLoopbackTunnelServer, type LoopbackTunnelServer } from './loopback-tunnel'
 import type { EventStreamHandle } from './event-stream'
 import type { NodeIdentity } from './identity'
@@ -58,6 +59,8 @@ export interface ConnectionRpcOptions<C extends NodeRpcRequestContext> {
    * that does not offer it: a stream is then refused as `forbidden`.
    */
   loopbackTunnel?: LoopbackTunnelPolicy
+  /** Carries this client's tunnel stream to another mesh member this host passes on (`mesh/member-tunnel.ts`). */
+  memberTunnel?: (stream: TunnelStream, environmentId: string) => void
 }
 
 /** What a host decides about loopback tunnel streams; read again for every stream. */
@@ -167,6 +170,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
           send: wire.tunnel,
           allowed: () => !opts.isRevoked(client.clientSessionId) && (opts.loopbackTunnel?.allowed(client) ?? false) && meshTunnelGranted(),
           blockedPorts: opts.loopbackTunnel?.blockedPorts,
+          member: opts.memberTunnel,
         })
         tunnel.receive(received.bytes)
         return

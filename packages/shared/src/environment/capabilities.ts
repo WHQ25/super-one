@@ -44,6 +44,13 @@ export interface EnvironmentCapabilities {
    */
   loopbackH2ProxyV1?: true
   /**
+   * A paired mesh member may report the steps by which it passes this host's
+   * capabilities on (`mesh.offers` `passedOn`), and this host admits their
+   * receivers over mesh channels of their own. Absent on hosts that predate
+   * it: a receiver's calls then go through that member one by one.
+   */
+  passedOnGrantsV1?: true
+  /**
    * A bot's own sessions here get `room_send` and `room_read`, answered by the
    * desktop the bot lives on (docs/features/bots.md §On a paired node). Absent
    * on hosts that predate them: a seat there reads only what its turn carries.

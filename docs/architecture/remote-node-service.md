@@ -2142,6 +2142,46 @@ held chain covers any more is marked and stays listed so it can be removed
 (`apps/desktop/src/main/node-host/mesh-devices-view.ts`,
 `MeshGrantsEditor.tsx`).
 
+**An environment shared through another member.** A desktop that is passed
+`agent` on a node, or on a desktop, uses it over a connection of its own,
+carried by the member in between. It gets the client a pairing gets
+(`NodeRpcClient`, the remote gateway, the connection supervisor), limited to
+what was passed on. So streams, recovery, transcript windows, loopback
+tunnels and Host Actions behave as on a paired node.
+
+- The consumer opens a tunnel stream `{ "member": <environmentId> }` on its
+  link to the member in between and runs its mesh channel to the provider
+  through it. The channel is sealed between those two: the member in between
+  moves frames, holds no keys and no lease, and serves nothing
+  (`packages/runtime/src/mesh/member-tunnel.ts`,
+  `apps/desktop/src/main/environment/mesh-tunnel-environment.ts`).
+- The provider admits the consumer by a step, not by a pairing. A desktop
+  reports the steps it signed for others (`passedOn`) in `mesh.offers` over
+  its bound pairing; no other connection may. The provider checks each
+  signature and admits a receiver to the step inside what it grants the
+  desktop that signed it, after its own limits
+  (`packages/runtime/src/mesh/passed-on-grants.ts`). It holds the steps in
+  memory while that pairing is connected.
+- Taking a step back, narrowing either grant, removing the member or losing
+  the pairing closes the consumer's connection with `4003`; it may connect
+  again on what is left. The consumer
+  holds the scopes of a mesh client. It has no admin credential, so
+  `settings.get` and `mesh.grants.list` are refused.
+- The reply to `mesh.offers` names the providers the member can carry a
+  connection to (`carried`) and those it still passes on but cannot reach now
+  (`away`). An `away` environment stays in the list as disconnected and is
+  reconnected, as a paired node is. This is not kept across an app restart.
+- The host of a shared environment runs a tool on the consumer's desktop only
+  as far as that desktop grants it. Renaming, tagging and cleaning up its own
+  session need no grant.
+- Only a provider one hop away is carried, and only for a desktop; one member
+  has at most 16 connections carried. The provider must report
+  `passedOnGrantsV1`. In every other case (an older version, a phone, more
+  hops) the member in between sends each call on through its router, as
+  described above. A routed desktop keeps one transcript window per session:
+  the router gives each its own holder at the provider and puts the holder
+  the desktop named back on the patches.
+
 **Whom a device decides for.** A device deals only with the members it
 gives something itself. In a chain S → A → M, S grants and takes back A's
 step, and only A grants or takes back M's; M reaches S only through A, and

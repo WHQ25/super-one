@@ -22,8 +22,12 @@ import {
 import { NodeCredentialStore, type NodeDeviceCredential } from './node-credential-store'
 import { NodeRpcClient, type NodeRoute } from './node-rpc-client'
 import type { ChannelCredential } from '@superone/runtime/server/secure-channel-client'
+import { dialWebSocket, type NodeSocket } from '@superone/runtime/server/node-socket'
 import { MeshAgentEnvironments } from './mesh-agent-environments'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
+import { probeNodeHealth } from './node-health-probe'
+
+export { isStillReading, WAKE_HEALTH_PROBE_TIMEOUT_MS, withDeadline } from './node-health-probe'
 
 export interface KnownEnvironmentRecord extends KnownEnvironment {
   /** Last known base URL (direct or forwarded). */
@@ -166,6 +170,13 @@ export class NodeConnectionManager {
     }
   }
 
+  /** A socket of its own to a connected environment, over the route its connection uses now. Nothing is sent on it here. */
+  openSocket(connectionId: string): NodeSocket {
+    const live = this.lives.get(connectionId)
+    if (!live?.client.connected || !live.route) throw Object.assign(new Error('environment is not connected'), { code: 'unavailable' })
+    return (live.route.dial ?? dialWebSocket)(`${live.route.baseUrl.replace(/\/$/, '').replace(/^http/, 'ws')}/ws`)
+  }
+
   /** Roster key of the environment behind a connection, connected or not. */
   nodeKeyOf(connectionId: string): string | null {
     return this.lives.get(connectionId)?.credential.nodePublicKeyFingerprint ?? null
@@ -179,7 +190,7 @@ export class NodeConnectionManager {
   /** Whether a connection currently has an open supervised socket. */
   isConnected(connectionId: string): boolean {
     const live = this.lives.get(connectionId)
-    if (!live) return this.meshEnvironments.get(connectionId)?.live?.client.connected === true
+    if (!live) return this.meshEnvironments.connected(connectionId)
     return live.client.connected === true && live.supervisor.getSnapshot().state === 'connected'
   }
 
@@ -321,11 +332,11 @@ export class NodeConnectionManager {
 
   /** Wake all live supervisors (resume / network online). */
   async wakeLiveConnections(reason: SupervisorWakeReason): Promise<void> {
-    const lives = [...this.lives.values()]
+    const supervisors = [...[...this.lives.values()].map((live) => live.supervisor), ...this.meshEnvironments.supervisors()]
     await Promise.all(
-      lives.map(async (live) => {
+      supervisors.map(async (supervisor) => {
         try {
-          await live.supervisor.wake(reason)
+          await supervisor.wake(reason)
         } catch {
           /* per-connection isolation */
         }
@@ -337,9 +348,8 @@ export class NodeConnectionManager {
     connectionId: string,
     opts?: { unblock?: boolean },
   ): Promise<RetryNowDisposition> {
-    const live = this.lives.get(connectionId)
-    if (!live) return 'disposed'
-    return live.supervisor.retryNow(opts)
+    const supervisor = this.lives.get(connectionId)?.supervisor ?? this.meshEnvironments.get(connectionId)?.live?.supervisor
+    return supervisor?.retryNow(opts) ?? 'disposed'
   }
 
   /**
@@ -442,6 +452,7 @@ export class NodeConnectionManager {
 
   disconnectAll(): void {
     for (const id of [...this.lives.keys()]) this.disconnect(id)
+    this.meshEnvironments.closeAll()
   }
 
   /**
@@ -835,25 +846,9 @@ export class NodeConnectionManager {
         const generation = supervisor.getSnapshot().generation
         const current = (): boolean =>
           supervisor.isCurrent(generation) && this.lives.get(credential.connectionId)?.client === client
-        let ok = false
-        const readAtStart = client.readProgress()
-        try {
-          if (credentialDirty) tryPersistCredential()
-          // After sleep or a network change a live node answers within a round
-          // trip; a socket left on the old network does not, and waiting out
-          // the regular RPC deadline only delays the re-dial.
-          const h = await withDeadline(
-            client.health(),
-            reason === 'health-probe' ? undefined : WAKE_HEALTH_PROBE_TIMEOUT_MS,
-          )
-          ok = h.ok === true
-        } catch {
-          // On a slow link the reply can sit behind a large frame past the
-          // deadline. A socket still reading bytes is live; the heartbeat keeps
-          // watching for one that goes silent.
-          return isStillReading(readAtStart, client.readProgress())
-        }
-        if (!ok) return false
+        if (credentialDirty) tryPersistCredential()
+        const health = await probeNodeHealth(client, reason)
+        if (health !== 'ok') return health === 'reading'
         // Off the LAN: make before break. A better route must carry a full
         // encrypted connection to this node before the working one is given
         // up; then the supervisor re-dials onto it and session cursors resume.
@@ -906,25 +901,6 @@ export class NodeConnectionManager {
 
     return gateway.getDescriptor()
   }
-}
-
-/** Health deadline for app-resume / network wakes (the periodic check keeps the RPC default). */
-export const WAKE_HEALTH_PROBE_TIMEOUT_MS = 5_000
-
-type ReadProgress = { socketId: number; bytes: number } | null
-
-/** True when the same socket read more bytes between the two marks. */
-export function isStillReading(start: ReadProgress, end: ReadProgress): boolean {
-  return start !== null && end !== null && start.socketId === end.socketId && end.bytes > start.bytes
-}
-
-export function withDeadline<T>(work: Promise<T>, timeoutMs: number | undefined): Promise<T> {
-  if (timeoutMs === undefined) return work
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`health probe timed out after ${timeoutMs}ms`)), timeoutMs)
-  })
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
 }
 
 /** Unauthenticated /health identity probe used before pairing/RPC. */

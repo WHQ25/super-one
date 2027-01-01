@@ -617,7 +617,7 @@ export type RpcExtensionDispatch = (
  * `methods`, derived from its ports and extensions, so the descriptor never
  * advertises a method the host cannot serve.
  */
-export type HostCapabilityFlags = Pick<EnvironmentCapabilities, 'coldSessionResume' | 'turnReattach' | 'hostActionV1' | 'loopbackTunnelV1' | 'loopbackH2ProxyV1' | 'botRoomTools' | 'botPause' | 'botExplicitHome'>
+export type HostCapabilityFlags = Pick<EnvironmentCapabilities, 'coldSessionResume' | 'turnReattach' | 'hostActionV1' | 'loopbackTunnelV1' | 'loopbackH2ProxyV1' | 'passedOnGrantsV1' | 'botRoomTools' | 'botPause' | 'botExplicitHome'>
 
 /**
  * Context of one node RPC. Each port family is optional: a host serves the
@@ -696,13 +696,22 @@ export interface RpcContext {
     move?(input: unknown): unknown
     listGrants(): unknown
     setGrants(input: unknown, writerFingerprint?: string): unknown
+    /** Everything that admits the member's calls here: its own grants, and what a member connected here passes on to it. */
     grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>
+    /** Only what this host grants the member itself. */
+    ownGrantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>
     /** Steps this host passes on to the member from other members, after this host's local limits. */
     passedOnTo?(fingerprint: string): Array<{ capability: string; originMember: string; scope?: Record<string, unknown> | null }>
     /** Checks a `mesh.bind` proof for this client session; returns the member key it proves. */
     bind?(clientSessionId: string, proof: unknown): string
     /** Keeps what a bound member reports it offers and grants this host (`mesh.offers`). */
     recordPeerReport?(memberKey: string, report: unknown): import('../mesh/peer-links').MeshPeerReport
+    /** Keeps the steps a paired member says it passes on of this host's own capabilities; they end with its connection. */
+    recordPassedOnSteps?(memberKey: string, steps: unknown): void
+    /** Members whose capabilities this host passes on to this one and cannot reach now: nothing was withdrawn. */
+    awayOrigins?(memberKey: string): string[]
+    /** Members whose capabilities this host passes on to this one and can carry a connection of its own to. */
+    carriedOrigins?(memberKey: string): string[]
     /** What another member offers as this host sees it: its report and the chains held from it. */
     memberOffers?(memberKey: string): string[]
     /** The signed chains this host offers a member: its own capabilities and those it passes on. */

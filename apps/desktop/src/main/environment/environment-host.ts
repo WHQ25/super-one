@@ -3486,7 +3486,7 @@ export class EnvironmentHost {
     for (const known of this.connections.listKnown()) {
       const gateway = this.connections.getGateway(known.environmentId)
       const snapshot = this.connections.getSupervisor(known.connectionId)
-      const mesh = this.connections.meshEnvironments.get(known.connectionId)
+      const mesh = isMeshEnvironment(known.connectionId) ? this.connections.meshEnvironments.get(known.connectionId) : undefined
       // Capabilities come from the descriptor cached at connect. A list must
       // not dial environment.descriptor per call; an unreachable node stays
       // listed without those fields.
@@ -3529,9 +3529,7 @@ export class EnvironmentHost {
         ...(known.environmentAliases?.length ? { environmentAliases: known.environmentAliases } : {}),
         label: known.label,
         kind: 'remote',
-        ...(isMeshEnvironment(known.connectionId)
-          ? { meshOnly: true, manageable: mesh?.manageable === true, ...(mesh?.sharedBy ? { sharedBy: mesh.sharedBy } : {}) }
-          : {}),
+        ...(mesh ? { meshOnly: true, manageable: mesh.manageable, ...(mesh.sharedBy ? { sharedBy: mesh.sharedBy } : {}) } : {}),
         state,
         ...(typeof known.desired === 'boolean' ? { desired: known.desired } : {}),
         blockReason: snapshot?.blockReason,

@@ -15,7 +15,7 @@ import { isRunningChildSettleError, removeSession, setSessionFlags, setSessionRe
 import { canSettleSession } from '@/lib/session-menu-items'
 import { runSessionDelete, withSessionSettlePending } from '@/lib/session-action-pending'
 import { spawnChildTurnOpen } from '@/lib/spawn-child-turn'
-import { ACTIVE_SESSION_PAGE_SIZE, isListedSession } from '@/lib/session-list-ops'
+import { ACTIVE_SESSION_PAGE_SIZE, connectionIdForProjectKey, isListedSession } from '@/lib/session-list-ops'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { noteListedUnread, setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
@@ -90,7 +90,7 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
   const { t } = useTranslation()
   const [folderSessions, setFolderSessions] = useState<Record<string, SessionHistoryEntry[]>>({})
   const [loadingFolders, setLoadingFolders] = useState<Record<string, boolean>>({})
-  const [pinnedSessions, setPinnedSessions] = useState<PinnedSessionEntry[]>([])
+  const [pinsByHost, setPinsByHost] = useState<Record<string, PinnedSessionEntry[]>>({})
   const [settledByFolder, setSettledByFolder] = useState<Record<string, SettledFolderPage>>({})
   const folderSessionsRef = useRef(folderSessions)
   const folderHasMoreRef = useRef<Record<string, boolean>>({})
@@ -332,6 +332,7 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
           publishActive(folderPath, sessions, hasMore)
           pruneChildSessions(folderPath, sessions)
           await refreshLoadedChildren(folderPath)
+          if (request.invalidated) continue
           replaceSettledRef.current(folderPath)
           const unread: Array<{ folderPath: string; sessionId: string }> = []
           for (const session of sessions) {
@@ -402,41 +403,36 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
   }, [publishActive])
 
 
-  /**
-   * Which host the rows currently in `pinnedSessions` came from. Read only when
-   * a request resolves, so a slow node answering after the user switched away
-   * cannot paint its rows under another host's label.
-   */
-  const pinnedKey = (pinnedConnectionIds && pinnedConnectionIds.length > 0
-    ? pinnedConnectionIds
-    : [selectedHostConnectionId]
-  ).join('\n')
+  // Keep each host independent: a notice on one desktop must not read every
+  // other desktop's pins or wait for an offline host to answer.
+  const pinnedKey = (pinnedConnectionIds?.length ? pinnedConnectionIds : [selectedHostConnectionId]).join('\n')
   const pinnedHostRef = useRef(pinnedKey)
-  const refreshPinned = useCallback(() => {
-    const key = pinnedKey
-    const targets = key.split('\n').filter((id) => id.length > 0)
-    if (targets.length === 1) {
-      const connectionId = targets[0]!
-      window.environment
-        .listPinnedSessions(connectionId)
-        .then((rows) => {
-          if (pinnedHostRef.current !== key) return
-          setPinnedSessions(rows)
+  const pinnedFlights = useRef(new Map<string, { invalidated: boolean }>())
+  const pinnedSessions = useMemo(() => pinnedKey.split('\n').flatMap(id => pinsByHost[id] ?? []), [pinnedKey, pinsByHost])
+  const refreshPinned = useCallback((paths?: Iterable<string>) => {
+    const changed = paths && new Set(Array.from(paths, connectionIdForProjectKey))
+    for (const id of pinnedKey.split('\n')) {
+      if (!id || (changed && !changed.has(id))) continue
+      const pending = pinnedFlights.current.get(id)
+      if (pending) {
+        pending.invalidated = true
+        continue
+      }
+      const request = { invalidated: false }
+      pinnedFlights.current.set(id, request)
+      void (async () => {
+        for (;;) {
+          request.invalidated = false
+          const rows = await window.environment.listPinnedSessions(id).catch(() => [] as PinnedSessionEntry[])
+          if (pinnedFlights.current.get(id) !== request) return
+          if (request.invalidated) continue
+          pinnedFlights.current.delete(id)
+          setPinsByHost(prev => ({ ...prev, [id]: rows }))
           notePinnedUnread(rows)
-        })
-        .catch(() => {
-          if (pinnedHostRef.current === key) setPinnedSessions([])
-        })
-      return
+          return
+        }
+      })()
     }
-    void Promise.all(targets.map((connectionId) => (
-      window.environment.listPinnedSessions(connectionId).catch(() => [] as PinnedSessionEntry[])
-    ))).then((groups) => {
-      if (pinnedHostRef.current !== key) return
-      const rows = groups.flat()
-      setPinnedSessions(rows)
-      notePinnedUnread(rows)
-    })
   }, [pinnedKey])
 
   const publishSettled = useCallback((folderPath: string, page: SettledFolderPage) => {
@@ -520,13 +516,6 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
     })
   }, [publishSettled])
 
-  const refreshSettled = useCallback((folderPath?: string) => {
-    const folders = folderPath
-      ? [folderPath]
-      : [...new Set([...Object.keys(folderSessionsRef.current), ...Object.keys(settledByFolderRef.current)])]
-    for (const folder of folders) replaceSettled(folder)
-  }, [replaceSettled])
-
   const refreshFolderSessions = useCallback((folderPath: string) => {
     return loadFolderSessions(folderPath, 'refresh')
   }, [loadFolderSessions])
@@ -555,10 +544,11 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
   const [shownPinnedKey, setShownPinnedKey] = useState(pinnedKey)
   if (shownPinnedKey !== pinnedKey) {
     setShownPinnedKey(pinnedKey)
-    setPinnedSessions([])
+    setPinsByHost({})
     setSettledByFolder({})
   }
   useEffect(() => {
+    pinnedFlights.current.clear()
     pinnedHostRef.current = pinnedKey
     settledByFolderRef.current = {}
     refreshPinned()
@@ -600,29 +590,44 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
     }
     void loadFolderSessions(currentFolder, 'current')
   }, [currentFolder, currentActiveSid, sessionLive, loadFolderSessions])
+  // An active refresh already reloads its settled page. Only a snapshot
+  // without a project key invalidates every cached folder.
+  const refreshChanged = useEffectEvent((paths: Set<string>, all: boolean) => {
+    const loaded = new Set([...Object.keys(folderSessionsRef.current), ...inFlight.current.keys()])
+    if (currentFolder) loaded.add(currentFolder)
+    for (const folder of loaded) {
+      if (all || paths.has(folder)) void refreshFolderSessions(folder)
+    }
+    refreshPinned(all ? undefined : paths)
+    // A new collaboration child can register a project outside the open folders.
+    void useAppStore.getState().fetchRecentFolders()
+  })
   useEffect(() => {
-    return window.app.onSessionChanged((projectPath) => {
-      // A phone can create voice in another expanded project while desktop stays
-      // in its current chat. Refresh that cached list without switching chats.
-      if (projectPath) {
-        if (projectPath === currentFolder || folderSessionsRef.current[projectPath]) refreshFolderSessions(projectPath)
-      } else {
-        for (const folder of new Set([...Object.keys(folderSessionsRef.current), ...(currentFolder ? [currentFolder] : [])])) refreshFolderSessions(folder)
-      }
-      refreshPinned()
-      refreshSettled()
-      // A collaboration child pointed outside every open project registers its
-      // own — without this the new project row only appears after a restart.
-      void useAppStore.getState().fetchRecentFolders()
+    const paths = new Set<string>()
+    let all = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const unsubscribe = window.app.onSessionChanged((projectPath) => {
+      if (projectPath) paths.add(projectPath)
+      else all = true
+      // A fixed window also flushes under a continuous stream of notices.
+      timer ??= setTimeout(() => {
+        timer = undefined
+        refreshChanged(paths, all)
+        paths.clear()
+        all = false
+      }, 32)
     })
-  }, [currentFolder, refreshFolderSessions, refreshPinned, refreshSettled])
+    return () => {
+      clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [])
   const sessionListNonce = useAppStore((s) => s.sessionListNonce)
   // Only a nonce bump reloads; the folder and refreshers are read at that moment.
   const reloadForNonce = useEffectEvent(() => {
     if (!currentFolder) return
     refreshFolderSessions(currentFolder)
-    refreshPinned()
-    refreshSettled()
+    refreshPinned([currentFolder])
   })
   useEffect(() => {
     if (sessionListNonce === 0) return
@@ -631,7 +636,7 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
 
   const handlePinSession = useCallback(async (sessionId: string, pinned: boolean, folderPath: string) => {
     await setSessionFlags(folderPath, sessionId, { isPinned: pinned })
-    refreshPinned()
+    refreshPinned([folderPath])
     refreshFolderSessions(folderPath)
   }, [refreshPinned, refreshFolderSessions])
 
@@ -658,10 +663,9 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
         toast.error(isRunningChildSettleError(err) ? t('sidebar.contextMenu.settleBlocked') : (err instanceof Error ? err.message : String(err)))
       }
       await refreshFolderSessions(folderPath)
-      refreshPinned()
-      refreshSettled()
+      refreshPinned([folderPath])
     })
-  }, [applySettleSession, refreshFolderSessions, refreshPinned, refreshSettled, t])
+  }, [applySettleSession, refreshFolderSessions, refreshPinned, t])
 
   const handleSettleAllIdleSessions = useCallback(async (folderPathsInput: string | readonly string[]) => {
     const folderPaths = Array.from(new Set(
@@ -728,15 +732,14 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
       }
     }))
 
-    refreshPinned()
-    refreshSettled()
+    refreshPinned(folderPaths)
 
     if (firstError) {
       toast.error(firstError instanceof Error ? firstError.message : String(firstError))
     } else if (blockedCount > 0) {
       toast.error(t('sidebar.contextMenu.settleBlocked'))
     }
-  }, [applySettleSession, refreshFolderSessions, refreshPinned, refreshSettled, t])
+  }, [applySettleSession, refreshFolderSessions, refreshPinned, t])
 
   /** Drops a session the host has already deleted from the open chat, renderer memory and every list. */
   const dropDeletedSession = useCallback(async (target: { sessionId: string; folderPath: string }) => {
@@ -785,7 +788,10 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
       setFolderChildSessions((prev) => ({ ...prev, [target.folderPath]: nextChildren }))
       setFolderChildHasMore((prev) => ({ ...prev, [target.folderPath]: nextHasMore }))
     }
-    setPinnedSessions((prev) => prev.filter((s) => s.sessionId !== target.sessionId))
+    const host = connectionIdForProjectKey(target.folderPath)
+    setPinsByHost(prev => ({
+      ...prev, [host]: (prev[host] ?? []).filter(s => s.sessionId !== target.sessionId),
+    }))
     const settledPage = settledByFolderRef.current[target.folderPath]
     if (settledPage) {
       const sessions = settledPage.sessions.filter((session) => session.sessionId !== target.sessionId)
@@ -802,11 +808,8 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
       setSettledByFolder(nextSettled)
     }
     refreshFolderSessions(target.folderPath)
-    if (!remote) {
-      refreshPinned()
-      refreshSettled()
-    }
-  }, [refreshFolderSessions, refreshPinned, refreshSettled, resetSession, removeSessionFromMemory])
+    if (!remote) refreshPinned([target.folderPath])
+  }, [refreshFolderSessions, refreshPinned, resetSession, removeSessionFromMemory])
 
   /** Every delete entry point (confirm dialog, skip-confirm menu item) lands here, so it owns the error toast. */
   const executeDeleteSession = useCallback(async (target: { sessionId: string; folderPath: string }) => {

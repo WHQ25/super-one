@@ -39,6 +39,7 @@ export type {
   RpcExtensionDispatch,
   HostCapabilityFlags,
   SessionHostPort,
+  SessionSidebarQuery,
   TranscriptAccess,
   TranscriptWindowView,
   ControlLeasePort,

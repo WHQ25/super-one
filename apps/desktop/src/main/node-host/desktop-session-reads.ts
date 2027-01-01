@@ -8,7 +8,7 @@ import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import type { ChatMessage, ModelOption, SandboxInfo } from '@superone/shared/agent-types'
 import type { SessionRestoreFacts } from '@superone/shared/environment'
-import type { SessionHostPort, TranscriptWindowView } from '@superone/runtime/server'
+import type { SessionHostPort, SessionSidebarQuery, TranscriptWindowView } from '@superone/runtime/server'
 import { arrayTranscript } from '@superone/runtime/stream/delivery/transcript-access'
 import type { EventLog, NodeSessionRecord, PendingInteraction } from '@superone/runtime/session'
 import { chatMessageToSessionMessageBlock } from '@superone/shared/node-message-catalog'
@@ -33,6 +33,7 @@ export const DESKTOP_HOST_ACTION_TOOL_GROUPS = [HOST_ACTION_TOOL_GROUPS.superone
 export interface DesktopSessionRows<Row extends DesktopSessionRow> {
   get(sessionId: string): Row | null
   list(projectId?: string): Row[]
+  listSidebarPage?(input: SessionSidebarQuery): { rows: Row[]; total: number }
   /** Persisted transcript page (desktop end-cursor pagination). */
   loadMessages(sessionId: string, limit: number, cursor?: number): { messages: ChatMessage[]; cursor: number | null; hasMore: boolean }
   /** One stored message by id, without paging the transcript in. */
@@ -178,7 +179,16 @@ export abstract class DesktopSessionReads<Row extends DesktopSessionRow> impleme
   private readonly promptListeners = new Set<() => void>()
   private readonly stopWatchingPrompts: () => void
 
+  readonly listSidebarPage?: SessionHostPort['listSidebarPage']
+
   constructor(protected readonly reads: DesktopSessionReadsDeps<Row>) {
+    const page = reads.rows.listSidebarPage
+    if (page) {
+      this.listSidebarPage = (input) => {
+        const { rows, total } = page(input)
+        return { rows: rows.map(row => this.record(row)), total }
+      }
+    }
     this.stopWatchingPrompts = reads.sessions.onSession((session) => {
       if (this.watchedPrompts.has(session)) return
       this.watchedPrompts.add(session)

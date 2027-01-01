@@ -11,7 +11,6 @@ import { openNodeDatabase } from '@superone/runtime/db'
 import type { ProjectSnapshot } from '@superone/shared/environment'
 import { McpAppsError, type McpAppsBinding, type McpAppsProvider } from '@superone/shared/mcp-apps'
 import type { DesktopSessionRow, RemoteControllerRecord } from '../db/db-remote-controlled-sessions'
-import type { DesktopSessionRows } from './desktop-session-reads'
 import type { Session, BackendCommand } from '../session/types'
 import { harnessIdFromProviderId } from '../session/session-repo'
 import { SessionLease } from '../session/session-lease'
@@ -193,7 +192,8 @@ export class FakeSessionManager implements NodeHostSessionManager {
 /** Desktop session rows in memory: `rows` holds every session, `all` reads them as the domain does. */
 export function memoryStore(projects: () => ProjectSnapshot[]) {
   const rows = new Map<string, DesktopSessionRow>()
-  const all: DesktopSessionRows<DesktopSessionRow> = {
+  const all: DesktopDomainDeps['rows'] = {
+    listIds: () => [...rows.keys()],
     get: (sessionId) => rows.get(sessionId) ?? null,
     list: (projectId) => [...rows.values()].filter((r) => !projectId || r.projectId === projectId),
     loadMessages: () => ({ messages: [], cursor: null, hasMore: false }),

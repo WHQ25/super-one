@@ -348,6 +348,13 @@ type SessionRuntimeInput<K extends keyof SessionRuntime> = SessionRuntime[K] ext
   ? I
   : never
 
+export interface SessionSidebarQuery {
+  kind: 'pinned' | 'settled'
+  projectPath?: string
+  limit: number
+  offset: number
+}
+
 /**
  * The `session.*` RPC family as a host port. The node runtime satisfies it with
  * {@link SessionRuntime}; a desktop host adapts its own session manager. Every
@@ -356,6 +363,8 @@ type SessionRuntimeInput<K extends keyof SessionRuntime> = SessionRuntime[K] ext
  * the dispatcher maps to RPC errors.
  */
 export interface SessionHostPort {
+  /** Unrestricted sidebar pages. Narrow grants must filter before the page cut. */
+  listSidebarPage?(input: SessionSidebarQuery): { rows: NodeSessionRecord[]; total: number }
   /** Optional session operations, omitted by hosts that cannot implement them. */
   readonly servedOperations?: ReadonlySet<string>
   callListOperation?(method: string, input: Record<string, unknown>, clientSessionId: string): unknown | Promise<unknown>

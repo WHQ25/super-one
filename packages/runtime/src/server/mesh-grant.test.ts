@@ -95,6 +95,47 @@ describe('mesh grant gate', () => {
     expect(codex.error?.message ?? '').not.toMatch(/^not granted:/)
   })
 
+  it('uses host pages for unrestricted pins and settled sessions, but applies narrow grants before paging', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'superone-mesh-pages-'))
+    dirs.push(home)
+    const calls: unknown[] = []
+    const ctx = {
+      ...host(home),
+      projects: { get: () => ({ path: '/work', name: 'work' }) },
+      sessions: {
+        list: () => ['claude', 'codex'].map(h => ({ ...sessionRow(h, h), isSettled: true })),
+        listSidebarPage: (input: unknown) => {
+          calls.push(input)
+          return { rows: [], total: 12 }
+        },
+      },
+    } as unknown as HostRpcContext
+    ctx.mesh?.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent' }] })
+    expect((await dispatchRpc('session.listPinned', { limit: 1 }, ctx)).result).toEqual([])
+    const input = { limit: 1, offset: 14, projectPath: '/work' }
+    expect((await dispatchRpc('session.listSettled', input, ctx)).result).toEqual({ sessions: [], total: 12 })
+    expect(calls).toEqual([{ kind: 'pinned', limit: 1, offset: 0 }, { kind: 'settled', ...input }])
+    ctx.mesh?.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent', scope: { harness: ['codex'] } }] })
+    const page = await dispatchRpc('session.listSettled', { ...input, offset: 0 }, ctx)
+    expect(page.result).toMatchObject({ sessions: [{ sessionId: 'codex' }], total: 1 })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('resolves a repeated project only once per sidebar request even on a legacy host', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'superone-mesh-project-'))
+    dirs.push(home)
+    let reads = 0
+    const ctx = {
+      ...host(home),
+      projects: { get: () => { reads++; return { path: '/work', name: 'work' } } },
+      sessions: { list: () => ['a', 'b', 'c'].map(id => ({ ...sessionRow(id, 'codex'), isSettled: true })) },
+    } as unknown as HostRpcContext
+    ctx.mesh?.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent' }] })
+    const page = await dispatchRpc('session.listSettled', { projectPath: '/work', limit: 2 }, ctx)
+    expect(page.result).toMatchObject({ total: 3, sessions: [{ sessionId: 'a' }, { sessionId: 'b' }] })
+    expect(reads).toBe(1)
+  })
+
   it('hides other harnesses from lists, the session-list topic and the event stream', async () => {
     const nodeHome = mkdtempSync(join(tmpdir(), 'superone-mesh-grant-'))
     dirs.push(nodeHome)

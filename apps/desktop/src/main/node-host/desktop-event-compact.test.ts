@@ -5,9 +5,21 @@ import { compactEnvironmentEvents } from '@superone/runtime/session/event-log-co
 import { SESSION_DURABLE_EVENT } from '@superone/shared/environment'
 import type { Session } from '../session/types'
 import { DESKTOP_EVENT_RETENTION_MS } from './desktop-domain'
+import { phoneDomain } from './phone-endpoint-test-fixtures'
 import { reconcileRunsAfterRestart } from './reconcile-runs'
 
 describe('desktop node.db event compaction', () => {
+  it('reads only session IDs during desktop event maintenance', () => {
+    const cleanup: Array<() => void> = []
+    try {
+      const { domain, store } = phoneDomain(cleanup)
+      store.all.list = () => { throw new Error('compaction hydrated session rows') }
+      domain.compactEventLog()
+    } finally {
+      for (const close of cleanup.reverse()) close()
+    }
+  })
+
   it('purges deleted sessions, trims >24h idle history while preserving sessionVersion and restart reconciliation, and skips busy sessions', () => {
     const db = openNodeDatabase(':memory:')
     const events = new EventLog(db, 'env-desktop')

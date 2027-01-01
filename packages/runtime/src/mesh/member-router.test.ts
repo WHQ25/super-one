@@ -125,3 +125,32 @@ describe('member router creating a session from a draft this host keeps', () => 
     expect(rpc).toHaveBeenCalledWith('session.create', plain, 'env-node', expect.any(String), undefined)
   })
 })
+
+describe('member router and the control lease of a session write', () => {
+  const ctx = { idempotencyKey: 'k' } as RpcContext
+  const open = () => {
+    const rpc = vi.fn(async () => ({ ok: true }))
+    const link = { environmentId: 'env-node', client: { rpc, subscribeDetail: vi.fn(), unsubscribeDetail: vi.fn() }, follow: vi.fn() } as unknown as MemberLink
+    return { rpc, route: createMemberRpcRouter(() => link, { pairedClients: true }).open(client) }
+  }
+
+  it.each([
+    ['session.setUiFlags', { sessionId: 's', isSettled: true }],
+    ['session.rename', { sessionId: 's', title: 'New', source: 'user' }],
+    ['session.setTags', { sessionId: 's', set: ['review'] }],
+    ['session.cleanup', { action: 'settle', sessionIds: ['s'], sourceSessionId: 'source' }],
+    ['session.appendBotNotice', { sessionId: 's', notes: [] }],
+    ['session.requestConfigConfirm', { sessionId: 's', message: 'Apply?' }],
+    ['session.requestAgentsConfirm', { sessionId: 's' }],
+  ])('sends %s on without one, as the session host takes it', async (method, payload) => {
+    const { rpc, route } = open()
+    expect(await route.dispatch('env-node', method, payload, ctx)).toEqual({ result: { ok: true } })
+    expect(rpc).toHaveBeenCalledWith(method, payload, 'env-node', expect.any(String), undefined)
+  })
+
+  it.each(['session.send', 'session.close', 'session.remove', 'session.patchSettings', 'session.interrupt'])('refuses %s without one', async (method) => {
+    const { rpc, route } = open()
+    expect((await route.dispatch('env-node', method, { sessionId: 's' }, ctx)).error?.code).toBe('lease_required')
+    expect(rpc).not.toHaveBeenCalled()
+  })
+})

@@ -1,24 +1,22 @@
 import type { SupervisorSnapshot } from '@superone/shared/environment'
-import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
-import type { MeshDesktop } from './desktop-member-links'
+import type { MeshAgentRoute } from './mesh-agent-routes'
 import type { KnownEnvironmentRecord } from './node-connection-manager'
 import { MeshEnvironmentClient } from './mesh-environment-client'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 
-export function isMeshDesktop(connectionId: string): boolean {
+export function isMeshEnvironment(connectionId: string): boolean {
   return connectionId.startsWith('mesh-')
 }
 
 interface Entry {
   record: KnownEnvironmentRecord
-  connection: MeshMemberConnection
-  desktop: MeshDesktop
+  route: MeshAgentRoute
   snapshot: SupervisorSnapshot
   live: { client: MeshEnvironmentClient; gateway: RemoteEnvironmentGateway } | null
 }
 
 /** A live view of member links. No pairing, endpoint, or token is created or saved. */
-export class MeshDesktopEnvironments {
+export class MeshAgentEnvironments {
   private readonly entries = new Map<string, Entry>()
   private readonly disconnected = new Set<string>()
   private generation = 0
@@ -37,7 +35,8 @@ export class MeshDesktopEnvironments {
   agentCatalogClient(connectionId: string): MeshEnvironmentClient | null {
     const entry = this.entries.get(connectionId)
     if (!entry?.live) return null
-    const self = entry.desktop.descriptor.members?.find(row => row.key === entry.connection.memberKey)
+    if (entry.route.connection.environmentId !== entry.record.environmentId) return entry.live.client
+    const self = entry.route.descriptor.members?.find(row => row.key === entry.route.connection.memberKey)
     return self?.callerGrants.includes('access') ? null : entry.live.client
   }
 
@@ -48,31 +47,31 @@ export class MeshDesktopEnvironments {
     return null
   }
 
-  update(connection: MeshMemberConnection, desktop: MeshDesktop | null): void {
-    const { memberKey, environmentId } = connection
+  update(memberKey: string, route: MeshAgentRoute | null): void {
     const connectionId = `mesh-${memberKey}`
     const prior = this.entries.get(connectionId)
-    if (!desktop) {
-      if (prior?.connection === connection) this.remove(prior)
+    if (!route) {
+      if (prior) this.remove(prior)
       return
     }
-    if (prior?.connection === connection) {
-      prior.desktop = desktop
-      prior.record.label = desktop.label
-      prior.live?.gateway.rememberDescriptor(desktop.descriptor)
+    const { connection, descriptor: { environmentId } } = route
+    if (prior?.route.connection === connection && prior.record.environmentId === environmentId) {
+      prior.route = route
+      prior.record.label = route.label
+      prior.live?.gateway.rememberDescriptor(route.descriptor)
       return
     }
     if (prior) this.remove(prior)
     if (this.records().some(row => row.environmentId === environmentId)) return
     const now = Date.now()
     const record: KnownEnvironmentRecord = {
-      connectionId, environmentId, nodePublicKeyFingerprint: memberKey, label: desktop.label,
-      installationProfile: 'local-electron', endpointProfiles: [],
-      platform: desktop.descriptor.platform, machine: desktop.descriptor.machine,
+      connectionId, environmentId, nodePublicKeyFingerprint: memberKey, label: route.label,
+      installationProfile: route.kind === 'desktop' ? 'local-electron' : 'manual', endpointProfiles: [],
+      platform: route.descriptor.platform, machine: route.descriptor.machine,
       desired: !this.disconnected.has(connectionId), createdAt: now, updatedAt: now,
     }
     const entry: Entry = {
-      connection, desktop, record, live: null,
+      route, record, live: null,
       snapshot: { connectionId, environmentId, state: 'disconnected', attempt: 0, generation: ++this.generation },
     }
     this.entries.set(connectionId, entry)
@@ -82,11 +81,13 @@ export class MeshDesktopEnvironments {
 
   connect(connectionId: string): void {
     const entry = this.entries.get(connectionId)
-    if (!entry || entry.live || entry.connection.closed) return
+    if (!entry || entry.live || entry.route.connection.closed) return
     this.disconnected.delete(connectionId)
-    const client = new MeshEnvironmentClient(entry.connection)
+    const client = new MeshEnvironmentClient(entry.route.connection, {
+      environmentId: entry.record.environmentId, memberKey: entry.record.nodePublicKeyFingerprint,
+    })
     const gateway = new RemoteEnvironmentGateway(client)
-    gateway.rememberDescriptor(entry.desktop.descriptor)
+    gateway.rememberDescriptor(entry.route.descriptor)
     entry.live = { client, gateway }
     entry.record.desired = true
     entry.snapshot = { ...entry.snapshot, state: 'connected', generation: ++this.generation }
@@ -104,7 +105,7 @@ export class MeshDesktopEnvironments {
 
   paired(record: KnownEnvironmentRecord): void {
     for (const entry of this.entries.values()) {
-      if (entry.record.environmentId === record.environmentId || entry.connection.memberKey === record.nodePublicKeyFingerprint) this.remove(entry)
+      if (entry.record.environmentId === record.environmentId || entry.record.nodePublicKeyFingerprint === record.nodePublicKeyFingerprint) this.remove(entry)
     }
   }
 

@@ -72,7 +72,7 @@ import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { EnvironmentRegistryImpl } from './environment-registry'
 import { ArtifactTransferService } from './artifact-transfer-service'
 import { meshDesktopCatalog } from './mesh-desktop-catalog'
-import { isMeshDesktop } from './mesh-desktop-environments'
+import { isMeshEnvironment } from './mesh-agent-environments'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
 import { WorkspaceRouter } from './workspace-router'
@@ -326,7 +326,7 @@ export class EnvironmentHost {
         this.connections.listKnown({ pairedOnly: true }).some(item =>
           item.environmentId === environmentId || item.environmentAliases?.includes(environmentId) || item.nodePublicKeyFingerprint === key)
     },
-    onDesktop: (connection, desktop) => this.connections.meshDesktops.update(connection, desktop),
+    onEnvironment: (key, route) => this.connections.meshEnvironments.update(key, route),
     pairing: (environmentId) => {
       const known = this.connections.listKnown({ pairedOnly: true }).find((item) => item.environmentId === environmentId)
       const link = known ? this.connections.meshPeerLink(known.connectionId) : null
@@ -484,7 +484,7 @@ export class EnvironmentHost {
   /** RPC on a connected environment, for editing what that mesh member grants this desktop; null while not connected. */
   meshMemberLink(environmentId: string) {
     const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
-    if (known && isMeshDesktop(known.connectionId)) return this.connections.getClient(known.connectionId)
+    if (known && isMeshEnvironment(known.connectionId)) return this.connections.getClient(known.connectionId)
     return (known ? this.connections.meshPeerLink(known.connectionId) : null) ?? this.memberInvocations.link(environmentId)
   }
 
@@ -545,7 +545,7 @@ export class EnvironmentHost {
   phoneRouteTarget(environmentId: string) {
     const { known, client } = this.connectedClient(environmentId)
     // A pairing with this desktop does not confer its grants on another desktop.
-    if (isMeshDesktop(known.connectionId)) {
+    if (isMeshEnvironment(known.connectionId)) {
       throw Object.assign(new Error('This member requires a direct Mesh grant'), { code: 'forbidden' })
     }
     // A rejoin after the node came back reads its cut over the connection of that time.
@@ -1558,7 +1558,7 @@ export class EnvironmentHost {
     force?: boolean,
     projectPath?: string,
   ): Promise<unknown> {
-    const member = this.connections.meshDesktops.agentCatalogClient(connectionId)
+    const member = this.connections.meshEnvironments.agentCatalogClient(connectionId)
     if (member) {
       const projects = await this.listProjects(connectionId)
       const project = projectPath ? projects.find(row => hostPathsEqual(row.path, projectPath)) : projects[0]
@@ -1582,7 +1582,7 @@ export class EnvironmentHost {
       force?: boolean
     },
   ): Promise<unknown> {
-    const member = this.connections.meshDesktops.agentCatalogClient(connectionId)
+    const member = this.connections.meshEnvironments.agentCatalogClient(connectionId)
     if (member) return meshDesktopCatalog(member, input)
     return this.asRemoteProviderGw(connectionId).harnessResources(input)
   }
@@ -3473,7 +3473,7 @@ export class EnvironmentHost {
         ...(known.environmentAliases?.length ? { environmentAliases: known.environmentAliases } : {}),
         label: known.label,
         kind: 'remote',
-        ...(isMeshDesktop(known.connectionId) ? { meshOnly: true } : {}),
+        ...(isMeshEnvironment(known.connectionId) ? { meshOnly: true } : {}),
         state,
         ...(typeof known.desired === 'boolean' ? { desired: known.desired } : {}),
         blockReason: snapshot?.blockReason,
@@ -3490,8 +3490,8 @@ export class EnvironmentHost {
         preferredEndpointId: known.preferredEndpointId,
         activePath: this.connections.getActivePath(known.connectionId) ?? undefined,
         installationProfile: desktopDiscovered ? 'local-electron' : known.installationProfile,
-        credentialInMemoryOnly: !isMeshDesktop(known.connectionId) && !this.credentials.isSecureStorageAvailable(),
-        nodeUpgrade: this.nodeUpgradeFor(known, descriptor, snapshot),
+        credentialInMemoryOnly: !isMeshEnvironment(known.connectionId) && !this.credentials.isSecureStorageAvailable(),
+        nodeUpgrade: isMeshEnvironment(known.connectionId) ? undefined : this.nodeUpgradeFor(known, descriptor, snapshot),
         updatedAt: known.updatedAt,
       })
     }
@@ -3519,10 +3519,10 @@ export class EnvironmentHost {
     const known = this.connections.listKnown().find((k) => k.connectionId === connectionId)
     if (!known) throw new Error(`unknown connection ${connectionId}`)
 
-    if (isMeshDesktop(connectionId)) {
-      this.connections.meshDesktops.connect(connectionId)
+    if (isMeshEnvironment(connectionId)) {
+      this.connections.meshEnvironments.connect(connectionId)
       const gateway = this.connections.getGateway(known.environmentId)
-      if (!gateway) throw Object.assign(new Error('Mesh desktop unavailable'), { code: 'unavailable' })
+      if (!gateway) throw Object.assign(new Error('Mesh environment unavailable'), { code: 'unavailable' })
       return gateway.getDescriptor()
     }
 
@@ -4396,7 +4396,7 @@ export class EnvironmentHost {
       : snapshot.state !== 'connecting' && snapshot.state !== 'synchronizing'
     if (dropRemoteGitReads) invalidateRemoteGitReadsForConnection(snapshot.connectionId)
     if (previous?.state === 'connected' && snapshot.state !== 'connected') {
-      if (isMeshDesktop(snapshot.connectionId)) this.abortConnectionSessionDrains(snapshot.connectionId, 'disconnect')
+      if (isMeshEnvironment(snapshot.connectionId)) this.abortConnectionSessionDrains(snapshot.connectionId, 'disconnect')
       else this.dropMeshPeer(snapshot.connectionId)
     }
     // Structured diagnostics (no secrets) → electron-log file (main.log / dev.log).
@@ -4572,7 +4572,7 @@ export class EnvironmentHost {
 
   private startHostActionConsumer(connectionId: string): void {
     // A grant to use their Agent does not authorize their host to execute actions here.
-    if (isMeshDesktop(connectionId)) return
+    if (isMeshEnvironment(connectionId)) return
     const client = this.connections.getClient(connectionId)
     if (!client) return
     const existing = this.hostActionConsumers.get(connectionId)

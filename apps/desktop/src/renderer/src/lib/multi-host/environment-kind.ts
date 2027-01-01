@@ -1,6 +1,14 @@
 import type { EnvironmentListItem, InstallationProfile } from '@superone/shared/environment'
 import type { EnvironmentConnection, EnvironmentKind } from './types'
 
+/** Either source can populate the execution catalog. Pairing and upgrades have separate gates. */
+export function remoteEnvironmentsEnabled(settings: {
+  experimentalRemoteNodesEnabled: boolean
+  experimentalMeshEnabled: boolean
+}): boolean {
+  return settings.experimentalRemoteNodesEnabled || settings.experimentalMeshEnabled
+}
+
 export function environmentKindOf(item: {
   kind?: 'local' | 'remote'
   installationProfile?: InstallationProfile

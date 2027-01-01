@@ -1,4 +1,5 @@
 import type { SessionRef } from '@superone/shared/environment/refs'
+import { remoteEnvironmentsEnabled } from '@/lib/multi-host/environment-kind'
 import { useAppStore } from '@/stores/app'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useChatStore } from '@/stores/chat'
@@ -8,8 +9,8 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { LayoutControlError } from '@superone/shared/layout-control'
 
 export function assertLayoutEnvironmentEnabled(projectPath: string): void {
-  if (parseRemoteProjectKey(projectPath) && useAppStore.getState().experimentalRemoteNodesEnabled === false) {
-    throw new LayoutControlError('unavailable', 'Remote nodes are disabled. Enable Remote Nodes in Settings before arranging a node session.')
+  if (parseRemoteProjectKey(projectPath) && !remoteEnvironmentsEnabled(useAppStore.getState())) {
+    throw new LayoutControlError('unavailable', 'Remote nodes are disabled. Enable Device Mesh or Remote Nodes in Settings before arranging a node session.')
   }
 }
 

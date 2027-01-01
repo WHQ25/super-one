@@ -234,7 +234,12 @@ export function memorySessionEdits(store: ReturnType<typeof memoryStore>, sessio
 
 
 /** Desktop B serving one git project (`p1`) with fake sessions; caller stops it. */
-export async function startTestDesktopNode(input: { userDataDir: string; projectDir: string; listen: DesktopNodeHostListen }) {
+export async function startTestDesktopNode(input: {
+  userDataDir: string
+  projectDir: string
+  listen: DesktopNodeHostListen
+  mesh?: Pick<DesktopDomainDeps, 'rpcRouter' | 'agentSettings'>
+}) {
   execFileSync('git', ['init', '-q', input.projectDir])
   execFileSync('git', ['-C', input.projectDir, 'remote', 'add', 'origin', 'https://example.com/acme/app.git'])
   const folders: RecentFolder[] = [{ id: 'p1', path: input.projectDir, name: 'app', addedAt: '', lastOpened: new Date().toISOString() }]
@@ -245,6 +250,7 @@ export async function startTestDesktopNode(input: { userDataDir: string; project
   harnesses.enableSimulatedOverlay()
   const host = await startDesktopNode(
     {
+      ...input.mesh,
       userDataDir: input.userDataDir, label: 'Desktop B', appVersion: '0.0.0-test', sessions,
       rows: store.all, sessionEdits: memorySessionEdits(store, sessions), projects, harnesses,
       listAgentProfiles: () => AGENT_PROFILES,

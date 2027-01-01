@@ -7,6 +7,7 @@ import {
   type SessionContinuationHintSettings,
 } from '@superone/shared/session-continuation'
 import { createHarnessThemeSlice, readHarnessThemeSettings, type HarnessThemeState } from './harness-theme'
+import { remoteEnvironmentsEnabled } from '@/lib/multi-host/environment-kind'
 import { loadEnvironmentItems } from '@/lib/environment-list'
 import { resolveProvider } from './chat-store/helpers/provider-routing'
 import type { HarnessCatalogStatus } from '@/lib/harness-visibility'
@@ -708,9 +709,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedHostConnectionId: 'local',
   isSwitchingHostProject: false,
   setSelectedHostConnectionId: (connectionId) => {
-    // Remote hosts require the experimental remote-nodes flag.
     const next =
-      connectionId && connectionId !== 'local' && !get().experimentalRemoteNodesEnabled
+      connectionId && connectionId !== 'local' && !remoteEnvironmentsEnabled(get())
         ? 'local'
         : connectionId || 'local'
     const prev = get().selectedHostConnectionId
@@ -1505,6 +1505,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setExperimentalMeshEnabled: async (enabled) => {
     set({ experimentalMeshEnabled: enabled })
+    if (!remoteEnvironmentsEnabled(get()) && get().selectedHostConnectionId !== 'local') {
+      get().setSelectedHostConnectionId('local')
+    }
     try {
       const result = await window.app.saveAppSettings({ experimentalMeshEnabled: enabled })
       set({ experimentalMeshEnabled: result.experimentalMeshEnabled })
@@ -1516,9 +1519,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setExperimentalRemoteNodesEnabled: async (enabled) => {
     set({ experimentalRemoteNodesEnabled: enabled })
-    // Turning the experiment off must not leave the UI on a remote host.
-    if (!enabled && useAppStore.getState().selectedHostConnectionId !== 'local') {
-      useAppStore.getState().setSelectedHostConnectionId('local')
+    if (!remoteEnvironmentsEnabled(get()) && get().selectedHostConnectionId !== 'local') {
+      get().setSelectedHostConnectionId('local')
     }
     try {
       const result = await window.app.saveAppSettings({ experimentalRemoteNodesEnabled: enabled })
@@ -1710,7 +1712,7 @@ if (typeof window !== 'undefined') {
       sessionContinuationHint: settings.sessionContinuationHint,
     })
     if (
-      settings.experimentalRemoteNodesEnabled === false
+      !remoteEnvironmentsEnabled(useAppStore.getState())
       && useAppStore.getState().selectedHostConnectionId !== 'local'
     ) {
       useAppStore.getState().setSelectedHostConnectionId('local')

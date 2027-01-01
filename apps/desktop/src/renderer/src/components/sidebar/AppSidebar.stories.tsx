@@ -30,7 +30,12 @@ const meta = {
     const previousCatalog = useMultiHostSidebarStore.getState()
     const previousDrafts = useDraftsStore.getState()
     const originals = [
-      ['environment', 'listItems', async () => [{ connectionId: 'preview-node', kind: 'remote', state: 'disconnected', label: 'Build server' }]],
+      ['environment', 'listProjects', async (id: unknown) => id === 'mesh-build'
+        ? [{ projectId: 'build', name: 'Build tools', path: '/srv/build', lastActiveAt: 1 }] : []],
+      ['environment', 'listItems', async () => parameters.mesh ? [
+        { connectionId: 'mesh-mac', kind: 'remote', state: 'connected', label: 'Mac', meshOnly: true, installationProfile: 'local-electron' },
+        { connectionId: 'mesh-build', kind: 'remote', state: 'connected', label: 'Build ← Mac', meshOnly: true },
+      ] : [{ connectionId: 'preview-node', kind: 'remote', state: 'disconnected', label: 'Build server' }]],
       ['environment', 'listPinnedSessions', async (connectionId: unknown) => parameters.withoutPins || connectionId !== 'local' ? [] : [pin]],
       ['environment', 'listDrafts', async (connectionId: unknown) => parameters.withDrafts && connectionId === 'local' ? [draft] : []],
       ['environment', 'listSessions', async () => []],
@@ -44,7 +49,7 @@ const meta = {
       mockIpc(namespace, method, fn as (...args: unknown[]) => unknown)
       return () => mockIpc(namespace, method, original)
     })
-    useAppStore.setState({ sidebarTab: 'sessions', currentFolder: null, recentFolders: [], selectedHostConnectionId: 'local', experimentalRemoteNodesEnabled: true })
+    useAppStore.setState({ sidebarTab: 'sessions', currentFolder: null, recentFolders: [], selectedHostConnectionId: 'local', experimentalRemoteNodesEnabled: !parameters.mesh, experimentalMeshEnabled: !!parameters.mesh })
     useSidebarFocusStore.setState({ target: null })
     useMultiHostSidebarStore.setState({ settings: { ...DEFAULT_SIDEBAR_SETTINGS }, environments: [] })
     useDraftsStore.setState({ byConnection: {}, discardedIds: {}, resumingDraftId: null })
@@ -110,5 +115,14 @@ export const DraftsWithPinned: Story = {
       const rows = pinned.nextElementSibling!
       expect(heading.getBoundingClientRect().top - rows.getBoundingClientRect().bottom).toBe(8)
     })
+  },
+}
+
+export const SharedMeshServer: Story = {
+  parameters: { mesh: true, withoutPins: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText('Build ← Mac')
+    await canvas.findByText('Build tools')
   },
 }

@@ -12,8 +12,15 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
   private readonly cleanup = new Set<() => void>()
   private detached = false
 
-  constructor(readonly connection: MeshMemberConnection) {
+  constructor(
+    readonly connection: MeshMemberConnection,
+    private readonly target: Pick<MeshMemberConnection, 'memberKey' | 'environmentId'> = connection,
+  ) {
     super()
+  }
+
+  private get routed(): boolean {
+    return this.target.environmentId !== this.connection.environmentId
   }
 
   get connected(): boolean {
@@ -33,15 +40,18 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
 
   rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T> {
     if (!this.connected) return Promise.reject(unavailable())
-    return this.connection.rpc<T>(method, payload, environmentId, commandKey, reported)
+    if (environmentId !== undefined && environmentId !== this.target.environmentId) {
+      return Promise.reject(unavailable())
+    }
+    return this.connection.rpc<T>(method, payload, environmentId ?? this.target.environmentId, commandKey, reported)
   }
 
   async getDescriptor(): Promise<ExecutionEnvironmentDescriptor> {
     const descriptor = await this.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor')
-    if (!matchesMember(this.connection, descriptor)) {
+    if (!matchesMember(this.target, descriptor) || (this.routed && !descriptor.nodePublicKeyFingerprint)) {
       throw Object.assign(new Error('Mesh member identity mismatch'), { code: 'identity_conflict' })
     }
-    return meshDescriptor(descriptor)
+    return meshDescriptor(descriptor, this.routed)
   }
 
   private listen(listener: (event: ClientStreamMessage['event']) => void): () => void {
@@ -52,10 +62,14 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
   }
 
   onControlLost(listener: (event: ControlLostEvent) => void): () => void {
-    return this.listen(event => { if (event.type === 'control_lost') listener(event) })
+    return this.listen(event => {
+      if (event.type === 'control_lost' && event.resource.environmentId === this.target.environmentId) listener(event)
+    })
   }
 
   onClientEvent(listener: (event: Exclude<ClientStreamMessage['event'], ControlLostEvent>) => void): () => void {
+    // Unscoped composer events belong to the intermediary. Streams use subscription IDs.
+    if (this.routed) return () => {}
     return this.listen(event => { if (event.type !== 'control_lost') listener(event) })
   }
 
@@ -112,15 +126,16 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
   }
 }
 
-export function matchesMember(connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor): boolean {
+export function matchesMember(connection: Pick<MeshMemberConnection, 'memberKey' | 'environmentId'>, descriptor: ExecutionEnvironmentDescriptor): boolean {
   return descriptor.environmentId === connection.environmentId &&
     (!descriptor.nodePublicKeyFingerprint || descriptor.nodePublicKeyFingerprint === connection.memberKey)
 }
 
 /** Member links do not carry loopback tunnel frames. */
-export function meshDescriptor(descriptor: ExecutionEnvironmentDescriptor): ExecutionEnvironmentDescriptor {
+export function meshDescriptor(descriptor: ExecutionEnvironmentDescriptor, routed = false): ExecutionEnvironmentDescriptor {
   const capabilities = { ...descriptor.capabilities }
   delete capabilities.loopbackTunnelV1
   delete capabilities.loopbackH2ProxyV1
-  return { ...descriptor, capabilities }
+  // The provider describes what the forwarding desktop may administer, not this viewer.
+  return { ...descriptor, capabilities, ...(routed ? { members: undefined } : {}) }
 }

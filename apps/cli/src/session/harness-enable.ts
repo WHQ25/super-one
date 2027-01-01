@@ -4,6 +4,7 @@
  * release version, binary resolver, npm installer, and auth probe.
  */
 import {
+  alignManagedHarnesses as kernelAlignManagedHarnesses,
   enableHarness as kernelEnableHarness,
   enableManaged as kernelEnableManaged,
   type EnableHarnessInput,
@@ -32,4 +33,15 @@ export function enableManaged(
   mode: 'enable' | 'repair' = 'enable',
 ): Promise<HarnessInstallationStatus> {
   return kernelEnableManaged(manager, id, artifact, cliHarnessDeps(), mode)
+}
+
+/** Bring runtimes installed by an earlier CLI release to the versions this one pins. */
+export async function alignManagedHarnesses(
+  manager: HarnessManager,
+  providers?: ProviderStore | null,
+): Promise<void> {
+  await kernelAlignManagedHarnesses(manager, cliHarnessDeps(providers), {
+    info: (m) => console.log(m),
+    warn: (m) => console.warn(m),
+  })
 }

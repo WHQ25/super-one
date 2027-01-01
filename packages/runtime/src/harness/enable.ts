@@ -33,7 +33,7 @@ import { isCursorSdkAvailable, resolveCursorApiKeyPlain } from './cursor-availab
 import { enableAcpAntigravity } from './antigravity-runtime'
 import { evaluateExternalCliCompatibility } from './external-cli-version'
 import { probeHarnessReadiness } from './runtime-ready'
-import type { HarnessKernelDeps } from './types'
+import type { HarnessKernelDeps, InstalledManagedRuntime } from './types'
 
 export { enableAcpAntigravity } from './antigravity-runtime'
 
@@ -185,24 +185,7 @@ export async function enableManaged(
 
   // 2) Fetch the pinned runtime (shared R2 → npm tarball installer).
   try {
-    const official = await deps.installer.install(id, deps.home)
-    return manager.update(id, {
-      enabled: true,
-      state: def.requiresAuth ? 'needs_auth' : 'ready',
-      command: official.command,
-      runtimeVersion: official.runtimeVersion,
-      diagnosticCode: def.requiresAuth ? 'needs_auth' : null,
-      diagnosticFields: def.requiresAuth
-        ? { command: official.command, runtimeVersion: official.runtimeVersion }
-        : null,
-      lastProbedAt: Date.now(),
-      configJson: JSON.stringify({
-        command: official.command,
-        source: official.source,
-        ...(official.detail ?? {}),
-        runtimeVersion: official.runtimeVersion,
-      }),
-    })
+    return recordInstalledRuntime(manager, id, await deps.installer.install(id, deps.home))
   } catch (officialErr) {
     const detail = officialErr instanceof Error ? officialErr.message : String(officialErr)
     const manifest = loadHarnessReleaseManifest(nodeHome)
@@ -214,6 +197,32 @@ export async function enableManaged(
     }
     throw new Error(`official install of ${id} failed: ${detail}`)
   }
+}
+
+/**
+ * Point the catalog row at a runtime the installer placed. Auth is checked
+ * again afterwards unless `keepReady` carries over a row that already passed.
+ */
+export function recordInstalledRuntime(
+  manager: HarnessManager,
+  id: ManagedHarnessId,
+  installed: InstalledManagedRuntime,
+  opts: { keepReady?: boolean } = {},
+): HarnessInstallationStatus {
+  const { command, runtimeVersion, source, detail } = installed
+  const needsAuth =
+    getNodeHarnessDefinition(id).requiresAuth &&
+    !(opts.keepReady && manager.get(id).state === 'ready')
+  return manager.update(id, {
+    enabled: true,
+    state: needsAuth ? 'needs_auth' : 'ready',
+    command,
+    runtimeVersion,
+    diagnosticCode: needsAuth ? 'needs_auth' : null,
+    diagnosticFields: needsAuth ? { command, runtimeVersion } : null,
+    lastProbedAt: Date.now(),
+    configJson: JSON.stringify({ command, source, ...(detail ?? {}), runtimeVersion }),
+  })
 }
 
 export function enableOpencode(

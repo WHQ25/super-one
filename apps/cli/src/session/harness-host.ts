@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs'
 import {
   createManagedTarballInstaller,
   isCursorSdkAvailable,
+  probeExternalCliVersion,
   resolveCursorApiKeyPlain,
   resolveExternalCommand,
   resolveHarnessHomeRoot,
@@ -67,9 +68,14 @@ export const cliHarnessResolver: HarnessRuntimeResolver = {
     }
     // codex: env pin or PATH
     const fromEnv = resolveCodexBinaryPath({})
-    if (fromEnv) return { command: fromEnv, source: 'env-or-catalog' }
-    const fromPath = resolveExternalCommand(undefined, ['codex'])
-    if (fromPath) return { command: fromPath, source: 'path' }
+    if (fromEnv) {
+      return { command: fromEnv, source: 'env-or-catalog', runtimeVersion: probeExternalCliVersion(fromEnv) }
+    }
+    // Keep the launcher symlink: Codex updates move it to another release directory.
+    const fromPath = resolveExternalCommand(undefined, ['codex'], { preserveSymlinks: true })
+    if (fromPath) {
+      return { command: fromPath, source: 'path', runtimeVersion: probeExternalCliVersion(fromPath) }
+    }
     return null
   },
 }

@@ -1681,6 +1681,8 @@ export const zh: Messages = {
         project: '项目',
         noProject: '不指定项目',
         remoteNoProjectHint: '选择项目后可管理它的子代理、技能、MCP 服务器、Hooks 和插件。',
+        accessDenied: '本机无权管理 {{name}} 的设置',
+        accessDeniedHint: '它只共享了会话能力。要在这里读取和修改它的设置，请在共享它的设备上为本机授予“{{capability}}”，该权限等同管理员。',
       },
       providers: {
         claude: 'Claude Code',

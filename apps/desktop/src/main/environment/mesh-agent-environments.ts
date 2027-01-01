@@ -78,17 +78,20 @@ export class MeshAgentEnvironments {
       return
     }
     const { connection, descriptor: { environmentId } } = route
+    const manageableChanged = prior?.route.manageable !== route.manageable
     if (prior?.route.tunnel && route.tunnel && prior.record.environmentId === environmentId) {
       // Another link carries the next dial; a connection that is up stays up.
       prior.route = route
       prior.record.label = route.label
       if (!this.connected(connectionId)) void prior.live?.supervisor?.wake('network-online')
+      else if (manageableChanged) this.publish?.(prior.snapshot)
       return
     }
     if (prior?.route.connection === connection && !prior.route.tunnel && !route.tunnel && prior.record.environmentId === environmentId) {
       prior.route = route
       prior.record.label = route.label
       prior.live?.gateway.rememberDescriptor(route.descriptor)
+      if (manageableChanged) this.publish?.(prior.snapshot)
       return
     }
     if (prior) this.remove(prior)

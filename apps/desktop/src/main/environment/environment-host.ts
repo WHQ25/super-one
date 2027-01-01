@@ -3500,7 +3500,9 @@ export class EnvironmentHost {
         ...(known.environmentAliases?.length ? { environmentAliases: known.environmentAliases } : {}),
         label: known.label,
         kind: 'remote',
-        ...(isMeshEnvironment(known.connectionId) ? { meshOnly: true } : {}),
+        ...(isMeshEnvironment(known.connectionId)
+          ? { meshOnly: true, manageable: this.connections.meshEnvironments.get(known.connectionId)?.route.manageable === true }
+          : {}),
         state,
         ...(typeof known.desired === 'boolean' ? { desired: known.desired } : {}),
         blockReason: snapshot?.blockReason,

@@ -13,8 +13,9 @@ import { cn } from '@superone/ui/lib/utils'
 import { useAppStore } from '@/stores/app'
 import { useEnvironmentItems } from '@/hooks/use-environment-label'
 import { useHostProjects } from '@/hooks/use-host-projects'
-import { environmentKindOf } from '@/lib/multi-host/environment-kind'
+import { environmentKindOf, remoteEnvironmentsEnabled } from '@/lib/multi-host/environment-kind'
 import { displayHostPath } from '@superone/shared/remote-resource-key'
+import { SettingsEmptyState } from './SettingsEmptyState'
 import { settingsSelectTriggerClassName } from './select-trigger-class'
 
 /**
@@ -25,7 +26,7 @@ import { settingsSelectTriggerClassName } from './select-trigger-class'
  */
 export function SettingsTargetMenu() {
   const { t } = useTranslation()
-  const remoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
+  const remoteNodesEnabled = useAppStore(remoteEnvironmentsEnabled)
   const connectionId = useAppStore((s) => s.settingsTarget.connectionId)
   const setSettingsHost = useAppStore((s) => s.setSettingsHost)
   const items = useEnvironmentItems(remoteNodesEnabled)
@@ -67,6 +68,25 @@ export function SettingsTargetMenu() {
         ))}
       </TargetDropdown>
     </div>
+  )
+}
+
+/** The target machine when a Mesh grant reaches it without the right to manage it; null otherwise. */
+export function useUnmanageableTarget() {
+  const connectionId = useAppStore((s) => s.settingsTarget.connectionId)
+  const items = useEnvironmentItems(connectionId !== 'local')
+  return items.find((item) => item.connectionId === connectionId && item.manageable === false) ?? null
+}
+
+/** Stands in for every page of a machine whose settings this computer may not read. */
+export function SettingsAccessDenied({ name }: { name: string }) {
+  const { t } = useTranslation()
+  return (
+    <SettingsEmptyState
+      className="mx-auto max-w-lg pt-24"
+      title={t('settings.layout.target.accessDenied', { name })}
+      hint={t('settings.layout.target.accessDeniedHint', { capability: t('settings.remote.mesh.grants.capabilityNames.access') })}
+    />
   )
 }
 

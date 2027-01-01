@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { SettingsLayout } from './SettingsLayout'
@@ -12,7 +12,7 @@ vi.mock('./pages/AppsSettingsPage', () => ({ AppsSettingsPage: () => null }))
 vi.mock('./pages/AppearancePage', () => ({ AppearancePage: () => null }))
 vi.mock('./pages/BrowserSettingsPage', () => ({ BrowserSettingsPage: () => null }))
 vi.mock('./pages/ComputerUseSettingsPage', () => ({ ComputerUseSettingsPage: () => null }))
-vi.mock('./pages/HarnessesSettingsPage', () => ({ HarnessesSettingsPage: () => null }))
+vi.mock('./pages/HarnessesSettingsPage', () => ({ HarnessesSettingsPage: () => <div>Harness Content</div> }))
 vi.mock('./pages/TerminalSettingsPage', () => ({ TerminalSettingsPage: () => null }))
 vi.mock('./providers/DefaultProviderRow', () => ({ DefaultProviderRow: () => null }))
 vi.mock('./NotificationSettingsSection', () => ({ NotificationSettingsSection: () => null }))
@@ -25,6 +25,8 @@ vi.mock('@/lib/environment-list', () => ({
     { connectionId: 'local', environmentId: 'local', label: 'This Mac', kind: 'local', state: 'connected' },
     { connectionId: 'node-1', environmentId: 'env-1', label: 'Build Box', kind: 'remote', state: 'connected' },
     { connectionId: 'desk-2', environmentId: 'env-2', label: 'Studio', kind: 'remote', state: 'connected', installationProfile: 'local-electron' },
+    { connectionId: 'mesh-a', environmentId: 'env-3', label: 'Shared ← Studio', kind: 'remote', state: 'connected', meshOnly: true, manageable: false },
+    { connectionId: 'mesh-b', environmentId: 'env-4', label: 'Managed ← Studio', kind: 'remote', state: 'connected', meshOnly: true, manageable: true },
   ]),
   subscribeEnvironmentList: () => () => {},
 }))
@@ -44,6 +46,7 @@ beforeEach(() => {
     settingsTab: 'app-settings',
     defaultLaunchPreapprovalEnabled: false,
     experimentalRemoteNodesEnabled: false,
+    experimentalMeshEnabled: false,
     settingsTarget: { connectionId: 'local', projectPath: null },
   })
   Object.assign(window.app, { getAppSettings: vi.fn().mockResolvedValue({ analyticsEnabled: true, powerMode: 'system' }), saveAppSettings: vi.fn() })
@@ -108,6 +111,18 @@ describe('settings target', () => {
     render(<SettingsLayout />)
     expect(await screen.findByRole('switch', { name: 'Pre-approve default launches' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Machine' })).not.toBeInTheDocument()
+  })
+
+  it('says why a machine shared without admin access shows no settings, and opens one shared with it', async () => {
+    useAppStore.setState({ experimentalMeshEnabled: true, settingsTab: 'harnesses', settingsTarget: { connectionId: 'mesh-a', projectPath: null } })
+    render(<SettingsLayout />)
+    expect(await screen.findByText('This computer cannot manage the settings of Shared ← Studio')).toBeInTheDocument()
+    expect(screen.getByText(/Device & Access Admin/)).toBeInTheDocument()
+    expect(screen.queryByText('Harness Content')).not.toBeInTheDocument()
+
+    act(() => useAppStore.getState().setSettingsHost('mesh-b'))
+    expect(await screen.findByText('Harness Content')).toBeInTheDocument()
+    expect(useAppStore.getState().settingsTarget.connectionId).toBe('mesh-b')
   })
 
   it('picks a project on the target machine without switching the open project', async () => {

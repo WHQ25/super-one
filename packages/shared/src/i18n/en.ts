@@ -1622,6 +1622,8 @@ export type Messages = {
         project: string
         noProject: string
         remoteNoProjectHint: string
+        accessDenied: string
+        accessDeniedHint: string
       }
       providers: {
         claude: string
@@ -8845,6 +8847,8 @@ export const en: Messages = {
         project: 'Project',
         noProject: 'No Project',
         remoteNoProjectHint: 'Pick a project to manage its Subagents, Skills, MCP Servers, Hooks and Plugins.',
+        accessDenied: 'This computer cannot manage the settings of {{name}}',
+        accessDeniedHint: 'It is shared for sessions only. To read and change its settings here, grant this computer “{{capability}}” on the device that shares it. That is the same as admin rights.',
       },
       providers: {
         claude: 'Claude Code',

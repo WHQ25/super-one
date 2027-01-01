@@ -57,6 +57,7 @@ function host(): RpcContext {
     artifacts: port,
     mcpApps: port,
     miniApps: port,
+    mesh: { roster: () => ({}), sync: () => ({}), deliverRemoval: () => ({}) },
     streams: {
       open: () => undefined,
       close: () => undefined,

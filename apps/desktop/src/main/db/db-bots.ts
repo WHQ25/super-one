@@ -264,7 +264,6 @@ export interface BotRow {
   homeProjectId: string | null
   homePath: string | null
   pausedAt: string | null
-  reviewEnabled: boolean
   createdAt: string
   updatedAt: string
 }
@@ -278,7 +277,6 @@ interface DbBot {
   home_project_id: string | null
   home_path: string | null
   paused_at: string | null
-  review_enabled: number
   created_at: string
   updated_at: string
 }
@@ -298,7 +296,6 @@ function mapBot(row: DbBot): BotRow {
     homeProjectId: row.home_project_id,
     homePath: row.home_path,
     pausedAt: row.paused_at,
-    reviewEnabled: row.review_enabled !== 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -373,10 +370,6 @@ export function setBotPaused(id: string, pausedAt: string | null): void {
   getDb().prepare('UPDATE bots SET paused_at = ? WHERE id = ?').run(pausedAt, id)
 }
 
-export function setBotReviewEnabled(id: string, enabled: boolean): void {
-  getDb().prepare('UPDATE bots SET review_enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id)
-}
-
 /** Other modules add these to the schema (`automations`, the rooms' `sessions.bot_room_id`); a narrow schema has neither. */
 function hasColumn(db: Database.Database, table: string, column: string): boolean {
   return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === column)
@@ -439,7 +432,6 @@ export interface DeletedBotRow {
   name: string
   spec: BotSpec | null
   homePath: string | null
-  reviewEnabled: boolean
   createdAt: string
   deletedAt: string
 }
@@ -449,7 +441,6 @@ interface DbDeletedBot {
   name: string
   spec_json: string
   home_path: string | null
-  review_enabled: number
   created_at: string
   deleted_at: string
 }
@@ -465,7 +456,6 @@ function mapDeletedBot(row: DbDeletedBot): DeletedBotRow {
     name: row.name,
     spec: readBotSpec(row.spec_json),
     homePath: row.home_path,
-    reviewEnabled: row.review_enabled !== 0,
     createdAt: row.created_at,
     deletedAt: row.deleted_at,
   }

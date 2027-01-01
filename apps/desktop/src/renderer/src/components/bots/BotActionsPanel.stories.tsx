@@ -11,7 +11,6 @@ const view: BotBehaviorsView = {
   behaviorsDir: '/Users/me/.superone/bots/bot-ci/behaviors',
   actionsDir: '/Users/me/.superone/bots/bot-ci/actions',
   pipelinePath: '/Users/me/.superone/bots/bot-ci/behaviors/pipeline.json',
-  reviewEnabled: true,
   skillCount: 2,
   pipeline: { message_received: [], session_settled: [] },
   behaviors: [],

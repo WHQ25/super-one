@@ -370,7 +370,6 @@ describe('Seq 20 & 21 · Ordinary task-suggestion widget, atomic host-bound sugg
       name: 'FwdBot',
       homePath: join(dir, 'home'),
       isMain: false,
-      reviewEnabled: false,
       pausedAt: null,
       spec: { version: 1, name: 'FwdBot', description: '', runtime: { harnessId: 'claude' as const }, computer: { kind: 'host' as const } },
       createdAt: new Date().toISOString(),

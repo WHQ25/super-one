@@ -17,7 +17,6 @@ const VIEW: BotBehaviorsView = {
   behaviorsDir: '/bots/bot-ci/behaviors',
   actionsDir: '/bots/bot-ci/actions',
   pipelinePath: '/bots/bot-ci/behaviors/pipeline.json',
-  reviewEnabled: true,
   skillCount: 1,
   pipeline: { message_received: [], session_settled: [] },
   behaviors: [],

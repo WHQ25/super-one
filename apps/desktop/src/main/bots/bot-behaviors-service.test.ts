@@ -50,7 +50,6 @@ describe('BotBehaviorsService', () => {
     const meta = {
       botId: 'bot-1',
       homePath: dir,
-      reviewEnabled: true,
       spec: {
         version: 1 as const,
         name: 'Test',

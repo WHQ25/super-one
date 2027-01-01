@@ -139,6 +139,10 @@ export function createMockBehaviorContext(options, calls = []) {
         trace.push({ kind: 'sessions.spawn', target: 'spawn', detail: input })
         return { sessionId: 'dry-run-spawned' }
       },
+      notify: async (input) => {
+        trace.push({ kind: 'sessions.notify', target: input?.sessionId || 'notify', detail: input })
+        return { delivered: true, sessionId: input?.sessionId || 'dry-run-spawned' }
+      },
     },
     tools: {
       list: async () => [],

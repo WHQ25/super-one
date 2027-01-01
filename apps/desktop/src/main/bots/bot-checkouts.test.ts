@@ -25,7 +25,7 @@ beforeEach(() => {
   git(repo, ['add', '.'])
   git(repo, ['commit', '-m', 'init'])
   bot = {
-    id: 'b1', slug: 'ci', name: 'CI', isMain: false, homePath: join(root, 'bots', 'b1'), homeProjectId: 'p', pausedAt: null, reviewEnabled: true, createdAt: '', updatedAt: '',
+    id: 'b1', slug: 'ci', name: 'CI', isMain: false, homePath: join(root, 'bots', 'b1'), homeProjectId: 'p', pausedAt: null, createdAt: '', updatedAt: '',
     spec: { version: 1, name: 'CI', description: 'ci', runtime: { harnessId: 'claude' }, computer: { kind: 'host' }, projects: [{ remote: 'git@github.com:acme/app.git', path: repo }] },
   }
 })

@@ -11,7 +11,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { Input } from '@superone/ui/components/ui/input'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
-import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import type { PermissionMode, SandboxMode, SessionAgentLaunchSettings, SessionAgentProfile } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
@@ -803,23 +802,6 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 <BotSandboxPanel bot={bot} api={api} />
               </ProfileSection>
             )}
-
-            <ProfileSection title={t(`${P}.learning`)} collapsible defaultOpen>
-              <div className="divide-y divide-border/60">
-                <div className="flex items-center justify-between gap-3 px-3 py-2">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-xs font-medium text-foreground">{t(`${P}.reviewLabel`)}</p>
-                    <p className="text-xs leading-snug text-muted-foreground">{t(`${P}.reviewDescription`)}</p>
-                  </div>
-                  <Switch
-                    aria-label={t(`${P}.reviewLabel`)}
-                    checked={bot.reviewEnabled}
-                    disabled={busy}
-                    onCheckedChange={(enabled) => void run(() => api.setReviewEnabled(bot.id, enabled))}
-                  />
-                </div>
-              </div>
-            </ProfileSection>
 
             <ProfileSection title={t(`${P}.access.title`)} description={t(`${P}.access.description`)} collapsible defaultOpen>
               <BotAccessPanel bot={bot} api={api} />

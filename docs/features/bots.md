@@ -142,7 +142,8 @@ same topic.
 On the local computer, a Home message goes through the deployed
 `behaviors/pipeline.json`. The built-in `evolution` Behavior handles
 `/learn [instruction]` and inspects recent Home entries. Automatic learning
-can be switched off independently. A paused bot cannot start a review.
+can be switched off by disabling `evolution` on `session_settled` in the
+Behaviors pipeline. A paused bot cannot start a review.
 
 Automatic reviews use `session_settled` events. Home rotation, completed
 work, and Home requests including direct replies contribute samples. Routine
@@ -152,11 +153,15 @@ as a visible work session in Bot Home. The host excludes review sessions
 from settlement events, including after restart.
 
 The default `evolution/session_settled.ts` batches five readable samples.
-The behavior owns the threshold. SQLite records pending deliveries, source
-IDs, review sessions, current feedback, validation and publication revisions.
-The host serializes settlement per bot. Unreadable samples stay pending.
-Failed turns and rejected deployments retain their samples for retry.
-Stopping a review keeps the samples without scheduling an immediate retry.
+The behavior owns the threshold and active-review coalescing: when an automatic
+review session is already running (`ctx.sessions.list({ role: 'review' })`),
+newly settled sessions are debounced and forwarded into that same review via
+`ctx.sessions.notify` instead of starting a concurrent review. SQLite records
+pending deliveries, source IDs, review sessions, current feedback, validation
+and publication revisions. The host serializes settlement per bot and holds
+backoff on failures. Unreadable samples stay pending. Failed turns and rejected
+deployments retain their samples for retry. Stopping a review keeps the samples
+without scheduling an immediate retry.
 
 Publication confirms the batch and its feedback together, even if the
 model disconnects before finishing the turn. If the host restarts between

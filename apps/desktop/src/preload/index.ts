@@ -1788,7 +1788,6 @@ const appAPI = {
     restore: (botId) => ipcRenderer.invoke(BOT_CHANNELS.restore, botId),
     purge: (botId) => ipcRenderer.invoke(BOT_CHANNELS.purge, botId),
     setPaused: (botId, paused) => ipcRenderer.invoke(BOT_CHANNELS.setPaused, botId, paused),
-    setReviewEnabled: (botId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.setReviewEnabled, botId, enabled),
     access: (botId) => ipcRenderer.invoke(BOT_CHANNELS.access, botId),
     setAccess: (botId, change) => ipcRenderer.invoke(BOT_CHANNELS.setAccess, botId, change),
     accessDevices: () => ipcRenderer.invoke(BOT_CHANNELS.accessDevices),

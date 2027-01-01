@@ -25,7 +25,6 @@ function makeBot(overrides: Partial<BotRow> = {}): BotRow {
     homePath: botHome,
     homeProjectId: 'p1',
     pausedAt: null,
-    reviewEnabled: true,
     createdAt: '',
     updatedAt: '',
     spec: {

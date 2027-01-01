@@ -25,7 +25,6 @@ export interface BotRouterBotMeta {
   homePath: string
   environmentId: string
   spec: BotSpec
-  reviewEnabled: boolean
   paused?: boolean
 }
 

@@ -49,7 +49,7 @@ describe('bot_action MCP tool', () => {
 
     const service = new BotBehaviorsService({
       db: () => db,
-      resolveBot: botId => ({botId, homePath:dir, reviewEnabled:true, spec:{} as never}),
+      resolveBot: botId => ({botId, homePath:dir, spec:{} as never}),
     })
     await service.ensureWorkspace(dir)
     expect((await executeBotAction({action:'list'}, 's-1', runtime)).actions).toEqual([])

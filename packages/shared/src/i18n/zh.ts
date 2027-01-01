@@ -1428,9 +1428,6 @@ export const zh: Messages = {
         addDeviceDone: '完成',
         remove: '移除 {{name}}',
       },
-      learning: '自进化',
-      reviewLabel: '自动自进化',
-      reviewDescription: '在指定数量的会话结束后自动进化路由、技能、记忆或 SOUL.md。',
       behaviors: {
         tabTitle: 'Behaviors',
         title: 'Behaviors 与 Actions',
@@ -1571,7 +1568,6 @@ export const zh: Messages = {
       evolution: {
         loading: '正在加载进化历史…',
         empty: '还没有进化记录。',
-        offHint: '自动自进化已关闭，仍可用 /learn 手动触发。',
         recoveryTitle: '可恢复程序',
         restoreLastWorking: '恢复上一个可用版本',
         runNow: '立即进化',

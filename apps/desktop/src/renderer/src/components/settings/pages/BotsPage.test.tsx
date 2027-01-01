@@ -74,13 +74,8 @@ describe('BotProfilePanel', () => {
 
     await screen.findByText('CI Watcher')
     expect(screen.queryByText('settings.bots.routines.title')).toBeNull()
-
-    const reviewSwitch = screen.getByRole('switch', { name: 'settings.bots.reviewLabel' })
-    expect(reviewSwitch.getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(reviewSwitch)
-    await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'settings.bots.reviewLabel' }).getAttribute('aria-checked')).toBe('false')
-    })
+    expect(screen.queryByText('settings.bots.learning')).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'settings.bots.reviewLabel' })).toBeNull()
 
     expect(screen.queryByRole('button', { name: /settings\.bots\.filesTitle/ })).toBeNull()
     expect(screen.queryByText('settings.bots.files.user')).toBeNull()

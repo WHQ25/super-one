@@ -15,7 +15,6 @@ export function botFixture(overrides: Partial<BotSummary> = {}): BotSummary {
     homeSessionId: 'home-ci',
     state: 'idle',
     unread: 0,
-    reviewEnabled: true,
     spec: {
       version: 1,
       name,

@@ -226,7 +226,6 @@ describe('HeaderSessionMenu Bot DM mode', () => {
     homeSessionId: 'bot-home-1',
     state: 'idle',
     unread: 0,
-    reviewEnabled: false,
     spec: {
       version: 1,
       name: 'SuperBot',

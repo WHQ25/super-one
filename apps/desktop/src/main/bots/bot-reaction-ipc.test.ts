@@ -38,26 +38,23 @@ import { registerBotReactionIpc, setBotUserReactionListener, type BotUserReactio
 describe('bot reaction IPC observer hook', () => {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
   const observed: BotUserReactionChange[] = []
-  let reviewEnabled = true
 
   beforeEach(() => {
     dbState.reactions = []
     dbState.failWrite = false
     handlers.clear()
     observed.length = 0
-    reviewEnabled = true
     setBotUserReactionListener(null)
     registerBotReactionIpc(
       { handle: (channel, fn) => { handlers.set(channel, fn as (...args: unknown[]) => Promise<unknown>) } },
       {
         assertEnabled: () => {},
-        getBotReviewEnabled: () => reviewEnabled,
         onUserReaction: (change) => { observed.push(change) },
       },
     )
   })
 
-  it('forwards only confirmed local user changes, deduplicates no-op sets, handles removal, ignores reviewEnabled=false, and strips caller authority fields', async () => {
+  it('forwards only confirmed local user changes, deduplicates no-op sets, handles removal, and strips caller authority fields', async () => {
     const toggle = handlers.get(BOT_CHANNELS.toggleReaction)!
 
     dbState.reactions.push({
@@ -99,11 +96,6 @@ describe('bot reaction IPC observer hook', () => {
 
     dbState.failWrite = true
     await expect(toggle({}, { botId: 'bot-1', sessionId: 'home-1', messageId: 'm-1', emoji: '🔥' })).rejects.toThrow('db write failed')
-    expect(observed).toHaveLength(3)
-
-    dbState.failWrite = false
-    reviewEnabled = false
-    await toggle({}, { botId: 'bot-1', sessionId: 'home-1', messageId: 'm-2', emoji: '🔥' })
     expect(observed).toHaveLength(3)
   })
 })

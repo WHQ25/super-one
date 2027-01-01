@@ -4,7 +4,7 @@ import { createDecisionClient, estimateTokens, validateChoice, type DecisionRequ
 import { createDecisionModel } from '../decision/model'
 import { resolveDecisionProvider, resolveDecisionProviderFor } from '../decision/provider'
 import { DECISION_LIMITS } from '../decision/wires'
-import { redactSecrets } from './bot-learning-context'
+import { redactSecrets } from './bot-redaction'
 
 type Bot = { spec: BotSpec }
 type Options = { signal?: AbortSignal; budget?: TaskBudgetController }

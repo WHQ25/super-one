@@ -31,8 +31,9 @@ import { createBotHostPublication } from './bot-host-publication'
 import { createBotHostSessionAccess, runBotDecisionBoolean, runBotDecisionChoose } from './bot-host-sessions'
 import { decisionMethods } from './bot-decisions'
 import { createBotHostTurnRunner } from './bot-host-turns'
-import { createBotLearning } from './bot-learning'
-import { readRecentReactionSummaries, redactText } from './bot-learning-context'
+import { createBotReviews } from './bot-reviews'
+import { redactText } from './bot-redaction'
+import { readRecentReactionSummaries } from './bot-review-receipt'
 import { botNodeId, interruptBotNodeSession, resolveBotNode } from './bot-node'
 import type { BotService } from './bot-service'
 import { setBotWorkControlChangeListener, type BotWorkControlChangeListener } from './bot-work'
@@ -45,7 +46,7 @@ export interface BotRuntimeHost {
   router: BotHomeRouter
   behaviors: BotBehaviorsService
   events: BotEventDispatcher
-  recordEvidence: ReturnType<typeof createBotLearning>['evidence']
+  recordEvidence: ReturnType<typeof createBotReviews>['evidence']
   resumeLearning: () => void
   notifySessionSettled: (input: {
     botId: string
@@ -94,7 +95,6 @@ export function initBotRuntimeHost(deps: {
       homePath: row.homePath,
       environmentId: envId,
       spec: row.spec,
-      reviewEnabled: row.reviewEnabled,
       paused: Boolean(row.pausedAt),
     }
   }
@@ -102,7 +102,7 @@ export function initBotRuntimeHost(deps: {
   let routerRef: BotHomeRouter | null = null
   let behaviorsRef: BotBehaviorsService | null = null
   let eventDispatcherRef: BotEventDispatcher | null = null
-  let learningRef: ReturnType<typeof createBotLearning> | null = null
+  let reviewsRef: ReturnType<typeof createBotReviews> | null = null
   let activityTrackerRef: BotActivityTracker | null = null
 
   const home = new BotHomeService({
@@ -333,20 +333,20 @@ export function initBotRuntimeHost(deps: {
     sessions: deps.sessions,
     home,
     resolveBotMeta,
-    isReview: (botId, sessionId) => Boolean(learningRef?.isReview(botId, sessionId)),
+    isReview: (botId, sessionId) => Boolean(reviewsRef?.isReview(botId, sessionId)),
   })
 
-  const learning = createBotLearning({
+  const reviews = createBotReviews({
     ...deps,
     home,
     behaviors: () => behaviorsRef!,
     homePost: (botId, payload) => publication.commitBehaviorHomePost(botId, payload),
     serializeSessionTurn,
   })
-  learningRef = learning
+  reviewsRef = reviews
 
   const notifySessionSettled: BotRuntimeHost['notifySessionSettled'] = async (input) => {
-    if (learning.isReview(input.botId, input.sessionId)) return
+    if (reviews.isReview(input.botId, input.sessionId)) return
     const existingBinding = getBotSessionRole(getDb(), input.sessionId)
     if (existingBinding && !existingBinding.settledAt) {
       markBotSessionRoleSettled(getDb(), input.sessionId, {
@@ -355,8 +355,8 @@ export function initBotRuntimeHost(deps: {
       })
     }
     const row = getBotRow(input.botId)
-    if (row?.spec?.computer.kind === 'host' && row.reviewEnabled) {
-      await learning.queue.enqueue(input)
+    if (row?.spec?.computer.kind === 'host') {
+      await reviews.queue.enqueue(input)
       return
     }
     const settledAt = new Date().toISOString()
@@ -381,9 +381,10 @@ export function initBotRuntimeHost(deps: {
     bots: deps.bots,
     sessions: deps.sessions,
     resolveBotMeta,
-    isReview: (botId, sessionId) => learning.isReview(botId, sessionId),
-    assertCanRun: (botId) => learning.assertCanRun(botId),
-    readEvidence: (botId, sessionId) => learning.readEvidence(botId, sessionId),
+    isReview: (botId, sessionId) => reviews.isReview(botId, sessionId),
+    listActiveReviews: (botId) => reviews.listActiveReviews(botId),
+    assertCanRun: (botId) => reviews.assertCanRun(botId),
+    readEvidence: (botId, sessionId) => reviews.readEvidence(botId, sessionId),
   })
 
   const turnRunner = createBotHostTurnRunner({
@@ -392,7 +393,7 @@ export function initBotRuntimeHost(deps: {
     home,
     createOrEnsureHomeSession,
     serializeSessionTurn,
-    memoryUpdate: (botId, sessionId) => learning.memoryUpdate(botId, sessionId),
+    memoryUpdate: (botId, sessionId) => reviews.memoryUpdate(botId, sessionId),
     emitEvent: (event) => eventDispatcherRef?.emit(event),
   })
 
@@ -573,10 +574,10 @@ export function initBotRuntimeHost(deps: {
     },
     onSessionSettled: async (input) => {
       await notifySessionSettled(input)
-      return learning.queue.revisionOf(input.botId, input.sessionId)
+      return reviews.queue.revisionOf(input.botId, input.sessionId)
     },
     getCurrentHomeSessionId: (botId) => newestBotSessionId(botId, 'home'),
-    onTaskSettled: learning.taskSettled,
+    onTaskSettled: reviews.taskSettled,
   })
   routerRef = router
 
@@ -590,7 +591,6 @@ export function initBotRuntimeHost(deps: {
       return {
         botId: meta.botId,
         homePath: meta.homePath,
-        reviewEnabled: meta.reviewEnabled,
         spec: meta.spec,
         ...(superoneHome ? {
           userPath: botUserFile(superoneHome),
@@ -603,12 +603,12 @@ export function initBotRuntimeHost(deps: {
     decisionMethods,
     taskAccess: botId => router.tasks.access(botId),
     dispatchTasks: (botId, payload, key, signal) => {
-      learning.assertCanRun(botId)
+      reviews.assertCanRun(botId)
       return router.tasks.dispatch(botId, payload, key, signal)
     },
-    checkActivation: learning.checkActivation,
-    onPublishing: learning.onPublishing,
-    onVerification: learning.onVerification,
+    checkActivation: reviews.checkActivation,
+    onPublishing: reviews.onPublishing,
+    onVerification: reviews.onVerification,
     homeRead: ({ bot, limit }) => {
       try {
         const page = home.readHome({ botId: bot.botId, limit: limit ?? 12 }, { principalId: `bot:${bot.botId}`, kind: 'host' })
@@ -645,9 +645,10 @@ export function initBotRuntimeHost(deps: {
     sessionInspect: async ({ bot, sessionId }) => sessionAccess.inspectBotSession(bot.botId, sessionId),
     sessionRead: ({ bot, sessionId, roles, limit, includeFirst }) =>
       sessionAccess.readBotSession({ botId: bot.botId, sessionId, roles, limit, includeFirst, checkActivation: true }),
-    sessionSpawn: learning.spawn,
+    sessionSpawn: reviews.spawn,
+    sessionNotify: reviews.notifySession,
     startRebaseSession: async ({ bot, prompt }) => {
-      learning.assertCanRun(bot.botId)
+      reviews.assertCanRun(bot.botId)
       const meta = resolveBotMeta(bot.botId)
       if (!meta) throw Object.assign(new Error(`Bot not found: ${bot.botId}`), { code: 'not_found' })
       const session = deps.sessions.createSession({
@@ -838,7 +839,7 @@ export function initBotRuntimeHost(deps: {
   const resolveBotForSession = (sessionId: string) => {
     const owner = deps.bots.sessionBot(sessionId)
     if (!owner?.bot.homePath || owner.bot.spec?.computer.kind !== 'host') return null
-    const signal = learning.checkActivation(owner.bot.id, sessionId)
+    const signal = reviews.checkActivation(owner.bot.id, sessionId)
     return { botId: owner.bot.id, homePath: owner.bot.homePath, role: owner.role, signal }
   }
 
@@ -855,7 +856,7 @@ export function initBotRuntimeHost(deps: {
   const workTurnTracker = createWorkTurnTracker({
     sessions: deps.sessions,
     bots: deps.bots,
-    isReview: (botId, sessionId) => learning.isReview(botId, sessionId),
+    isReview: (botId, sessionId) => reviews.isReview(botId, sessionId),
     emitEvent: (event) => eventDispatcher.emit(event),
   })
 
@@ -874,15 +875,15 @@ export function initBotRuntimeHost(deps: {
     behaviors,
     events: eventDispatcher,
     notifySessionSettled,
-    resumeLearning: learning.queue.resume,
-    recordEvidence: learning.evidence,
+    resumeLearning: reviews.queue.resume,
+    recordEvidence: reviews.evidence,
     dispose: () => {
       activityTracker.dispose()
       workTurnTracker.dispose()
       deps.bots.setLifecycleListener?.(null)
       setBotWorkControlChangeListener(null)
       eventDispatcher.dispose()
-      learning.dispose()
+      reviews.dispose()
       router.dispose()
       setBotActionToolRuntime(null)
       setBotBehaviorToolRuntime(null)
@@ -890,7 +891,7 @@ export function initBotRuntimeHost(deps: {
     },
   }
 
-  learning.start()
+  reviews.start()
   for (const botId of home.listBotsWithPendingBehaviorEvents()) {
     void eventDispatcher.flushPending(botId).catch((err: unknown) => {
       log.warn('[bots] startup flush of pending behavior events for %s failed: %s', botId, String(err))

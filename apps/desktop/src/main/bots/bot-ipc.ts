@@ -66,7 +66,6 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterB
   registerMoveIpc(ipc)
   registerBotReactionIpc(ipc, {
     assertEnabled: () => { service() },
-    getBotReviewEnabled: (botId) => getBotRow(botId)?.reviewEnabled === true,
     onUserReaction: options && 'onUserReaction' in options ? options.onUserReaction ?? null : () => {
       getBotRuntimeHost()?.resumeLearning()
     },
@@ -363,7 +362,6 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterB
     return searchBotMessagesAsync(query, typeof limit === 'number' ? limit : undefined)
   })
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
-  ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
   // The window's own channels: what a bot may reach of the user's is the user's to say, and no tool reaches these.
   ipc.handle(BOT_CHANNELS.access, async (_event, botId: string) => {
     service()

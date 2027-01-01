@@ -1,4 +1,4 @@
-import { redactSecrets, redactText } from './bot-learning-context'
+import { redactSecrets, redactText } from './bot-redaction'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -76,7 +76,6 @@ import {
 export interface BotBehaviorBotMeta {
   botId: string
   homePath: string
-  reviewEnabled: boolean
   spec: BotSpec
   userPath?: string
   machinePath?: string
@@ -153,6 +152,12 @@ export interface BotBehaviorsServiceDeps {
     sources?: string[]
     ack?: { key: string; value: unknown }
   }) => Promise<{ sessionId?: string; summary?: string }>
+  sessionNotify?: (input: {
+    bot: BotBehaviorBotMeta
+    sessionId: string
+    message: string
+    sources?: string[]
+  }) => Promise<{ delivered: boolean; sessionId: string }>
   startRebaseSession?: (input: {
     bot: BotBehaviorBotMeta
     behaviorsDir: string
@@ -275,7 +280,6 @@ export class BotBehaviorsService {
           actionsDir: workspaceActionsDir,
           ...(bot.userPath ? { userPath: bot.userPath } : {}),
           ...(bot.machinePath ? { machinePath: bot.machinePath } : {}),
-          reviewEnabled: bot.reviewEnabled === true,
           hasDecisionModel: Boolean(bot.spec.decisionModel || bot.spec.decisionModels?.length),
         }),
       },
@@ -439,6 +443,22 @@ export class BotBehaviorsService {
             event,
             sources: input.sources,
             ack: input.ack,
+          })
+        },
+        notify: async (input: {
+          sessionId: string
+          message: string
+          sources?: string[]
+        }) => {
+          assertActive()
+          hooks?.onEffect?.()
+          trace.push({ kind: 'sessions.notify', target: input?.sessionId ?? 'notify' })
+          if (!this.deps.sessionNotify) throw new Error('Session notifications unavailable')
+          return this.deps.sessionNotify({
+            bot,
+            sessionId: input?.sessionId ?? '',
+            message: input?.message ?? '',
+            sources: input?.sources,
           })
         },
       },
@@ -718,7 +738,6 @@ export class BotBehaviorsService {
       pipeline,
       ...(manifestResult.ok ? {} : { pipelineError: manifestResult.error }),
       ...(this.activeErrors.get(botId) ? { activeError: this.activeErrors.get(botId) } : {}),
-      reviewEnabled: bot.reviewEnabled,
       behaviors,
       actions,
       logs,
@@ -793,7 +812,6 @@ export class BotBehaviorsService {
         actionsDir: botActionsDir(bot.homePath),
         ...(bot.userPath ? { userPath: bot.userPath } : {}),
         ...(bot.machinePath ? { machinePath: bot.machinePath } : {}),
-        reviewEnabled: bot.reviewEnabled === true,
         hasDecisionModel: Boolean(bot.spec.decisionModel || bot.spec.decisionModels?.length),
       },
     })
@@ -824,7 +842,6 @@ export class BotBehaviorsService {
         actionsDir: botActionsDir(bot.homePath),
         ...(bot.userPath ? { userPath: bot.userPath } : {}),
         ...(bot.machinePath ? { machinePath: bot.machinePath } : {}),
-        reviewEnabled: bot.reviewEnabled === true,
         hasDecisionModel: Boolean(bot.spec.decisionModel || bot.spec.decisionModels?.length),
       },
     })

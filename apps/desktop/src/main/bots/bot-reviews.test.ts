@@ -9,6 +9,7 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import { toggleBotMessageReaction } from '../db/db-bot-reactions'
 import { getBotKv } from '../db/db-bot-home'
 import type { BotRow } from '../db/db-bots'
+import { currentControlScope, runRpcControl } from '../session/control-context'
 import type { SessionManager } from '../session/types'
 import type { BotService } from './bot-service'
 
@@ -29,13 +30,15 @@ describe('Bot learning and release recovery', () => {
     const row = (hostTest.row = {
       id: botId,
       homePath,
-      reviewEnabled: true,
       pausedAt: null,
       spec: { version: 1, name: 'Demo', description: '', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } },
     } as BotRow)
     const prompts: string[] = []
+    const sendCalls: Array<{ content: string; providerOrigin?: string; scopeActive: boolean }> = []
+    const notifications: Array<{ id: string; content: string; scopeActive: boolean }> = []
     const sends: string[] = []
     const interrupted = vi.fn(async () => true)
+    const disposed: string[] = []
     const control = {
       onCreate: () => {},
       review: async (_id: string) => {},
@@ -71,12 +74,19 @@ describe('Bot learning and release recovery', () => {
         listeners.add(fn)
         return () => listeners.delete(fn)
       },
+      disposeSession: async (id: string) => {
+        disposed.push(id)
+      },
       createSession: ({ id }: { id: string }) => ({
         id,
         projectPath: homePath,
         isStreaming: () => false,
         interrupt: interrupted,
-        send: async ({ content }: { content: string }) => {
+        admitTaskNotification: async (content: string) => {
+          notifications.push({ id, content, scopeActive: Boolean(currentControlScope()) })
+        },
+        send: async ({ content }: { content: string }, opts?: { providerOrigin?: string }) => {
+          sendCalls.push({ content, providerOrigin: opts?.providerOrigin, scopeActive: Boolean(currentControlScope()) })
           prompts.push(content)
           await control.review(id)
         },
@@ -110,6 +120,9 @@ describe('Bot learning and release recovery', () => {
       botId,
       homePath,
       prompts,
+      sendCalls,
+      notifications,
+      disposed,
       sends,
       interrupted,
       control,
@@ -166,8 +179,8 @@ describe('Bot learning and release recovery', () => {
     expect(pending()).toEqual([])
   })
 
-  it('pauses automatic reviews, applies call limits and allows manual learning with automatic learning off', async () => {
-    const { row, send, batch, prompts, settle, sends } = learningFixture()
+  it('pauses automatic reviews, applies call limits and allows manual learning when evolution is disabled on session_settled', async () => {
+    const { row, host, botId, send, batch, prompts, settle, sends } = learningFixture()
     row.pausedAt = new Date().toISOString()
     await batch()
     expect(prompts).toHaveLength(0)
@@ -176,8 +189,14 @@ describe('Bot learning and release recovery', () => {
     await settle(5)
     expect((await send('/learn budget'))?.status).toBe('failed')
     expect(prompts).toHaveLength(0)
-    row.reviewEnabled = false
+    await host.behaviors.savePipeline(botId, {
+      message_received: ['evolution', 'session-router', 'dispatch'],
+      session_settled: [{ id: 'evolution', enabled: false }],
+    })
+    await host.behaviors.deploy(botId, 'disable auto evolution')
     row.spec!.budget = { maxCalls: 1 }
+    await settle(6)
+    expect(prompts).toHaveLength(0)
     expect((await send('/learn manual'))?.status).toBe('completed')
     expect(prompts).toHaveLength(1)
     expect(sends).toEqual([])
@@ -327,7 +346,6 @@ describe('Bot learning and release recovery', () => {
 
   it('falls back for a dynamic missing Action before any effect', async () => {
     const f = learningFixture()
-    f.row.reviewEnabled = false
     await installHandler(
       f,
       "export async function run(e,ctx){if(e.text==='dynamic') await ctx.actions.call(e.text);return {}}",
@@ -338,7 +356,6 @@ describe('Bot learning and release recovery', () => {
 
   it('does not replay local effects after a crash between a KV update and a reply', async () => {
     const f = learningFixture()
-    f.row.reviewEnabled = false
     await installHandler(
       f,
       "export async function run(e,ctx){await ctx.kv.set('count',(await ctx.kv.get('count')||0)+1);await new Promise(r=>setTimeout(r,350));await ctx.home.post('ok');return {stop:true}}",
@@ -449,7 +466,6 @@ describe('Bot learning and release recovery', () => {
       const f = learningFixture()
       const old = (await f.host.behaviors.getView(f.botId)).repo!.deployedCommit!
       toggleBotMessageReaction({ botId: f.botId, sessionId: 'bot-home:' + f.botId, messageId: 'e1', emoji: '👎' })
-      // Leave the durable state that a crash after update-ref and before the SQL commit would leave.
       hostTest.db.exec(`CREATE TRIGGER interrupt_publication BEFORE INSERT ON bot_learning_records
       WHEN NEW.kind='deployed' BEGIN SELECT RAISE(ABORT,'commit interrupted'); END`)
       f.control.review = async (id) => {
@@ -504,7 +520,6 @@ describe('Bot learning and release recovery', () => {
 
   it('stops a pure Behavior at the task deadline before it can write or reply', async () => {
     const f = learningFixture()
-    f.row.reviewEnabled = false
     await installHandler(
       f,
       "export async function run(e,ctx){await new Promise(r=>setTimeout(r,1100));await ctx.kv.set('expired',true);await ctx.home.post('late');return {stop:true}}",
@@ -580,4 +595,55 @@ describe('Bot learning and release recovery', () => {
     expect(prompts).toHaveLength(0)
     expect(res?.status).toBe('failed')
   })
+
+  it('launches evolution reviews with host origin outside a caller RPC control scope', async () => {
+    const f = learningFixture()
+    await runRpcControl('phone:test', { sessionId: 's5', leaseId: 'l1', generation: '1' }, async () => {
+      await f.batch()
+    })
+    expect(f.prompts).toHaveLength(1)
+    expect(f.sendCalls[0]).toMatchObject({ providerOrigin: 'host', scopeActive: false })
+  })
+
+  it('respects backoff timer instead of re-spawning on every additional settled session', async () => {
+    const f = learningFixture()
+    f.control.review = async () => {
+      throw Error('launch failed')
+    }
+    await f.batch(5)
+    expect(f.prompts).toHaveLength(1)
+    await f.settle(6)
+    await f.settle(7)
+    await f.settle(8)
+    await f.settle(9)
+    expect(f.prompts).toHaveLength(1)
+    expect(f.pending()).toEqual(['s1', 's2', 's3', 's4', 's5'])
+    expect(f.disposed).toEqual(['review-0'])
+  })
+
+  it('coalesces extra settled sessions into the active running evolution review', async () => {
+    const f = learningFixture()
+    let finishReview!: () => void
+    f.control.review = () =>
+      new Promise<void>((resolve) => {
+        finishReview = resolve
+      })
+    const first = f.batch(5)
+    await vi.waitFor(() => expect(f.prompts).toHaveLength(1), { timeout: 5000 })
+    await Promise.all([f.settle(6), f.settle(7), f.settle(8), f.settle(9)])
+    await vi.waitFor(() => expect(f.notifications).toHaveLength(1), { timeout: 5000 })
+    expect(f.notifications[0]?.id).toBe('review-0')
+    expect(f.notifications[0]?.scopeActive).toBe(false)
+    for (const sid of ['s6', 's7', 's8', 's9']) {
+      expect(f.notifications[0]?.content).toContain(`content for ${sid}`)
+    }
+    finishReview()
+    await first
+    expect(f.prompts).toHaveLength(1)
+    expect(f.pending()).toEqual([])
+    const remaining = hostTest.db
+      .prepare("SELECT COUNT(*) AS n FROM bot_learning_records WHERE bot_id=? AND kind='pending'")
+      .get(f.botId) as { n: number }
+    expect(remaining.n).toBe(0)
+  }, 15000)
 })

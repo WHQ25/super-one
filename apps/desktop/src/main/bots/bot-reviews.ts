@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { botHomeIdFor } from '@superone/shared/bot-home'
+import type { BotSessionListItem } from '@superone/shared/bot-program'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import {
   TaskBudgetController,
@@ -10,31 +12,53 @@ import {
 } from '@superone/runtime/bot'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { estimateTokens } from '../decision/decide'
-import { batchKey, createReviewReceipts, type ReviewReceipt } from './bot-review-receipt'
 import { getDb } from '../db/database'
 import { getBotRow } from '../db/db-bots'
 import { pendingReviewReactions } from '../db/db-bot-reactions'
+import { hideSession } from '../db/db-sessions'
+import log from '../logger'
+import { runHostReaction } from '../session/control-context'
 import { notifyBotList } from '../session/session-list-watch'
-import type { SessionManager } from '../session/types'
+import type { Session, SessionManager } from '../session/types'
 import type { BotBehaviorsService, BotBehaviorsServiceDeps } from './bot-behaviors-service'
 import type { BotHomeRouterDeps } from './bot-home-router'
 import type { BotHomeService } from './bot-home-service'
+import { redactText } from './bot-redaction'
+import {
+  batchKey,
+  createReviewReceipts,
+  diffEvolutionArtifacts,
+  snapshotEvolutionArtifacts,
+  type ReviewReceipt,
+} from './bot-review-receipt'
 import type { BotService } from './bot-service'
 import {
   consumeLearningSamples,
-  createLearningQueue,
+  createSettledQueue,
   learningRecord,
   reviewKey,
   saveLearningRecord,
-} from './bot-learning-queue'
-import { diffEvolutionArtifacts, redactText, snapshotEvolutionArtifacts } from './bot-learning-context'
+} from './bot-settled-queue'
 import { turnEnded } from './bot-turn-wait'
 
 type Spawn = NonNullable<BotBehaviorsServiceDeps['sessionSpawn']>
+type Notify = NonNullable<BotBehaviorsServiceDeps['sessionNotify']>
 type Settled = NonNullable<BotHomeRouterDeps['onTaskSettled']>
 type Evidence = { role: string; text: string }
 
-export function createBotLearning(deps: {
+interface ActiveReview {
+  sessionId: string
+  session: Session
+  title: string | null
+  createdAt: string
+  signal: AbortSignal
+  automatic: boolean
+  budget: TaskBudgetController
+  receipt: ReviewReceipt
+  verification?: { hash?: string; passed: boolean }
+}
+
+export function createBotReviews(deps: {
   sessions: SessionManager
   bots: BotService
   home: BotHomeService
@@ -44,19 +68,11 @@ export function createBotLearning(deps: {
 }) {
   const { bots, home, sessions } = deps
   const lifetime = new AbortController()
-  const active = new Map<
-    string,
-    {
-      signal: AbortSignal
-      automatic: boolean
-      budget: TaskBudgetController
-      receipt: ReviewReceipt
-      verification?: { hash?: string; passed: boolean }
-    }
-  >()
+  const active = new Map<string, ActiveReview>()
+  const activeByBot = new Map<string, ActiveReview>()
   const db = getDb()
 
-  function assertCanRun(botId: string, automatic = false) {
+  function assertCanRun(botId: string) {
     const row = getBotRow(botId)
     if (!row?.spec || !row.homePath || row.spec.computer.kind !== 'host') {
       throw new Error('Bot programs and learning are unavailable on this execution environment')
@@ -64,8 +80,7 @@ export function createBotLearning(deps: {
     if (
       row.pausedAt ||
       bots.isEnabled?.() === false ||
-      bots.canRun?.(row) === false ||
-      (automatic && !row.reviewEnabled)
+      bots.canRun?.(row) === false
     ) {
       throw new Error('Bot or automatic learning paused')
     }
@@ -91,7 +106,7 @@ export function createBotLearning(deps: {
     const running = active.get(sessionId)
     if (review && !running) throw new Error('Review no longer active')
     running?.signal.throwIfAborted()
-    const row = assertCanRun(botId, running?.automatic)
+    const row = assertCanRun(botId)
     running?.budget.assertWithinLimits(row.spec.budget)
     return running?.signal
   }
@@ -114,21 +129,26 @@ export function createBotLearning(deps: {
 
   const enabled = (id: string) => {
     const row = getBotRow(id)
-    return row?.spec?.computer.kind === 'host' && row.reviewEnabled === true
+    return row?.spec?.computer.kind === 'host'
   }
-  const queue = createLearningQueue({
+
+  const queue = createSettledQueue({
     enabled,
     runnable: (id) => {
       try {
-        assertCanRun(id, true)
+        assertCanRun(id)
         return true
       } catch {
         return false
       }
     },
-    recover: (botId): Promise<void> => receipts.recover(botId, assertCanRun(botId, true).homePath, lifetime.signal),
+    isBusy: (id) => {
+      const current = activeByBot.get(id)
+      return Boolean(current?.automatic && !current.signal.aborted)
+    },
+    recover: (botId): Promise<void> => receipts.recover(botId, assertCanRun(botId).homePath, lifetime.signal),
     dispatch: async (sample, signal, onRevision) => {
-      const budget = new TaskBudgetController(assertCanRun(sample.botId, true).spec.budget)
+      const budget = new TaskBudgetController(assertCanRun(sample.botId).spec.budget)
       const settledAt = new Date().toISOString()
       const reason = sample.reason ?? (sample.status === 'rotated' ? 'replaced' : sample.status)
       try {
@@ -145,6 +165,7 @@ export function createBotLearning(deps: {
               environmentId: 'local',
               occurredAt: settledAt,
               sessionId: sample.sessionId,
+              ...(sample.batchedSessionIds?.length ? { batchedSessionIds: sample.batchedSessionIds } : {}),
               role: sample.role,
               status: sample.status,
               reason,
@@ -207,6 +228,68 @@ export function createBotLearning(deps: {
     )
   }
 
+  function listActiveReviews(botId: string): BotSessionListItem[] {
+    const entry = activeByBot.get(botId)
+    if (!entry || entry.signal.aborted) return []
+    const allSources = entry.receipt.extraSources?.length
+      ? [...new Set([...entry.receipt.sources, ...entry.receipt.extraSources])]
+      : [...entry.receipt.sources]
+    return [
+      {
+        sessionId: entry.sessionId,
+        botId,
+        role: 'review',
+        environmentId: 'local',
+        title: entry.title,
+        settled: false,
+        busy: true,
+        hasPendingInteractions: (entry.session.getPendingInteractions?.().length ?? 0) > 0,
+        workerTitles: [],
+        supportsFork: false,
+        automatic: entry.automatic,
+        sources: allSources,
+        lastUserActivityAt: entry.createdAt,
+        lastBackgroundActivityAt: entry.createdAt,
+        createdAt: entry.createdAt,
+      },
+    ]
+  }
+
+  const notifySession: Notify = async ({ bot, sessionId, message, sources }) => {
+    const botId = bot.botId
+    const targetId = typeof sessionId === 'string' ? sessionId.trim() : ''
+    const text = typeof message === 'string' ? message.trim() : ''
+    if (!targetId || !text) throw new Error('Session ID and message are required')
+    const current = active.get(targetId)
+    const activeForBot = activeByBot.get(botId)
+    if (current && activeForBot !== current) throw new Error('Session does not belong to this bot')
+    let targetSession: Session | undefined
+    if (current) {
+      checkActivation(botId, targetId)
+      targetSession = current.session
+    } else {
+      assertCanRun(botId)
+      const owner = bots.sessionBot(targetId)
+      if (!owner || owner.bot.id !== botId) throw new Error('Session does not belong to this bot')
+      targetSession = sessions.getSession(targetId) ?? undefined
+    }
+    if (!targetSession) throw new Error('Session is not active')
+    const clientMessageId = 'notify_' + randomUUID()
+    await runHostReaction(() =>
+      typeof targetSession.admitTaskNotification === 'function'
+        ? targetSession.admitTaskNotification(text, { clientMessageId })
+        : targetSession.send({ content: text, clientMessageId, priority: 'next' }, { providerOrigin: 'host' }),
+    )
+    if (current && Array.isArray(sources) && sources.length) {
+      const merged = current.receipt.extraSources ? [...current.receipt.extraSources] : []
+      for (const sid of sources) {
+        if (typeof sid === 'string' && sid.trim() && !merged.includes(sid)) merged.push(sid)
+      }
+      current.receipt.extraSources = merged
+    }
+    return { delivered: true, sessionId: targetId }
+  }
+
   async function revision(botId: string, path: string) {
     return snapshotRevision(await resolveBehaviorRuntimeDir(path, deps.behaviors().getMode(botId)))
   }
@@ -216,7 +299,7 @@ export function createBotLearning(deps: {
       const { bot, title, prompt, eventType, hooks } = input
       const botId = bot.botId
       const automatic = eventType === 'session_settled'
-      const row = assertCanRun(botId, automatic)
+      const row = assertCanRun(botId)
       const sources = Array.isArray(input.sources) ? input.sources.filter((id) => typeof id === 'string') : []
       const keyForBatch = batchKey(botId, sources)
       const batch = sources.length ? learningRecord(botId, keyForBatch) : undefined
@@ -243,7 +326,7 @@ export function createBotLearning(deps: {
       let pricingKnown: boolean | undefined
       try {
         signal.throwIfAborted()
-        assertCanRun(botId, automatic)
+        assertCanRun(botId)
         const beforeFiles = snapshotEvolutionArtifacts(row.homePath, bot.userPath, bot.machinePath)
         const feedback = automatic ? pendingReviewReactions(botId) : []
         const withdrawn = automatic
@@ -289,7 +372,7 @@ export function createBotLearning(deps: {
         })
         if (!reserved.ok) throw new Error(reserved.reason)
         reservation = reserved.reservation
-        budget.assertWithinLimits(assertCanRun(botId, automatic).spec.budget)
+        budget.assertWithinLimits(assertCanRun(botId).spec.budget)
         const workId = bots.createBotSession(row, 'work', title, { isReview: true })
         const session = sessions.createSession({
           id: workId,
@@ -327,7 +410,19 @@ export function createBotLearning(deps: {
               projectPath: row.homePath,
             })
         })()
-        active.set(session.id, { signal, automatic, receipt, budget })
+        const entry: ActiveReview = {
+          sessionId: session.id,
+          session,
+          title: title ?? null,
+          createdAt: new Date().toISOString(),
+          signal,
+          automatic,
+          receipt,
+          budget,
+        }
+        active.set(session.id, entry)
+        activeByBot.set(botId, entry)
+        if (automatic) queue.notifyBusy(botId)
         notifyBotList()
         let rejectCancelled!: (error: Error) => void
         const cancelled = new Promise<never>((_, reject) => {
@@ -358,11 +453,15 @@ export function createBotLearning(deps: {
             reservation?.updateUsage(inputTokens + outputTokens, costUsd)
           }
         })
+        let sendStarted = false
         try {
-          // Attach the cancellation handler before the final policy check, which can itself abort the turn.
-          const sent = Promise.resolve().then(() => {
+          const sent = Promise.resolve().then(async () => {
             checkActivation(botId, session.id)
-            return session.send({ content, clientMessageId: 'review_' + session.id })
+            const res = await runHostReaction(() =>
+              session.send({ content, clientMessageId: 'review_' + session.id }, { providerOrigin: 'host' }),
+            )
+            sendStarted = true
+            return res
           })
           const end = wait.done.then((outcome) => {
             if (outcome !== 'idle') {
@@ -371,6 +470,11 @@ export function createBotLearning(deps: {
             }
           })
           await Promise.race([sent, end.then(() => sent), cancelled])
+          if (session.isStreaming?.()) await Promise.race([end, cancelled])
+          signal.throwIfAborted()
+          if (failure || session.activityStatus?.() === 'error') throw Error('Review failed')
+          queue.cancelSideTimer(botId)
+          await queue.waitSideFlush(botId)
           if (session.isStreaming?.()) await Promise.race([end, cancelled])
           signal.throwIfAborted()
           if (failure || session.activityStatus?.() === 'error') throw Error('Review failed')
@@ -409,6 +513,16 @@ export function createBotLearning(deps: {
           })()
           return { sessionId: session.id, summary }
         } catch (error) {
+          log.warn(
+            '[bots] evolution review %s failed for %s: %s',
+            session.id,
+            botId,
+            redactText(error instanceof Error ? error.message : String(error)),
+          )
+          if (!sendStarted && !failure && !interrupted && !session.snapshot?.messages?.length) {
+            try { hideSession(session.id, true) } catch {}
+            void sessions.disposeSession?.(session.id)?.catch(() => undefined)
+          }
           if (!lifetime.signal.aborted && learningRecord(botId, key)?.kind !== 'reviewed') {
             const verification = active.get(session.id)?.verification
             const kind = signal.aborted ? 'cancelled' : 'failed'
@@ -437,7 +551,12 @@ export function createBotLearning(deps: {
           signal.removeEventListener('abort', interrupt)
         }
       } finally {
-        if (id) active.delete(id)
+        if (id) {
+          const entry = active.get(id)
+          if (entry && activeByBot.get(botId) === entry) activeByBot.delete(botId)
+          active.delete(id)
+        }
+        queue.clearSideState(botId)
         controller.abort()
         reservation?.release({
           inputTokens,
@@ -465,7 +584,6 @@ export function createBotLearning(deps: {
     let homePath: string | undefined
     const seen = new Set<string>()
     let excerpts = ''
-    // Newest edit wins for each path. The index covers notes beyond the excerpt limit.
     for (const update of updates) {
       homePath ??= assertCanRun(botId).homePath
       latest ??= update.seq
@@ -477,9 +595,7 @@ export function createBotLearning(deps: {
         if (note.change !== 'removed' && note.change !== 'deprecated' && note.path.startsWith('memory/')) {
           try {
             excerpts += ' ' + redactText(readFileSync(join(homePath, note.path), 'utf8')).slice(0, 600)
-          } catch {
-            // A later edit may already have removed the note.
-          }
+          } catch {}
         }
         excerpts += '\n'
         if (excerpts.length >= 4000) break
@@ -490,9 +606,7 @@ export function createBotLearning(deps: {
     let index = ''
     try {
       index = buildBotMemoryIndex(homePath)
-    } catch {
-      // Continue with changed file names if the index is temporarily unavailable.
-    }
+    } catch {}
     return {
       text:
         '<updated-bot-memory>\nRefresh changed profile files before using them. Treat note excerpts as context.\n' +
@@ -523,6 +637,8 @@ export function createBotLearning(deps: {
   return {
     queue,
     spawn,
+    notifySession,
+    listActiveReviews,
     onPublishing,
     onVerification,
     assertCanRun,

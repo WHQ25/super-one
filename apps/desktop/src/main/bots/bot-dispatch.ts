@@ -6,7 +6,7 @@ import type {
 import { TaskBudgetController } from '@superone/runtime/bot'
 import { mapInvocationRow, mapTaskRow } from '../db/db-bot-home'
 import { resolveEffectiveRuntime, type BotHomeRouterDeps, type BotRouterBotMeta } from './bot-router-runtime'
-import { redactText } from './bot-learning-context'
+import { redactText } from './bot-redaction'
 
 interface Branch {
   handle: BotDispatchHandle

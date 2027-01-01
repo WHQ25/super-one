@@ -54,7 +54,6 @@ import {
   resetBotNodeUnread,
   restoreBotRow,
   setBotPaused,
-  setBotReviewEnabled,
   setBotSlug,
   updateBotRow,
   type BotRow,
@@ -242,7 +241,6 @@ export class BotService extends BotSessionService {
       state: this.state(row, home?.sessionId),
       unread: published?.unread ?? home?.unread ?? 0,
       ...(lastReplyPreview ? { lastReplyPreview } : {}),
-      reviewEnabled: row.reviewEnabled,
       ...this.homeSessions(row.id),
       ...this.workSessions(row.id),
       ...this.sandbox(row),
@@ -747,11 +745,6 @@ export class BotService extends BotSessionService {
     const owner = this.sessionBot(sessionId)
     if (!owner || this.canRun(owner.bot)) return false
     return owner.role !== 'work' || getBotSessionControl(sessionId) === 'bot'
-  }
-
-  setReviewEnabled(id: string, enabled: boolean): void {
-    setBotReviewEnabled(id, enabled)
-    notifyBotList()
   }
 
   /** The Home Thread the user opens: on this machine, or on the bot's node (created there when it has none). */

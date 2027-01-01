@@ -47,7 +47,6 @@ describe('BotHomeRouter', () => {
       homePath,
       environmentId: 'local',
       spec,
-      reviewEnabled: true,
     }
     const home = new BotHomeService({
       db: () => db,

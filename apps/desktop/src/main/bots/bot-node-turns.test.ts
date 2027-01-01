@@ -131,7 +131,7 @@ describe('a host turn in a node session', () => {
     const row = bots.create({ spec: nodeSpec })
     const botId = row.id
     const environmentId = 'env-node'
-    const meta = { botId, homePath: row.homePath!, environmentId, spec: nodeSpec, reviewEnabled: false }
+    const meta = { botId, homePath: row.homePath!, environmentId, spec: nodeSpec }
     const service = new BotHomeService({ db: () => db, resolveBot: () => ({ botId, projectPath: meta.homePath, environmentId }) })
     const runner = createBotHostTurnRunner({
       bots, sessions: {} as never, home: service,

@@ -12,7 +12,6 @@ import { hostTest, initBotRuntimeHost } from './bot-runtime-host.test-fixtures'
 
 export function setupHost(options?: {
   botId?: string
-  reviewEnabled?: boolean
   decisionChoose?: (input: { prompt: string; choices: string[]; context?: string }) => { choice: string | null; unresolved: boolean }
 }) {
   const dir = mkdtempSync(join(tmpdir(), 'superone-m4-events-'))
@@ -35,7 +34,6 @@ export function setupHost(options?: {
       computer: { kind: 'host' },
     },
     homePath,
-    reviewEnabled: options?.reviewEnabled ?? false,
     pausedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',

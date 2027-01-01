@@ -1406,9 +1406,6 @@ export type Messages = {
         addDeviceDone: string
         remove: string
       }
-      learning: string
-      reviewLabel: string
-      reviewDescription: string
       behaviors: {
         tabTitle: string
         title: string
@@ -1512,7 +1509,6 @@ export type Messages = {
       evolution: {
         loading: string
         empty: string
-        offHint: string
         recoveryTitle: string
         restoreLastWorking: string
         runNow: string
@@ -8596,9 +8592,6 @@ export const en: Messages = {
         addDeviceDone: 'Done',
         remove: 'Remove {{name}}',
       },
-      learning: 'Self-Evolution',
-      reviewLabel: 'Automatic Self-Evolution',
-      reviewDescription: 'Auto-evolves router, skills, memory, or SOUL.md after settled sessions.',
       behaviors: {
         tabTitle: 'Behaviors',
         title: 'Behaviors & Actions',
@@ -8739,7 +8732,6 @@ export const en: Messages = {
       evolution: {
         loading: 'Loading evolution history…',
         empty: 'No evolution revisions yet.',
-        offHint: 'Auto-evolution is off. Manual /learn still works.',
         recoveryTitle: 'Program recovery available',
         restoreLastWorking: 'Restore last working',
         runNow: 'Evolve now',

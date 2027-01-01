@@ -69,7 +69,6 @@ export const BOT_CHANNELS = {
   restore: 'bots:restore',
   purge: 'bots:purge',
   setPaused: 'bots:set-paused',
-  setReviewEnabled: 'bots:set-review-enabled',
   access: 'bots:access',
   setAccess: 'bots:set-access',
   accessDevices: 'bots:access-devices',
@@ -246,7 +245,6 @@ export interface BotManagementAPI {
   purge(botId: string): Promise<void>
   /** Pausing interrupts the work sessions the bot still controls; the count is what was stopped. */
   setPaused(botId: string, paused: boolean): Promise<{ stoppedWorkSessions: number }>
-  setReviewEnabled(botId: string, enabled: boolean): Promise<void>
   /** What of the user's the bot may reach, and what it can be given. */
   access(botId: string): Promise<BotAccessView>
   /** The user's choice in the Bot Info tab; answers with what holds now. */

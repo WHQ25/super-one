@@ -25,7 +25,6 @@ export function registerBotReactionIpc(
   ipc: Pick<IpcMain, 'handle'>,
   options: {
     assertEnabled: () => void
-    getBotReviewEnabled: (botId: string) => boolean
     onUserReaction?: BotUserReactionListener | null
   },
 ): void {
@@ -82,7 +81,7 @@ export function registerBotReactionIpc(
       })
       const unchanged = mode === 'set' && result.added && previous?.emoji === emoji
       const listener = userReactionListener
-      if (listener && !unchanged && options.getBotReviewEnabled(botId)) {
+      if (listener && !unchanged) {
         const payload: BotUserReactionChange = {
           botId,
           sessionId,

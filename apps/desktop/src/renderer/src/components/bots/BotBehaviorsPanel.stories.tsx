@@ -137,7 +137,6 @@ const baseView: BotBehaviorsView = {
   behaviorsDir: '/Users/me/.superone/bots/bot-ci/behaviors',
   actionsDir: '/Users/me/.superone/bots/bot-ci/actions',
   pipelinePath: '/Users/me/.superone/bots/bot-ci/behaviors/pipeline.json',
-  reviewEnabled: true,
   skillCount: 2,
   repo: sampleRepo,
   pipeline: {

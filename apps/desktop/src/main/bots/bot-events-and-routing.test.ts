@@ -188,7 +188,6 @@ export async function run(event, ctx) {
       name: savedRow.name,
       spec: savedRow.spec,
       homePath,
-      reviewEnabled: savedRow.reviewEnabled,
       createdAt: savedRow.createdAt,
       deletedAt: now,
     }
@@ -235,7 +234,6 @@ export async function run(event, ctx) {
       expect(seenTypes.has(expectedType), `missing event ${expectedType}`).toBe(true)
     }
     expect(finalRecorded.some((e) => e.type === 'turn_finished' && e.outcome === 'completed' && e.cachedInputTokens === 80)).toBe(true)
-    expect(host.home.getBehaviorEventStatus('evt_settled_work-1')).toBe('delivered')
     const failedDeliveries = hostTest.db.prepare("SELECT event_id, event_type, status, last_error FROM bot_event_deliveries WHERE bot_id = ? AND status = 'failed'").all(botId)
     expect(failedDeliveries).toEqual([])
 
@@ -245,7 +243,6 @@ export async function run(event, ctx) {
       name: savedRow.name,
       spec: savedRow.spec,
       homePath,
-      reviewEnabled: savedRow.reviewEnabled,
       createdAt: savedRow.createdAt,
       deletedAt: now,
     }
@@ -512,10 +509,9 @@ export async function run(event, ctx) {
     ).toEqual(['evt_pending_across_restart'])
   }, 15000)
 
-  it('covers work session turns and session_settled for reviewEnabled false and true with ctx.home.post and no duplicate or accidental learning', async () => {
+  it('covers work session turns and session_settled when evolution is disabled vs enabled in pipeline with ctx.home.post and no duplicate or accidental learning', async () => {
     const { botId, homePath, host, knownSessions, emitSessionEvent, getLifecycleListener } = setupHost({
       botId: 'bot-work-events',
-      reviewEnabled: false,
     })
     const ws = await host.behaviors.ensureWorkspace(homePath)
 
@@ -546,7 +542,7 @@ export async function run(event, ctx) {
       session_created: ['work-hook'],
       turn_started: ['work-hook'],
       turn_finished: ['work-hook'],
-      session_settled: ['evolution', 'work-hook'],
+      session_settled: [{ id: 'evolution', enabled: false }, 'work-hook'],
     })
     await host.behaviors.deploy(botId, 'work hooks')
 
@@ -583,12 +579,18 @@ export async function run(event, ctx) {
       { type: 'turn_finished', role: 'work', sessionId: 'work-1', outcome: 'completed' },
       { type: 'session_settled', role: 'work', sessionId: 'work-1' },
     ])
-    expect(host.home.getBehaviorEventStatus('evt_settled_work-1')).toBe('delivered')
     const homeEntriesDisabled = host.home.readHome({ botId, limit: 20 }, desktopPrincipal).entries
     expect(homeEntriesDisabled.some((e) => e.text === 'Settled notice for work-1')).toBe(true)
     expect(hostTest.db.prepare("SELECT value_json FROM bot_kv WHERE bot_id = ? AND key = 'evolution.pendingSessions'").get(botId)).toBeUndefined()
 
-    hostTest.row = { ...hostTest.row, reviewEnabled: true }
+    await host.behaviors.savePipeline(botId, {
+      message_received: ['dispatch'],
+      session_created: ['work-hook'],
+      turn_started: ['work-hook'],
+      turn_finished: ['work-hook'],
+      session_settled: ['evolution', 'work-hook'],
+    })
+    await host.behaviors.deploy(botId, 'enable evolution')
     knownSessions.set('work-2', { role: 'work' })
     await host.notifySessionSettled({
       botId,

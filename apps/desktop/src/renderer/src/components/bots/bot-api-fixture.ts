@@ -136,7 +136,6 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
         homePath: `/Users/me/.superone/bots/bot-${bots.length + 1}`,
         state: 'idle',
         unread: 0,
-        reviewEnabled: true,
         spec,
       }
       bots = [...bots, created]
@@ -192,7 +191,6 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       changed()
       return { stoppedWorkSessions: paused ? files.stoppedOnPause ?? 0 : 0 }
     },
-    setReviewEnabled: async (botId, enabled) => { bots = bots.map((bot) => bot.id === botId ? { ...bot, reviewEnabled: enabled } : bot); changed() },
     access: async () => {
       if (files.accessError) throw new Error(files.accessError)
       return access

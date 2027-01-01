@@ -118,7 +118,6 @@ export interface BotSummary {
   state: BotState
   unread: number
   lastReplyPreview?: string
-  reviewEnabled: boolean
   homeSessions?: BotSessionListEntry[]
   /** Work sessions the bot started that are not settled, newest first. Each nests under the Home session in `parentSessionId`. */
   workSessions?: BotSessionListEntry[]

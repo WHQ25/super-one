@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('db-bots', () => {
   it('inserts a bot with a home project no list shows', () => {
     const bot = insertBotRow({ id: 'b1', slug: 'main', name: 'Main', isMain: true, spec, homePath: '/home/u/.superone/bots/b1' })
-    expect(bot).toMatchObject({ id: 'b1', isMain: true, spec, homePath: '/home/u/.superone/bots/b1', reviewEnabled: true })
+    expect(bot).toMatchObject({ id: 'b1', isMain: true, spec, homePath: '/home/u/.superone/bots/b1' })
     expect(getMainBotRow()?.id).toBe('b1')
     expect(botIdForProjectPath('/home/u/.superone/bots/b1')).toBe('b1')
     const listed = db.prepare(`SELECT id FROM projects p WHERE ${notBotOwnedSql({ project: 'p' })}`).all()

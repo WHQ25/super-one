@@ -26,7 +26,7 @@ export function buildBotEvolutionGuide(options?: {
     '   - Arrays run serially. Forking uses { "parallel": [branch1, branch2] }, where each branch is a serial array. To stay strictly tree-shaped (no fan-in), a parallel block must be the last item of its array.',
     '   - Validation rejects unknown or legacy event keys (including "message"), duplicate IDs, and non-final parallel blocks. Disable a node via { "id": "<id>", "enabled": false }.',
     '   - Each behavior supports either a single index.ts exporting optional meta = { name, description, descriptions?: Partial<Record<EventType, string>>, actionsRevision?: string, timeoutMs?: number } and async function run(event, ctx), OR multiple per-event files imported and registered in index.ts via export const handlers = { message_received, session_settled, ... }.',
-    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (models/ask/boolean/choose/chooseMany/score/box), ctx.actions (list/call), ctx.home (read/post), ctx.sessions (list/inspect/read/send/dispatch/spawn), ctx.tasks (list/inspect/cancel).',
+    '   - Available ctx: ctx.state (frozen), ctx.kv (get/set/delete/list), ctx.bot.info(), ctx.decisions (models/ask/boolean/choose/chooseMany/score/box), ctx.actions (list/call), ctx.home (read/post), ctx.sessions (list/inspect/read/send/dispatch/spawn/notify), ctx.tasks (list/inspect/cancel).',
     '   - Routing selects a target ({ kind: "existing", sessionId }, { kind: "new" }, or { kind: "fork", sourceSessionId }) and dispatches via ctx.sessions.send({ event, target, contextIds? }). Fast deterministic handlers publish explicitly via ctx.home.post({ text, widget?, artifacts?, replyTo? }) and return { stop: true }.',
     '   - ctx.sessions.dispatch({ event?, key?, mode?: "parallel" | "serial", tasks: [{ target, instruction?, contextIds?, runtime?, replyTo?: "home" | "behavior", tag? }] }) returns { batchId, tasks, deduplicated }. Supply the current message event to forward it, otherwise give each task an instruction. Use a stable key for retries. Return { stop: true } after handling a message.',
     '   - For internal work set replyTo: "behavior". On task_finished, filter by event.tag/status before dispatching follow-ups. Read (await ctx.tasks.inspect(event.taskId)).result?.text or ctx.tasks.list({ batchId: event.batchId }). Cancel via ctx.tasks.cancel(taskId).',
@@ -720,27 +720,72 @@ const SESSION_THRESHOLD = 5
 export async function run(event, ctx) {
   if (!event || event.type !== 'session_settled') return {}
   if (event.role !== 'home' && event.role !== 'work') return {}
-  const info = typeof ctx?.bot?.info === 'function' ? await ctx.bot.info() : null
-  if (info && info.reviewEnabled === false) return { skipped: 'review_disabled' }
-  const sessionId = typeof event.sessionId === 'string' ? event.sessionId.trim() : ''
-  if (!sessionId) return {}
+
+  const rawIncoming = Array.isArray(event.batchedSessionIds) && event.batchedSessionIds.length
+    ? event.batchedSessionIds
+    : [event.sessionId]
+  const incoming = []
+  for (const raw of rawIncoming) {
+    const id = typeof raw === 'string' ? raw.trim() : ''
+    if (id && !incoming.includes(id)) incoming.push(id)
+  }
+  if (!incoming.length) return {}
 
   const ignored = readStringList(await ctx.kv.get(IGNORED_KEY))
-  if (ignored.includes(sessionId)) {
-    await ctx.kv.set(IGNORED_KEY, ignored.filter((id) => id !== sessionId))
-    return { ignored: true }
+  const remainingIgnored = new Set(ignored)
+  const kept = []
+  for (const id of incoming) {
+    if (remainingIgnored.has(id)) {
+      remainingIgnored.delete(id)
+    } else {
+      kept.push(id)
+    }
+  }
+  if (remainingIgnored.size !== ignored.length) {
+    await ctx.kv.set(IGNORED_KEY, [...remainingIgnored])
+  }
+  if (!kept.length) return { ignored: true }
+
+  const reviews = typeof ctx?.sessions?.list === 'function'
+    ? await ctx.sessions.list({ role: 'review' })
+    : []
+  const activeReview = Array.isArray(reviews)
+    ? reviews.find((s) => s && s.busy && s.automatic !== false && typeof s.sessionId === 'string')
+    : null
+  if (activeReview && typeof ctx?.sessions?.notify === 'function') {
+    const covered = new Set(readStringList(activeReview.sources))
+    const fresh = kept.filter((id) => !covered.has(id))
+    const readable = []
+    const summaries = []
+    for (const id of fresh) {
+      const summary = await ctx.sessions.read(id, { limit: 16 })
+      const body = summary?.messages?.length ? formatMessages(summary.messages) : ''
+      if (!body) continue
+      readable.push(id)
+      summaries.push('Session ' + id + (summary.role ? ' (' + summary.role + ')' : '') + ':\\n' + body)
+    }
+    if (!readable.length) return { forwarded: 0, sessionId: activeReview.sessionId }
+    await ctx.sessions.notify({
+      sessionId: activeReview.sessionId,
+      message: [
+        'Additional sessions were settled while this evolution review is running. Include them in this same review (no separate evolution session will be started for them):',
+        summaries.join('\\n'),
+      ].join('\\n\\n'),
+      sources: readable,
+    })
+    return { forwarded: readable.length, sessionId: activeReview.sessionId }
   }
 
   const stored = readStringList(await ctx.kv.get(PENDING_KEY))
-  if (!stored.includes(sessionId)) stored.push(sessionId)
+  for (const id of kept) {
+    if (!stored.includes(id)) stored.push(id)
+  }
   await ctx.kv.set(PENDING_KEY, stored)
   if (stored.length < SESSION_THRESHOLD) return { queued: stored.length, threshold: SESSION_THRESHOLD }
 
   const unread = []
   const batch = []
   const summaries = []
-  let reviewed = 0
-  let lastReview
   for (const id of stored) {
     const summary = await ctx.sessions.read(id, { limit: 16 })
     if (!summary?.messages?.length) {
@@ -751,17 +796,15 @@ export async function run(event, ctx) {
     summaries.push('Session ' + id + (summary.role ? ' (' + summary.role + ')' : '') + ':\\n' + formatMessages(summary.messages))
     if (batch.length < SESSION_THRESHOLD) continue
     const remaining = [...unread, ...stored.slice(stored.indexOf(id) + 1)]
-    lastReview = await spawnEvolution(ctx, 'Evolution review (' + batch.length + ' sessions)', [
+    const review = await spawnEvolution(ctx, 'Evolution review (' + batch.length + ' sessions)', [
       'Trigger: sessions_settled',
       'Settled sessions to analyze:\\n' + summaries.join('\\n'),
     ], batch, { key: PENDING_KEY, value: remaining })
-    reviewed += batch.length
-    batch.length = 0
-    summaries.length = 0
     await ctx.kv.set(PENDING_KEY, remaining)
+    return { reviewed: batch.length, sessionId: review?.sessionId }
   }
-  if (unread.length && !reviewed) throw Error(unread.length === stored.length ? 'No readable samples' : 'Partially readable batch')
-  return { reviewed, sessionId: lastReview?.sessionId }
+  if (unread.length) throw Error(unread.length === stored.length ? 'No readable samples' : 'Partially readable batch')
+  return { reviewed: 0 }
 }
 `
 
@@ -816,7 +859,9 @@ export const INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE = `export async function test
 
 export const INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE = `export async function test(t) {
   const spawned = []
+  const notified = []
   const readIds = []
+  let activeReviews = []
   const kv = { 'evolution.ignoredSessions': ['evo-1'] }
   const ctx = {
     kv: {
@@ -824,6 +869,7 @@ export const INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE = `export async funct
       set: async (k, v) => { kv[k] = v },
     },
     sessions: {
+      list: async (q) => (q?.role === 'review' ? activeReviews : []),
       read: async (id) => {
         readIds.push(id)
         return { sessionId: id, role: 'work', messages: [{ role: 'user', text: 'task ' + id }] }
@@ -831,6 +877,10 @@ export const INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE = `export async funct
       spawn: async (input) => {
         spawned.push(input)
         return { sessionId: 'evo-2' }
+      },
+      notify: async (input) => {
+        notified.push(input)
+        return { delivered: true, sessionId: input.sessionId }
       },
     },
   }
@@ -848,5 +898,20 @@ export const INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE = `export async funct
   t.equal(fifth?.reviewed, 5)
   t.equal(spawned.length, 1)
   t.deepEqual(readIds, ['s1', 's2', 's3', 's4', 's5'])
+
+  activeReviews = [{ sessionId: 'evo-2', role: 'review', busy: true, automatic: true, sources: ['s1', 's2', 's3', 's4', 's5'] }]
+  const forwarded = await t.runBehavior('./session_settled.ts', {
+    type: 'session_settled',
+    role: 'home',
+    sessionId: 's6',
+    batchedSessionIds: ['s6', 's7'],
+  }, ctx)
+  t.equal(forwarded?.forwarded, 2)
+  t.equal(forwarded?.sessionId, 'evo-2')
+  t.equal(spawned.length, 1)
+  t.equal(notified.length, 1)
+  t.deepEqual(notified[0]?.sources, ['s6', 's7'])
+  t.ok(notified[0]?.message.includes('task s6'))
+  t.ok(notified[0]?.message.includes('task s7'))
 }
 `

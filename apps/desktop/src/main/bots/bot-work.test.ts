@@ -37,7 +37,7 @@ beforeEach(() => {
   const home = join(root, 'bots', 'b1')
   mkdirSync(home, { recursive: true })
   bot = {
-    id: 'b1', slug: 'ci', name: 'CI', isMain: false, homePath: home, homeProjectId: 'p', pausedAt: null, reviewEnabled: true, createdAt: '', updatedAt: '',
+    id: 'b1', slug: 'ci', name: 'CI', isMain: false, homePath: home, homeProjectId: 'p', pausedAt: null, createdAt: '', updatedAt: '',
     spec: { version: 1, name: 'CI', description: 'ci', runtime: { harnessId: 'claude', permissionMode: 'acceptEdits' }, computer: { kind: 'host' }, projects: [{ remote: 'git@github.com:acme/app.git', path: repo }] },
   }
 })

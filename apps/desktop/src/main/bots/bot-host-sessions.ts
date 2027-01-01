@@ -8,7 +8,8 @@ import { getDb } from '../db/database'
 import { getBotSessionRole, listBotSessionRoles } from '../db/db-bot-home'
 import type { SessionManager } from '../session/types'
 import { isSessionCompatibleForReuse, resolveEffectiveRuntime, type BotRouterBotMeta } from './bot-router-runtime'
-import { readRecentReactionSummaries, redactText } from './bot-learning-context'
+import { redactText } from './bot-redaction'
+import { readRecentReactionSummaries } from './bot-review-receipt'
 import type { BotService } from './bot-service'
 
 export { runBotDecisionChoose, runBotDecisionBoolean } from './bot-decisions'
@@ -36,6 +37,7 @@ export function createBotHostSessionAccess(deps: {
   sessions: SessionManager
   resolveBotMeta: (botId: string) => BotRouterBotMeta | null
   isReview: (botId: string, sessionId: string) => boolean
+  listActiveReviews?: (botId: string) => BotSessionListItem[]
   assertCanRun: (botId: string) => void
   readEvidence: (botId: string, sessionId: string) => {
     sessionId: string
@@ -147,6 +149,10 @@ export function createBotHostSessionAccess(deps: {
   }): BotSessionListItem[] => {
     const db = getDb()
     const targetRole = (role ?? 'home') as BotSessionRole
+    if (targetRole === 'review') {
+      const maxItems = Math.max(1, Math.min(50, limit ?? 20))
+      return (deps.listActiveReviews?.(botId) ?? []).slice(0, maxItems)
+    }
     const roles = listBotSessionRoles(db, botId, targetRole)
     const metaForRuntime = deps.resolveBotMeta(botId)
     const local = metaForRuntime?.environmentId === 'local'

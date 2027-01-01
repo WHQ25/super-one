@@ -88,6 +88,8 @@ export interface BotSessionListItem {
   hasPendingInteractions: boolean
   workerTitles: string[]
   supportsFork: boolean
+  automatic?: boolean
+  sources?: string[]
   lastUserActivityAt: string | null
   lastBackgroundActivityAt: string | null
   createdAt: string
@@ -269,7 +271,6 @@ export interface BotLearningArtifactChange {
 
 export interface BotLearningChangeView {
   botId: string
-  reviewEnabled: boolean
   activeRevision: string | null
   lastWorkingRevision: string | null
   routerHealthy: boolean
@@ -448,6 +449,7 @@ export interface BotBehaviorDryRunTraceEntry {
     | 'sessions.read'
     | 'sessions.send'
     | 'sessions.spawn'
+    | 'sessions.notify'
     | 'sessions.dispatch'
     | 'tasks.inspect'
     | 'tasks.list'
@@ -599,7 +601,6 @@ export interface BotBehaviorsView {
   pipeline: BotPipelineManifest
   pipelineError?: string
   activeError?: string
-  reviewEnabled: boolean
   behaviors: BotBehaviorItemView[]
   actions: BotActionItemView[]
   logs: BotBehaviorRunLog[]

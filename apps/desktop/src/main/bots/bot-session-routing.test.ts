@@ -284,7 +284,6 @@ describe('Default Bot session routing', () => {
           ? {
               botId,
               homePath,
-              reviewEnabled: false,
               spec: {
                 version: 1,
                 name: 'RouteBot',
@@ -463,7 +462,6 @@ describe('Default Bot session routing', () => {
           ? {
               botId,
               homePath,
-              reviewEnabled: false,
               spec: { version: 1, name: 'Q21Bot', description: '', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } },
             }
           : null,
@@ -608,7 +606,6 @@ describe('Default Bot session routing', () => {
           ? {
               botId,
               homePath,
-              reviewEnabled: false,
               spec: { version: 1, name: 'ForkBot', description: '', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } },
             }
           : null,

@@ -145,21 +145,19 @@ export class BotEventDispatcher {
     if (event.type === 'message_received') return Promise.resolve()
 
     if (event.type === 'bot_paused') {
-      return this.enqueueWork(`lifecycle:${event.botId}`, async () => {
-        if (event.environmentId !== 'local') return
-        const state = this.deps.resolveBotState(event.botId)
-        if (state && !state.local) return
-        this.deps.home.enqueueBehaviorEvent(event, 'buffered_paused')
-      })
+      if (event.environmentId !== 'local') return Promise.resolve()
+      const state = this.deps.resolveBotState(event.botId)
+      if (state && !state.local) return Promise.resolve()
+      this.deps.home.enqueueBehaviorEvent(event, 'buffered_paused')
+      return Promise.resolve()
     }
 
     if (event.type === 'bot_archived') {
-      return this.enqueueWork(`lifecycle:${event.botId}`, async () => {
-        if (event.environmentId !== 'local') return
-        const state = this.deps.resolveBotState(event.botId)
-        if (state && !state.local) return
-        this.deps.home.enqueueBehaviorEvent(event, 'buffered_archived')
-      })
+      if (event.environmentId !== 'local') return Promise.resolve()
+      const state = this.deps.resolveBotState(event.botId)
+      if (state && !state.local) return Promise.resolve()
+      this.deps.home.enqueueBehaviorEvent(event, 'buffered_archived')
+      return Promise.resolve()
     }
 
     if (event.type === 'bot_resumed') {

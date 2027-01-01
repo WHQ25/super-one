@@ -40,7 +40,6 @@ describe('bot_behavior MCP tool', () => {
     const meta = {
       botId: 'bot-1',
       homePath,
-      reviewEnabled: true,
       spec: {
         version: 1 as const,
         name: 'EvoBot',

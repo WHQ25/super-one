@@ -1,10 +1,15 @@
 import { botHomeIdFor } from '@superone/shared/bot-home'
 import { getDb } from '../db/database'
 import { ensureBotHomeSchema } from '../db/db-bot-home'
+import { runHostReaction } from '../session/control-context'
 import type { BotRuntimeHost } from './bot-runtime-host'
 import log from '../logger'
 
-type Sample = Parameters<BotRuntimeHost['notifySessionSettled']>[0]
+export type SettledSample = Parameters<BotRuntimeHost['notifySessionSettled']>[0] & {
+  batchedSessionIds?: string[]
+}
+
+const SIDE_DEBOUNCE_MS = 1_500
 
 export function learningRecord(botId: string, key: string) {
   const row = getDb()
@@ -67,34 +72,104 @@ export function consumeLearningSamples(botId: string, sources: string[], retainE
   }
 }
 
-// Session events survive a restart independently of the programmable batching
-// policy. A successful delivery acknowledges one event, not a whole queue.
-export function createLearningQueue(options: {
+export function createSettledQueue(options: {
   enabled: (botId: string) => boolean
   runnable: (botId: string) => boolean
   recover: (botId: string) => Promise<void>
-  dispatch: (sample: Sample, signal: AbortSignal, onRevision: (hash: string) => void) => Promise<{ error?: string }>
+  dispatch: (sample: SettledSample, signal: AbortSignal, onRevision: (hash: string) => void) => Promise<{ error?: string }>
+  isBusy?: (botId: string) => boolean
+  sideDebounceMs?: number
 }) {
   const db = getDb()
   ensureBotHomeSchema(db)
+  const sideDebounceMs = options.sideDebounceMs ?? SIDE_DEBOUNCE_MS
   const running = new Map<string, Promise<void>>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const backoff = new Set<string>()
+  const activeDrainRecordId = new Map<string, string>()
+  const sideTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const sideInFlight = new Map<string, Promise<void>>()
+  const sideForwarded = new Map<string, Set<string>>()
   const lifetime = new AbortController()
   const retries = new Map<string, number>()
-  function schedule(botId: string) {
+
+  function schedule(botId: string, hold = false) {
+    if (hold) backoff.add(botId)
     if (timers.has(botId) || lifetime.signal.aborted) return
     const attempts = retries.get(botId) ?? 0
     retries.set(botId, Math.min(6, attempts + 1))
     const timer = setTimeout(
       () => {
         timers.delete(botId)
-        void drain(botId)
+        backoff.delete(botId)
+        void runHostReaction(() => drain(botId))
       },
       60_000 * 2 ** attempts,
     )
     timer.unref?.()
     timers.set(botId, timer)
   }
+
+  function cancelSideTimer(botId: string) {
+    const timer = sideTimers.get(botId)
+    if (timer) {
+      clearTimeout(timer)
+      sideTimers.delete(botId)
+    }
+  }
+
+  function clearSideState(botId: string) {
+    cancelSideTimer(botId)
+    sideForwarded.delete(botId)
+  }
+
+  async function flushSide(botId: string): Promise<void> {
+    if (lifetime.signal.aborted || !options.isBusy?.(botId) || !options.runnable(botId)) return
+    const rows = db
+      .prepare("SELECT record_id, payload_json FROM bot_learning_records WHERE bot_id=? AND kind='pending' ORDER BY rowid")
+      .all(botId) as Array<{ record_id: string; payload_json: string }>
+    const currentDrainId = activeDrainRecordId.get(botId)
+    const sent = sideForwarded.get(botId) ?? new Set<string>()
+    const candidates = rows.filter((row) => row.record_id !== currentDrainId && !sent.has(row.record_id))
+    if (!candidates.length) return
+    sideForwarded.set(botId, sent)
+    const samples: SettledSample[] = []
+    for (const row of candidates) {
+      sent.add(row.record_id)
+      samples.push(JSON.parse(row.payload_json) as SettledSample)
+    }
+    const first = samples[0]!
+    const batchedSessionIds = samples.map((s) => s.sessionId)
+    try {
+      const result = await options.dispatch(
+        { ...first, batchedSessionIds },
+        lifetime.signal,
+        () => {},
+      )
+      if (result.error) {
+        for (const row of candidates) sent.delete(row.record_id)
+      }
+    } catch {
+      for (const row of candidates) sent.delete(row.record_id)
+    }
+  }
+
+  function scheduleSideFlush(botId: string) {
+    if (lifetime.signal.aborted || !options.isBusy?.(botId)) return
+    cancelSideTimer(botId)
+    const timer = setTimeout(() => {
+      sideTimers.delete(botId)
+      const prev = sideInFlight.get(botId) ?? Promise.resolve()
+      const next = prev.catch(() => undefined).then(() => runHostReaction(() => flushSide(botId)))
+      sideInFlight.set(botId, next)
+      void next.finally(() => {
+        if (sideInFlight.get(botId) === next) sideInFlight.delete(botId)
+      })
+    }, sideDebounceMs)
+    timer.unref?.()
+    sideTimers.set(botId, timer)
+  }
+
   function drain(botId: string): Promise<void> {
     const current = running.get(botId)
     if (current) return current
@@ -111,6 +186,7 @@ export function createLearningQueue(options: {
             .all(botId) as Array<{ record_id: string; payload_json: string }>
           if (!rows.length) {
             retries.delete(botId)
+            backoff.delete(botId)
             clearTimeout(timers.get(botId))
             timers.delete(botId)
             return
@@ -119,7 +195,8 @@ export function createLearningQueue(options: {
           const row = rows.find((item) => !tried.has(item.record_id))
           if (!row) return schedule(botId)
           tried.add(row.record_id)
-          const event = JSON.parse(row.payload_json) as Sample
+          activeDrainRecordId.set(botId, row.record_id)
+          const event = JSON.parse(row.payload_json) as SettledSample
           const result = await options.dispatch(event, lifetime.signal, (hash) => {
             db.prepare('UPDATE bot_learning_records SET revision_id=? WHERE record_id=? AND bot_id=?').run(
               hash,
@@ -127,30 +204,31 @@ export function createLearningQueue(options: {
               botId,
             )
           })
+          activeDrainRecordId.delete(botId)
           if (lifetime.signal.aborted) return
           if (!result.error) {
+            backoff.delete(botId)
             saveLearningRecord(botId, row.record_id, 'delivered', { sessionId: event.sessionId })
           } else if (learningRecord(botId, row.record_id)?.kind !== 'pending') {
-            // A release can commit the batch before its model connection ends.
             continue
           } else if (!/readable (batch|samples)/i.test(result.error)) {
-            // Preserve FIFO on model failures. Missing transcripts must not
-            // prevent newer readable samples from forming a batch.
-            return schedule(botId)
+            return schedule(botId, true)
           }
         }
       })
       .catch((error) => {
         if (lifetime.signal.aborted) return
-        log.warn('[bots] learning queue paused for %s: %s', botId, String(error))
-        schedule(botId)
+        log.warn('[bots] settled queue paused for %s: %s', botId, String(error))
+        schedule(botId, true)
       })
       .finally(() => {
+        activeDrainRecordId.delete(botId)
         running.delete(botId)
       })
     running.set(botId, task)
     return task
   }
+
   return {
     revisionOf(botId: string, sessionId: string) {
       const row = db
@@ -158,7 +236,16 @@ export function createLearningQueue(options: {
         .get(sampleKey(botId, sessionId), botId) as { revision_id?: string } | undefined
       return row?.revision_id
     },
-    async enqueue(input: Sample) {
+    notifyBusy(botId: string) {
+      scheduleSideFlush(botId)
+    },
+    cancelSideTimer,
+    async waitSideFlush(botId: string) {
+      const current = sideInFlight.get(botId)
+      if (current) await current.catch(() => undefined)
+    },
+    clearSideState,
+    async enqueue(input: SettledSample) {
       const { botId, sessionId } = input
       if (
         lifetime.signal.aborted ||
@@ -169,7 +256,12 @@ export function createLearningQueue(options: {
         return
       const key = sampleKey(botId, sessionId)
       if (!learningRecord(botId, key)) saveLearningRecord(botId, key, 'pending', input)
-      return drain(botId)
+      if (options.isBusy?.(botId)) {
+        scheduleSideFlush(botId)
+        return
+      }
+      if (backoff.has(botId)) return
+      return runHostReaction(() => drain(botId))
     },
     resume() {
       const rows = db
@@ -177,11 +269,15 @@ export function createLearningQueue(options: {
         .all() as Array<{
         bot_id: string
       }>
-      for (const { bot_id } of rows) void drain(bot_id)
+      for (const { bot_id } of rows) {
+        backoff.delete(bot_id)
+        void runHostReaction(() => drain(bot_id))
+      }
     },
     dispose() {
       lifetime.abort()
       for (const timer of timers.values()) clearTimeout(timer)
+      for (const timer of sideTimers.values()) clearTimeout(timer)
     },
   }
 }

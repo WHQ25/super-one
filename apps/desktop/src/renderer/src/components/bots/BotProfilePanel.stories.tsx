@@ -44,7 +44,7 @@ export const MainBot: Story = {
 export const PausedBot: Story = {
   args: {
     botId: 'bot-ci',
-    api: api([MAIN_BOT_FIXTURE, botFixture({ state: 'paused', reviewEnabled: false })]),
+    api: api([MAIN_BOT_FIXTURE, botFixture({ state: 'paused' })]),
   },
 }
 

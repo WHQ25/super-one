@@ -426,7 +426,6 @@ describe('M7 · Deterministic simulated routing rubric (isolated + sequential + 
           resolveBot: () => ({
             botId: 'bot-eval',
             homePath,
-            reviewEnabled: false,
             spec: { version: 1, name: 'EvalBot', description: '', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } },
           }),
           sessionsList: () => sessionsForProfile.map((session) => ({
@@ -516,7 +515,6 @@ describe('M7 · Deterministic simulated routing rubric (isolated + sequential + 
       resolveBot: () => ({
         botId: 'bot-eval',
         homePath,
-        reviewEnabled: false,
         spec: { version: 1, name: 'EvalBot', description: '', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } },
       }),
       sessionsList: () => seqSessions,

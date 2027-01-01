@@ -120,6 +120,7 @@ export interface BotTurnFinishedEvent extends BotLifecycleEventBase {
 export interface BotSessionSettledEvent extends BotLifecycleEventBase {
   type: 'session_settled'
   sessionId: string
+  batchedSessionIds?: string[]
   role: 'home' | 'work'
   status: 'completed' | 'failed' | 'cancelled' | 'rotated' | 'replaced' | 'retired'
   reason?: 'completed' | 'failed' | 'cancelled' | 'replaced' | 'retired'

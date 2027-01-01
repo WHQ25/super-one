@@ -2,7 +2,7 @@ import { omitHeldRestoreData, WindowRestoreCache } from '@superone/shared/transc
 import { createHash, randomUUID } from 'node:crypto'
 import type { ControlLease, ControlLostEvent, RpcError, SessionLoadResult, TopicSubscribeInput } from '@superone/shared/environment'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
-import { isNodeMutatingCall } from '@superone/shared/environment/rpc-mutating-methods'
+import { isNodeMutatingCall, LEASE_FREE_SESSION_WRITES } from '@superone/shared/environment/rpc-mutating-methods'
 import { TRANSCRIPT_WINDOW_METHOD, type TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { readTopicRef, type TopicRef } from '@superone/shared/environment/topics'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
@@ -379,7 +379,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
             const acquire = method === `${kind}.acquireControl`
             const renew = method === `${kind}.renewControl`
             const release = method === `${kind}.releaseControl`
-            const fenced = renew || release || mutating && (method.startsWith('session.') && method !== 'session.create'
+            const fenced = renew || release || mutating && (method.startsWith('session.') && !LEASE_FREE_SESSION_WRITES.has(method)
               || method.startsWith('terminal.') && method !== 'terminal.create' || method === 'mcpApps.request')
             // Capture before resolving a target or waiting for its queue; never substitute a later grant.
             const grant = captured = fenced && !acquire ? control.capture(actor, environmentId, kind, p, renew || release) : undefined

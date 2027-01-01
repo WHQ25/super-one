@@ -31,7 +31,7 @@ export class RoutedControl {
         && ('sessionId' in candidate.lease.resource ? 'session' : 'terminal') === kind
         && candidate.lease.leaseId === payload.leaseId && candidate.lease.generation === payload.generation)
       : this.grants.get(key(actor, environmentId, kind, String(payload[kind === 'session' ? 'sessionId' : 'terminalId'] ?? '')))
-    if (!grant || !payload.leaseId || !payload.generation) throw fail('lease_required', 'Explicit phone control is required')
+    if (!grant || !payload.leaseId || !payload.generation) throw fail('lease_required', 'Explicit session or terminal control is required')
     if (grant.lease.leaseId !== payload.leaseId || grant.lease.generation !== payload.generation) throw fail('lease_stale', 'Phone control grant changed')
     this.assertCurrent(grant)
     return grant

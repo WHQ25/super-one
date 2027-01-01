@@ -146,6 +146,25 @@ export const RemoteDesktop: Story = {
   },
 }
 
+/** A node another mesh member passes on. The title is the node's own name. */
+export const SharedNode: Story = {
+  args: {
+    label: 'nuc8-nas',
+    details: { sharedBy: 'Mac-mini', platform: { os: 'linux', arch: 'x64' }, memory, cpu },
+  },
+  render: (args) => <Frame><EnvironmentHoverBody {...args} /></Frame>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('nuc8-nas')).toBeInTheDocument()
+    await expect(canvas.getByText('Shared by Mac-mini')).toBeInTheDocument()
+  },
+}
+
+export const SharedNodeNarrow: Story = {
+  args: { label: 'nuc8-nas', details: { sharedBy: 'studio-macbook-pro-16-inch-in-the-other-room', memory, cpu } },
+  render: (args) => <Frame width={200}><EnvironmentHoverBody {...args} /></Frame>,
+}
+
 /** System and memory are still being read. */
 export const LoadingDetails: Story = {
   args: { details: null, waiting: true },

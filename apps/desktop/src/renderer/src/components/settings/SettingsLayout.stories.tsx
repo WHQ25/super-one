@@ -169,6 +169,6 @@ export const RemoteTargetNoProject: Story = {
 
 /** A node another desktop shares for sessions only: its settings need admin access. */
 export const SharedTargetWithoutAccess: Story = {
-  beforeEach: () => { mockStoryIpc(); mockRemoteNode({ label: 'Build Box ← Studio', meshOnly: true, manageable: false }) },
+  beforeEach: () => { mockStoryIpc(); mockRemoteNode({ meshOnly: true, manageable: false }) },
   decorators: [seed({ experimentalMeshEnabled: true, settingsTab: 'harnesses', settingsTarget: { connectionId: 'node-1', projectPath: null } })],
 }

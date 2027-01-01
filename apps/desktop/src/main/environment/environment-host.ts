@@ -3530,7 +3530,7 @@ export class EnvironmentHost {
         label: known.label,
         kind: 'remote',
         ...(isMeshEnvironment(known.connectionId)
-          ? { meshOnly: true, manageable: mesh?.manageable === true }
+          ? { meshOnly: true, manageable: mesh?.manageable === true, ...(mesh?.sharedBy ? { sharedBy: mesh.sharedBy } : {}) }
           : {}),
         state,
         ...(typeof known.desired === 'boolean' ? { desired: known.desired } : {}),

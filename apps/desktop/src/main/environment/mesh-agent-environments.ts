@@ -13,6 +13,8 @@ export interface SavedMeshEnvironment {
   /** The member it was last reached through; its own key for a direct link. */
   via: string
   manageable: boolean
+  /** Name of the member that passes it on; absent over a direct link. */
+  sharedBy?: string
   record: KnownEnvironmentRecord
 }
 
@@ -21,7 +23,7 @@ export interface MeshEnvironmentStore {
   save(environments: SavedMeshEnvironment[]): void
 }
 
-interface Entry extends Pick<SavedMeshEnvironment, 'via' | 'manageable' | 'record'> {
+interface Entry extends Pick<SavedMeshEnvironment, 'via' | 'manageable' | 'sharedBy' | 'record'> {
   /** Null while no link reaches it: the next route replaces this entry. One with a connection of its own keeps its last route. */
   route: MeshAgentRoute | null
   snapshot: SupervisorSnapshot
@@ -57,10 +59,10 @@ export class MeshAgentEnvironments {
   restore(meshId: string): Map<string, string> {
     this.meshId = meshId
     const carriers = new Map<string, string>()
-    for (const { meshId: owner, via, manageable, record } of this.store?.load() ?? []) {
+    for (const { meshId: owner, via, manageable, sharedBy, record } of this.store?.load() ?? []) {
       if (owner !== meshId || this.entries.has(record.connectionId)) continue
       if (record.desired === false) this.disconnected.add(record.connectionId)
-      const entry: Entry = { via, manageable, record, route: null, live: null, snapshot: this.idle(record) }
+      const entry: Entry = { via, manageable, sharedBy, record, route: null, live: null, snapshot: this.idle(record) }
       this.entries.set(record.connectionId, entry)
       carriers.set(record.nodePublicKeyFingerprint, via)
       this.publish?.(entry.snapshot)
@@ -71,7 +73,7 @@ export class MeshAgentEnvironments {
   private save(): void {
     const { meshId } = this
     if (!meshId || !this.store) return
-    const rows = [...this.entries.values()].map(({ via, manageable, record }) => ({ meshId, via, manageable, record }))
+    const rows = [...this.entries.values()].map(({ via, manageable, sharedBy, record }) => ({ meshId, via, manageable, sharedBy, record }))
     const next = JSON.stringify(rows)
     if (next === this.saved) return
     this.saved = next
@@ -146,14 +148,14 @@ export class MeshAgentEnvironments {
     const manageableChanged = prior?.manageable !== route.manageable
     if (prior?.route?.tunnel && route.tunnel && prior.record.environmentId === environmentId) {
       // Another link carries the next dial; a connection that is up stays up.
-      Object.assign(prior, { route, via, manageable: route.manageable })
+      Object.assign(prior, { route, via, manageable: route.manageable, sharedBy: route.sharedBy })
       prior.record.label = route.label
       if (!this.connected(connectionId)) void prior.live?.supervisor?.wake('network-online')
       else if (manageableChanged) this.publish?.(prior.snapshot)
       return
     }
     if (prior?.route?.connection === connection && !prior.route.tunnel && !route.tunnel && prior.record.environmentId === environmentId) {
-      Object.assign(prior, { route, manageable: route.manageable })
+      Object.assign(prior, { route, manageable: route.manageable, sharedBy: route.sharedBy })
       prior.record.label = route.label
       prior.live?.gateway.rememberDescriptor(route.descriptor)
       if (manageableChanged) this.publish?.(prior.snapshot)
@@ -169,7 +171,7 @@ export class MeshAgentEnvironments {
       desired: !this.disconnected.has(connectionId), createdAt: now, updatedAt: now,
     }
     const entry: Entry = {
-      route, via, manageable: route.manageable, record, live: null, snapshot: this.idle(record),
+      route, via, manageable: route.manageable, sharedBy: route.sharedBy, record, live: null, snapshot: this.idle(record),
     }
     this.entries.set(connectionId, entry)
     if (record.desired) void this.connect(connectionId)

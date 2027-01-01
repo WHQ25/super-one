@@ -972,6 +972,8 @@ export type Messages = {
       kindLocal: string
       kindDesktop: string
       kindNode: string
+      /** The mesh member that passes this environment on. */
+      sharedBy: string
       projects_one: string
       projects_other: string
       /** Free memory, as in `32GB Free`. */
@@ -8163,6 +8165,7 @@ export const en: Messages = {
       kindLocal: 'This Computer',
       kindDesktop: 'Remote Desktop',
       kindNode: 'Node',
+      sharedBy: 'Shared by {{name}}',
       projects_one: '{{count}} Project',
       projects_other: '{{count}} Projects',
       memoryFree: '{{amount}} Free',

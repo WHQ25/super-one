@@ -34,7 +34,7 @@ const meta = {
         ? [{ projectId: 'build', name: 'Build tools', path: '/srv/build', lastActiveAt: 1 }] : []],
       ['environment', 'listItems', async () => parameters.mesh ? [
         { connectionId: 'mesh-mac', kind: 'remote', state: 'connected', label: 'Mac', meshOnly: true, installationProfile: 'local-electron' },
-        { connectionId: 'mesh-build', kind: 'remote', state: 'connected', label: 'Build ← Mac', meshOnly: true },
+        { connectionId: 'mesh-build', kind: 'remote', state: 'connected', label: 'Build', sharedBy: 'Mac', meshOnly: true },
       ] : [{ connectionId: 'preview-node', kind: 'remote', state: 'disconnected', label: 'Build server' }]],
       ['environment', 'listPinnedSessions', async (connectionId: unknown) => parameters.withoutPins || connectionId !== 'local' ? [] : [pin]],
       ['environment', 'listDrafts', async (connectionId: unknown) => parameters.withDrafts && connectionId === 'local' ? [draft] : []],
@@ -122,7 +122,7 @@ export const SharedMeshServer: Story = {
   parameters: { mesh: true, withoutPins: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await canvas.findByText('Build ← Mac')
+    await canvas.findByText('Build')
     await canvas.findByText('Build tools')
   },
 }

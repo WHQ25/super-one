@@ -297,11 +297,15 @@ describe('members that dial each other', () => {
     expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
     await vi.waitFor(() => expect(holds(A, D)).toEqual([[D.key, B.key, A.key]]), { timeout: 10_000 })
     await vi.waitFor(() => expect(linked(near.links, B) && linked(middle.links, D) && linked(provider.links, B)).toBe(true), { timeout: 10_000 })
+    // A change is told on from member to member, each gathering for 500 ms first, and `sync` does not wait
+    // for that: it has settled once a whole window well past the gathering brings no exchange.
     const quiet = async () => {
-      for (let round = 0; round < 3; round += 1) {
+      let seen: number
+      do {
+        seen = offers
         await Promise.all([provider, middle, near].map((item) => item.links.sync()))
-        await new Promise((resolve) => setTimeout(resolve, 200))
-      }
+        await new Promise((resolve) => setTimeout(resolve, 2_000))
+      } while (offers !== seen)
     }
 
     // X, which holds nothing and grants nothing, tells B where it listens. B tells the members it talks to.

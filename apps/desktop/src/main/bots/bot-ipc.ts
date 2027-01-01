@@ -4,7 +4,7 @@ import type { RoomPostOptions } from '@superone/shared/bot-rooms'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { BOT_HARNESS_IDS, parseBotSpec, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
 import { isEnvironment } from '@superone/shared/environment/client-view'
-import type { BotAccessChange, BotFileRef, BotImportContents, BotToolKind } from '@superone/shared/bot-management'
+import type { BotAccessChange, BotFileRef, BotImportContents, BotSessionPageQuery, BotToolKind } from '@superone/shared/bot-management'
 import { getBotRuntimeHost } from './bot-runtime-host'
 import { getBotService, type BotService } from './bot-service'
 import { getBotVoiceCoordinator } from './bot-voice'
@@ -13,7 +13,7 @@ import { botNodeId } from './bot-node'
 import { listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node-routines'
 import type { Automation } from '@superone/shared/agent-types'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow, type RoomRowInput } from '../db/db-bot-rooms'
-import { getBotRow, listBotDebugSessions } from '../db/db-bots'
+import { getBotRow, listBotDebugSessions, listBotSessionsPage } from '../db/db-bots'
 import { searchBotMessagesAsync } from '../search/search-worker-client'
 import { readRoomTurnLimit, ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, readBotFile, writeBotFile } from './bot-files'
@@ -377,6 +377,29 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterB
     return (await import('./bot-control')).grantableDevices()
   })
   ipc.handle(BOT_CHANNELS.sessions, (_event, botId: string) => listBotDebugSessions(botId))
+  ipc.handle(BOT_CHANNELS.sessionPage, (_event, query: BotSessionPageQuery) => {
+    service()
+    const botId = typeof query?.botId === 'string' ? query.botId : ''
+    const role = query?.role === 'work' || query?.role === 'home' || query?.role === 'all' ? query.role : 'all'
+    const settled = query?.settled === true
+    const limit = typeof query?.limit === 'number' && Number.isFinite(query.limit) ? query.limit : 20
+    const offset = typeof query?.offset === 'number' && Number.isFinite(query.offset) ? query.offset : 0
+    const parentSessionId = typeof query?.parentSessionId === 'string' && query.parentSessionId ? query.parentSessionId : undefined
+    const page = listBotSessionsPage({ botId, role, settled, limit, offset, parentSessionId })
+    return {
+      sessions: page.sessions.map(({ sessionId, title, role: itemRole, isPinned, projectPath, parentSessionId: parent, childCount }) => ({
+        sessionId,
+        title,
+        ...(itemRole ? { role: itemRole } : {}),
+        ...(isPinned !== undefined ? { isPinned } : {}),
+        ...(projectPath ? { projectPath } : {}),
+        ...(parent ? { parentSessionId: parent } : {}),
+        ...(childCount ? { childCount } : {}),
+      })),
+      total: page.total,
+      hasMore: page.hasMore,
+    }
+  })
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {
     service()
     const [{ listAutomationsForBot }, { formatScheduleSummary }] = await Promise.all([import('../db/db-automations'), import('../mcp/automation-tools')])

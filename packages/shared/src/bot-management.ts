@@ -1,5 +1,5 @@
 import type { ImageAttachment, SessionAgentProfile } from './agent-types'
-import type { BotConfirmEnvironmentOption, BotMessageReaction, BotSpec, BotSummary, DeletedBotSummary } from './bot'
+import type { BotConfirmEnvironmentOption, BotMessageReaction, BotSessionListEntry, BotSpec, BotSummary, DeletedBotSummary } from './bot'
 import type {
   BotHomeAttachmentInput,
   BotHomeAttachmentRef,
@@ -77,6 +77,7 @@ export const BOT_CHANNELS = {
   writeFile: 'bots:write-file',
   routines: 'bots:routines',
   sessions: 'bots:sessions',
+  sessionPage: 'bots:session-page',
   checkouts: 'bots:checkouts',
   tools: 'bots:tools',
   reloadTools: 'bots:reload-tools',
@@ -203,9 +204,25 @@ export interface BotSessionDebugRow {
   updatedAt: string
 }
 
+export interface BotSessionPageQuery {
+  botId: string
+  role?: 'home' | 'work' | 'all'
+  settled: boolean
+  limit: number
+  offset: number
+  parentSessionId?: string
+}
+
+export interface BotSessionPageResult {
+  sessions: BotSessionListEntry[]
+  total: number
+  hasMore: boolean
+}
+
 export interface BotManagementAPI {
   list(): Promise<BotSummary[]>
   sessions?(botId: string): Promise<BotSessionDebugRow[]>
+  sessionPage?(query: BotSessionPageQuery): Promise<BotSessionPageResult>
   agentProfiles?(): Promise<SessionAgentProfile[]>
   create?(input: { spec: BotSpec }): Promise<BotSummary>
   openHome(botId: string): Promise<BotHomeThreadRef>

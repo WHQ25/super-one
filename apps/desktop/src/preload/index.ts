@@ -1792,6 +1792,7 @@ const appAPI = {
     writeFile: (botId, file, text) => ipcRenderer.invoke(BOT_CHANNELS.writeFile, botId, file, text),
     routines: (botId) => ipcRenderer.invoke(BOT_CHANNELS.routines, botId),
     sessions: (botId) => ipcRenderer.invoke(BOT_CHANNELS.sessions, botId),
+    sessionPage: (query) => ipcRenderer.invoke(BOT_CHANNELS.sessionPage, query),
     checkouts: (botId) => ipcRenderer.invoke(BOT_CHANNELS.checkouts, botId),
     tools: (botId) => ipcRenderer.invoke(BOT_CHANNELS.tools, botId),
     reloadTools: (botId) => ipcRenderer.invoke(BOT_CHANNELS.reloadTools, botId),

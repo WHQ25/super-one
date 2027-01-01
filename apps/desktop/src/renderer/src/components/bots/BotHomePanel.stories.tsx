@@ -93,6 +93,43 @@ export const ThreadStartFailed: Story = {
   },
 }
 
+export const PagedWithSettled: Story = {
+  args: {
+    botId: 'bot-ci',
+    api: (() => {
+      const bot = botFixture({ state: 'idle', homeSessionId: 'home-0' })
+      const roots = Array.from({ length: 24 }, (_, i) => ({
+        sessionId: `home-${i}`,
+        title: `Home session ${i + 1}`,
+        role: 'home' as const,
+        projectPath: bot.homePath,
+        ...(i === 0 ? { childCount: 15 } : {}),
+      }))
+      const children = Array.from({ length: 15 }, (_, i) => ({
+        sessionId: `work-${i}`,
+        title: `Work session ${i + 1}`,
+        role: 'work' as const,
+        parentSessionId: 'home-0',
+        projectPath: bot.homePath,
+      }))
+      const settledList = Array.from({ length: 6 }, (_, i) => ({
+        sessionId: `settled-${i}`,
+        title: `Settled session ${i + 1}`,
+        role: i % 2 === 0 ? ('home' as const) : ('work' as const),
+        projectPath: bot.homePath,
+      }))
+      return {
+        ...api([MAIN_BOT_FIXTURE, bot]),
+        sessionPage: async ({ settled, limit, offset, parentSessionId }) => {
+          const list = parentSessionId === 'home-0' ? children : settled ? settledList : roots
+          const sessions = list.slice(offset, offset + limit)
+          return { sessions, total: list.length, hasMore: offset + sessions.length < list.length }
+        },
+      }
+    })(),
+  },
+}
+
 export const Narrow: Story = {
   args: Active.args,
   render: (args) => <div className="h-[680px] w-80 border border-border bg-card"><BotHomePanel {...args} /></div>,

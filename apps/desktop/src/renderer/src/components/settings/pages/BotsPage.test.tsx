@@ -120,12 +120,15 @@ describe('BotHomePanel', () => {
     expect(screen.queryByText('bots.home.homeSessionsGroup')).toBeNull()
     expect(screen.queryByText('bots.home.workSessionsGroup')).toBeNull()
     expect(screen.getByText('bots.home.sessionsTitle')).toBeTruthy()
-    expect(screen.getByText('Main Home')).toBeTruthy()
+    await screen.findByText('Main Home')
     expect(screen.getByText('Release Home')).toBeTruthy()
-    const worker = screen.getByText('Fix flaky CI')
+    expect(screen.queryByText('Fix flaky CI')).toBeNull()
+    expect(await screen.findByText('Daily Check')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'sidebar.contextMenu.expandChildren' }))
+    const worker = await screen.findByText('Fix flaky CI')
     expect(worker.closest('[data-child-session-list]')).not.toBeNull()
     expect(screen.getByText('Main Home').closest('[data-child-session-list]')).toBeNull()
-    expect(await screen.findByText('Daily Check')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'bots.panel.settings' }))
     expect(onOpenSettings).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-ci' }))
@@ -138,6 +141,68 @@ describe('BotHomePanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'sidebar.contextMenu.collapseChildren' }))
     expect(screen.queryByText('Fix flaky CI')).toBeNull()
+  })
+
+  it('paginates active roots, nested work children, and the settled group on scroll', async () => {
+    const bot = botFixture({ homeSessionId: 'home-0' })
+    const activeRoots = Array.from({ length: 24 }, (_, i) => ({
+      sessionId: `home-${i}`,
+      title: `Home ${i}`,
+      role: 'home' as const,
+      projectPath: bot.homePath,
+      ...(i === 0 ? { childCount: 22 } : {}),
+    }))
+    const childWorkers = Array.from({ length: 22 }, (_, i) => ({
+      sessionId: `work-${i}`,
+      title: `Work ${i}`,
+      role: 'work' as const,
+      parentSessionId: 'home-0',
+      projectPath: bot.homePath,
+    }))
+    const settledAll = Array.from({ length: 3 }, (_, i) => ({
+      sessionId: `settled-${i}`,
+      title: `Settled ${i}`,
+      role: i === 0 ? ('home' as const) : ('work' as const),
+      projectPath: bot.homePath,
+    }))
+    const sessionPage = vi.fn(async ({ settled, limit, offset, parentSessionId }: { botId: string; role?: 'home' | 'work' | 'all'; settled: boolean; limit: number; offset: number; parentSessionId?: string }) => {
+      const list = parentSessionId === 'home-0' ? childWorkers : settled ? settledAll : activeRoots
+      const sessions = list.slice(offset, offset + limit)
+      return { sessions, total: list.length, hasMore: offset + sessions.length < list.length }
+    })
+    const api = { ...botApiFixture([MAIN_BOT_FIXTURE, bot]), sessionPage }
+
+    const { container } = render(<BotHomePanel botId="bot-ci" api={api} />)
+
+    await screen.findByText('Home 0')
+    expect(screen.queryByText('Work 0')).toBeNull()
+    expect(screen.queryByText('Home 20')).toBeNull()
+    expect(screen.queryByText('Settled 0')).toBeNull()
+    expect(sessionPage).not.toHaveBeenCalledWith(expect.objectContaining({ parentSessionId: 'home-0' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'sidebar.contextMenu.expandChildren' }))
+    await screen.findByText('Work 0')
+    expect(screen.queryByText('Work 20')).toBeNull()
+
+    const childViewport = container.querySelector('[data-child-session-list] [data-slot="scroll-area-viewport"]') as HTMLElement
+    Object.defineProperty(childViewport, 'scrollHeight', { configurable: true, value: 1000 })
+    Object.defineProperty(childViewport, 'clientHeight', { configurable: true, value: 144 })
+    Object.defineProperty(childViewport, 'scrollTop', { configurable: true, value: 900 })
+    fireEvent.scroll(childViewport)
+    await screen.findByText('Work 21')
+
+    const activeViewport = container.querySelector('[data-bot-home-session-tree] [data-active-session-list] [data-slot="scroll-area-viewport"]') as HTMLElement
+    Object.defineProperty(activeViewport, 'scrollHeight', { configurable: true, value: 1000 })
+    Object.defineProperty(activeViewport, 'clientHeight', { configurable: true, value: 256 })
+    Object.defineProperty(activeViewport, 'scrollTop', { configurable: true, value: 800 })
+    fireEvent.scroll(activeViewport)
+    await screen.findByText('Home 23')
+
+    const settledHeader = container.querySelector('[data-bot-settled-section] button') as HTMLElement
+    expect(settledHeader).not.toBeNull()
+    expect(settledHeader.textContent).toContain('3')
+    fireEvent.click(settledHeader)
+    await screen.findByText('Settled 0')
   })
 
   it('keeps a Home Thread failure on the page', async () => {
@@ -178,7 +243,8 @@ describe('BotHomePanel', () => {
       expect(openTabSpy).toHaveBeenCalledWith(bot.homePath, 'home-bot-ci-2', 'Release Home')
       expect(onOpenSession).not.toHaveBeenCalled()
 
-      fireEvent.click(screen.getByText('Fix flaky CI'))
+      fireEvent.click(screen.getByRole('button', { name: 'sidebar.contextMenu.expandChildren' }))
+      fireEvent.click(await screen.findByText('Fix flaky CI'))
       expect(onOpenSession).toHaveBeenCalledWith(bot.homePath, 'work-1')
     } finally {
       readySpy.mockRestore()
@@ -211,6 +277,111 @@ describe('BotHomePanel', () => {
 
     await waitFor(() => {
       expect(setSessionUiFlags).toHaveBeenCalledWith('local', 'work-1', { isSettled: true })
+    })
+  })
+
+  it('pins, renames, and deletes sessions from the bot home context menu', async () => {
+    localStorage.clear()
+    let currentBot = botFixture({
+      homeSessionId: 'home-bot-ci',
+      homeSessions: [{ sessionId: 'home-bot-ci', title: 'Main Home', isPinned: false }],
+      workSessions: [{ sessionId: 'work-1', title: 'Fix flaky CI', parentSessionId: 'home-bot-ci', isPinned: true }],
+    })
+    const listeners = new Set<() => void>()
+    const setSessionUiFlags = vi.fn().mockImplementation(async (_conn: string, sid: string, flags: { isPinned?: boolean }) => {
+      if (flags.isPinned !== undefined) {
+        currentBot = {
+          ...currentBot,
+          homeSessions: currentBot.homeSessions?.map((s) => (s.sessionId === sid ? { ...s, isPinned: flags.isPinned } : s)),
+          workSessions: currentBot.workSessions?.map((s) => (s.sessionId === sid ? { ...s, isPinned: flags.isPinned } : s)),
+        }
+        listeners.forEach((cb) => cb())
+      }
+    })
+    const renameSession = vi.fn().mockImplementation(async (_conn: string, sid: string, title: string) => {
+      currentBot = {
+        ...currentBot,
+        homeSessions: currentBot.homeSessions?.map((s) => (s.sessionId === sid ? { ...s, title } : s)),
+        workSessions: currentBot.workSessions?.map((s) => (s.sessionId === sid ? { ...s, title } : s)),
+      }
+      listeners.forEach((cb) => cb())
+    })
+    const removeSession = vi.fn().mockImplementation(async (_conn: string, sid: string) => {
+      currentBot = {
+        ...currentBot,
+        homeSessions: currentBot.homeSessions?.filter((s) => s.sessionId !== sid),
+        workSessions: currentBot.workSessions?.filter((s) => s.sessionId !== sid),
+      }
+      listeners.forEach((cb) => cb())
+    })
+    Object.defineProperty(window, 'environment', {
+      configurable: true,
+      value: {
+        ...(window.environment ?? {}),
+        setSessionUiFlags,
+        renameSession,
+        removeSession,
+      },
+    })
+    const baseApi = botApiFixture([MAIN_BOT_FIXTURE, currentBot])
+    const api = {
+      ...baseApi,
+      list: async () => [MAIN_BOT_FIXTURE, currentBot],
+      sessionPage: async ({ settled, limit, offset, parentSessionId }: { botId: string; role?: 'home' | 'work' | 'all'; settled: boolean; limit: number; offset: number; parentSessionId?: string }) => {
+        if (settled) return { sessions: [], total: 0, hasMore: false }
+        const homes = currentBot.homeSessions ?? []
+        const works = currentBot.workSessions ?? []
+        const list = parentSessionId
+          ? works.filter((w) => w.parentSessionId === parentSessionId).map((w) => ({ ...w, role: 'work' as const }))
+          : homes.map((h) => {
+            const childCount = works.filter((w) => w.parentSessionId === h.sessionId).length
+            return { ...h, role: 'home' as const, ...(childCount ? { childCount } : {}) }
+          })
+        const sessions = list.slice(offset, offset + limit)
+        return { sessions, total: list.length, hasMore: offset + sessions.length < list.length }
+      },
+      onChanged: (cb: () => void) => {
+        listeners.add(cb)
+        return () => { listeners.delete(cb) }
+      },
+    }
+
+    render(<BotHomePanel botId="bot-ci" api={api} />)
+
+    const homeRow = await screen.findByText('Main Home')
+    fireEvent.contextMenu(homeRow)
+    fireEvent.click(await screen.findByText('sidebar.contextMenu.pin'))
+    await waitFor(() => {
+      expect(setSessionUiFlags).toHaveBeenCalledWith('local', 'home-bot-ci', { isPinned: true })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'sidebar.contextMenu.expandChildren' }))
+    const workerRow = await screen.findByText('Fix flaky CI')
+    fireEvent.contextMenu(workerRow)
+    fireEvent.click(await screen.findByText('sidebar.contextMenu.unpin'))
+    await waitFor(() => {
+      expect(setSessionUiFlags).toHaveBeenCalledWith('local', 'work-1', { isPinned: false })
+    })
+
+    fireEvent.contextMenu(await screen.findByText('Fix flaky CI'))
+    fireEvent.click(await screen.findByText('sidebar.contextMenu.rename'))
+    const input = await screen.findByDisplayValue('Fix flaky CI')
+    fireEvent.change(input, { target: { value: 'Renamed CI task' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+    await waitFor(() => {
+      expect(renameSession).toHaveBeenCalledWith('local', 'work-1', 'Renamed CI task')
+    })
+    await screen.findByText('Renamed CI task')
+
+    fireEvent.contextMenu(screen.getByText('Renamed CI task'))
+    fireEvent.click(await screen.findByText('sidebar.contextMenu.delete'))
+    await screen.findByText('sidebar.deleteSession.title')
+    fireEvent.click(screen.getByRole('button', { name: 'sidebar.deleteSession.delete' }))
+    await waitFor(() => {
+      expect(removeSession).toHaveBeenCalledWith('local', 'work-1')
+    })
+    await waitFor(() => {
+      expect(screen.queryByText('Renamed CI task')).toBeNull()
     })
   })
 })

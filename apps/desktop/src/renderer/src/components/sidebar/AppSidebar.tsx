@@ -64,6 +64,7 @@ import { refreshEnvironmentCheckouts } from '@/lib/multi-host/refresh-environmen
 import { presenterFor } from '@/lib/multi-host/session-hover'
 import { MultiHostEnvironmentScroll } from '@/components/sidebar/multi-host/MultiHostEnvironmentScroll'
 import { useLoadMultiHostCatalog } from '@/components/sidebar/multi-host/use-load-multi-host-catalog'
+import { DeleteSessionDialog, type DeleteSessionTarget } from '@/components/sidebar/DeleteSessionDialog'
 import { RenameSessionDialog } from '@/components/sidebar/RenameSessionDialog'
 import { SidebarCollapse } from '@/components/sidebar/SidebarCollapse'
 import { SidebarAttentionBadge } from '@/components/sidebar/SidebarAttentionBadge'
@@ -76,8 +77,7 @@ import { HostConnectionToggle } from '@/components/sidebar/HostConnectionToggle'
 import { traceSidebar, useSidebarRenderTrace } from '@/components/sidebar/sidebar-trace'
 import type { RecentFolder, SessionHistoryEntry } from '@superone/shared/agent-types'
 import type { EnvironmentListItem } from '@superone/shared/environment'
-import { SessionDeleteDescription } from './SessionDeleteDescription'
-import { getDeleteSessionRecovery, shouldSkipDeleteConfirm, setSkipDeleteConfirm } from './session-delete-helpers'
+import { shouldSkipDeleteConfirm } from './session-delete-helpers'
 import { CARD_HEADER_CHROME } from '@/lib/layout-constants'
 import { LayoutToggle } from '@/components/coding/LayoutToggle'
 import { WindowsTitlebarBrand } from '@/components/shell/WindowsTitleBar'
@@ -198,7 +198,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     () => new Set(useMultiHostSidebarStore.getState().settings.expandedProjectKeys),
   )
-  const [deleteTarget, setDeleteTarget] = useState<{ sessionId: string; title: string; folderPath: string; provider: import('@superone/shared/agent-types').HarnessId } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<DeleteSessionTarget | null>(null)
   const [removeTarget, setRemoveTarget] = useState<{
     name: string
     path: string
@@ -288,7 +288,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     pinnedConnectionIds,
   })
   const [pinnedCollapsed, togglePinnedCollapsed] = useSidebarSectionCollapsed('pinned')
-  const [skipConfirm, setSkipConfirm] = useState(false)
 
   // The host switcher includes paired and Mesh environments.
   const [hostItemsFor, setHostItemsFor] = useState(showEnvironments)
@@ -480,13 +479,10 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   }, [selectProject, switchSession, currentFolder, loadFolderSessions, folderSessionsRef])
 
   // The dialog closes at once; the row carries the progress, as it does when the confirm is skipped.
-  const handleDeleteSession = useCallback(() => {
-    if (!deleteTarget) return
-    if (skipConfirm) setSkipDeleteConfirm()
+  const handleDeleteSession = useCallback((target: DeleteSessionTarget) => {
     setDeleteTarget(null)
-    setSkipConfirm(false)
-    void executeDeleteSession(deleteTarget)
-  }, [deleteTarget, skipConfirm, executeDeleteSession])
+    void executeDeleteSession(target)
+  }, [executeDeleteSession])
 
   // The recent order is frozen while the sidebar is open: new folders go on top,
   // removed ones drop out, and switching back to "recent" re-reads the order.
@@ -1448,29 +1444,11 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         }}
       />
 
-      {/* Delete session confirmation dialog */}
-      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) { setDeleteTarget(null) } }}>
-        <DialogContent showCloseButton={false} className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('sidebar.deleteSession.title')}</DialogTitle>
-            <DialogDescription asChild>
-              <SessionDeleteDescription
-                title={deleteTarget?.title ?? ''}
-                folderPath={deleteTarget?.folderPath ?? ''}
-                recovery={getDeleteSessionRecovery(deleteTarget?.provider ?? 'claude', deleteTarget?.sessionId ?? '')}
-              />
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-row items-center gap-2">
-            <label className="mr-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-              <Checkbox checked={skipConfirm} onCheckedChange={(v) => setSkipConfirm(v === true)} />
-              {t('sidebar.deleteSession.dontAsk')}
-            </label>
-            <Button variant="outline" onClick={() => { setDeleteTarget(null); setSkipConfirm(false) }}>{t('common.cancel')}</Button>
-            <Button variant="destructive" onClick={handleDeleteSession}>{t('sidebar.deleteSession.delete')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteSessionDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteSession}
+      />
 
       {/* Remove project confirmation dialog */}
       <Dialog

@@ -8,7 +8,7 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('../app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 
-import { archiveBotRow, ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, markBotSession, setBotSessionControl } from './db-bots'
+import { archiveBotRow, ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, listBotSessionsPage, markBotSession, setBotSessionControl } from './db-bots'
 import { clearSessionUnread, listPinnedSessions, listSessionsForProjectId, listSettledSessions, searchSessionsByTitle, setSessionSeenReceipt } from './db-sessions'
 import { getRecentFolders } from '../recent-folders'
 
@@ -120,5 +120,56 @@ describe('Home Thread unread count', () => {
     expect(homeThreadUnread().get('b1')?.unread).toBe(2)
     setSessionSeenReceipt('bot-pinned', 'msg-9')
     expect(homeThreadUnread().get('b1')?.unread).toBe(0)
+  })
+})
+
+describe('listBotSessionsPage', () => {
+  it('paginates active roots, nested work children without an 8-item cap, and combined settled sessions', () => {
+    db.exec('CREATE TABLE IF NOT EXISTS session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT)')
+    const botRow = db.prepare("SELECT home_project_id FROM bots WHERE id = 'b1'").get() as { home_project_id: string }
+    const add = db.prepare('INSERT INTO sessions (id, project_id, title, created_at, is_pinned, is_settled) VALUES (?, ?, ?, ?, ?, ?)')
+    add.run('home-active-2', botRow.home_project_id, 'Home 2', '2026-04-01', 0, 0)
+    markBotSession('home-active-2', { botId: 'b1', role: 'home' })
+    for (let i = 0; i < 12; i += 1) {
+      const id = `work-child-${String(i).padStart(2, '0')}`
+      add.run(id, 'p1', `Work child ${i}`, `2026-03-${String(i + 1).padStart(2, '0')}`, i === 11 ? 1 : 0, 0)
+      markBotSession(id, { botId: 'b1', role: 'work' })
+      db.prepare('INSERT INTO session_collaboration_grants (parent_session_id, child_session_id, kind) VALUES (?, ?, ?)').run('home-active-2', id, 'spawn')
+    }
+    add.run('work-orphan', 'p1', 'Work orphan', '2026-03-20', 0, 0)
+    markBotSession('work-orphan', { botId: 'b1', role: 'work' })
+    for (let i = 0; i < 4; i += 1) {
+      const id = `work-settled-${String(i).padStart(2, '0')}`
+      add.run(id, 'p1', `Work old ${i}`, `2026-02-${String(i + 1).padStart(2, '0')}`, 0, 1)
+      markBotSession(id, { botId: 'b1', role: 'work' })
+    }
+
+    const activeRoots = listBotSessionsPage({ botId: 'b1', role: 'all', settled: false, limit: 10, offset: 0 })
+    expect(activeRoots.total).toBe(3)
+    expect(activeRoots.sessions.map((row) => row.sessionId)).toEqual(['home-active-2', 'work-orphan', 'bot-pinned'])
+    expect(activeRoots.sessions[0]?.role).toBe('home')
+    expect(activeRoots.sessions[0]?.childCount).toBe(12)
+    expect(activeRoots.sessions[1]?.role).toBe('work')
+
+    const childrenPage1 = listBotSessionsPage({ botId: 'b1', role: 'work', settled: false, parentSessionId: 'home-active-2', limit: 5, offset: 0 })
+    expect(childrenPage1.total).toBe(12)
+    expect(childrenPage1.hasMore).toBe(true)
+    expect(childrenPage1.sessions.map((row) => row.sessionId)).toEqual([
+      'work-child-11', 'work-child-10', 'work-child-09', 'work-child-08', 'work-child-07',
+    ])
+    expect(childrenPage1.sessions[0]?.isPinned).toBe(true)
+
+    const childrenPage3 = listBotSessionsPage({ botId: 'b1', role: 'work', settled: false, parentSessionId: 'home-active-2', limit: 5, offset: 10 })
+    expect(childrenPage3.hasMore).toBe(false)
+    expect(childrenPage3.sessions.map((row) => row.sessionId)).toEqual(['work-child-01', 'work-child-00'])
+
+    const settledAll = listBotSessionsPage({ botId: 'b1', role: 'all', settled: true, limit: 10, offset: 0 })
+    expect(settledAll.total).toBe(5)
+    expect(settledAll.hasMore).toBe(false)
+    expect(settledAll.sessions.map((row) => row.sessionId)).toEqual([
+      'work-settled-03', 'work-settled-02', 'work-settled-01', 'work-settled-00', 'bot-settled',
+    ])
+    expect(settledAll.sessions[0]?.role).toBe('work')
+    expect(settledAll.sessions[4]?.role).toBe('home')
   })
 })

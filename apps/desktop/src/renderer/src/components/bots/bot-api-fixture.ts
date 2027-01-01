@@ -1,5 +1,5 @@
 import type { SessionAgentProfile } from '@superone/shared/agent-types'
-import type { BotSummary } from '@superone/shared/bot'
+import type { BotSessionListEntry, BotSummary } from '@superone/shared/bot'
 import type { BotAccessChange, BotAccessDevice, BotAccessView, BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
 import { parseRoomMentions, type RoomMessage } from '@superone/shared/bot-rooms'
 import { botFixture } from '../sidebar/bot-fixtures'
@@ -121,6 +121,51 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
   }
   return {
     list: async () => bots,
+    sessionPage: async ({ botId, role = 'all', settled, limit, offset, parentSessionId }) => {
+      const bot = bots.find((item) => item.id === botId)
+      if (!bot) return { sessions: [], total: 0, hasMore: false }
+      const homes = bot.homeSessions ?? []
+      const works = bot.workSessions ?? []
+      const homeIds = new Set(homes.map((session) => session.sessionId))
+      const fallbackParent = homes.length === 1
+        ? homes[0]?.sessionId
+        : bot.homeSessionId && homeIds.has(bot.homeSessionId)
+          ? bot.homeSessionId
+          : undefined
+      const parentOf = (worker: BotSessionListEntry) => worker.parentSessionId && homeIds.has(worker.parentSessionId)
+        ? worker.parentSessionId
+        : !worker.parentSessionId
+          ? fallbackParent
+          : undefined
+      let list: BotSessionListEntry[]
+      if (parentSessionId) {
+        list = settled ? [] : works.filter((worker) => parentOf(worker) === parentSessionId).map((worker) => ({ ...worker, role: 'work' as const }))
+      } else if (settled) {
+        list = []
+      } else if (role === 'home') {
+        list = homes.map((home) => ({ ...home, role: 'home' as const }))
+      } else if (role === 'work') {
+        list = works.map((worker) => ({ ...worker, role: 'work' as const }))
+      } else {
+        const counts = new Map<string, number>()
+        const orphans: BotSessionListEntry[] = []
+        for (const worker of works) {
+          const parent = parentOf(worker)
+          if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1)
+          else orphans.push({ ...worker, role: 'work' })
+        }
+        list = [
+          ...homes.map((home) => ({
+            ...home,
+            role: 'home' as const,
+            ...(counts.get(home.sessionId) ? { childCount: counts.get(home.sessionId) } : {}),
+          })),
+          ...orphans,
+        ]
+      }
+      const sessions = list.slice(offset, offset + limit)
+      return { sessions, total: list.length, hasMore: offset + sessions.length < list.length }
+    },
     agentProfiles: async () => files.agentProfiles ?? [],
     create: async ({ spec }) => {
       if (files.createError) throw new Error(files.createError)

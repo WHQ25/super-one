@@ -8,21 +8,22 @@ import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { cn } from '@superone/ui/lib/utils'
-import type { SessionHistoryEntry } from '@superone/shared/agent-types'
-import type { BotSessionListEntry, BotSummary } from '@superone/shared/bot'
+import type { BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI, BotSessionDebugRow } from '@superone/shared/bot-management'
 import type { BotBehaviorsSummary } from '@superone/shared/bot-program'
 import { isDockReady, openBotActionsTab, openBotBehaviorsTab, openBotSessionTab } from '@/lib/activity/activity-panel-api'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { projectSessionKey } from '@superone/shared/remote-resource-key'
+import { parseRemoteProjectKey, projectSessionKey } from '@superone/shared/remote-resource-key'
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
-import { isRunningChildSettleError, setSessionFlags, setSessionRead } from '@/lib/session-client'
-import { withSessionSettlePending } from '@/lib/session-action-pending'
+import { isRunningChildSettleError, removeSession, setSessionFlags, setSessionRead } from '@/lib/session-client'
+import { runSessionDelete, withSessionSettlePending } from '@/lib/session-action-pending'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
-import { ActiveSessionList } from '../sidebar/ActiveSessionList'
-import { SessionRow } from '../sidebar/SessionRow'
+import { BotHomeSessionsList } from './BotHomeSessionsList'
+import { DeleteSessionDialog, type DeleteSessionTarget } from '../sidebar/DeleteSessionDialog'
+import { RenameSessionDialog, type RenameSessionTarget } from '../sidebar/RenameSessionDialog'
+import { shouldSkipDeleteConfirm } from '../sidebar/session-delete-helpers'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { botHomeIdFor } from '@superone/shared/bot-home'
 import { BotHarnessIcon } from './BotHarnessSelect'
@@ -39,40 +40,6 @@ export interface BotHomePanelProps {
   onTitleChange?: (name: string) => void
   /** Shown in place of the stored Home Thread failure. Stories and tests pass this. */
   threadStartError?: string | null
-}
-
-/** Work sessions nest under the Home session that started them. A worker with no recorded parent hangs under the only Home, or under the bot's current Home when several are listed. */
-export function groupBotHomeSessions(bot: Pick<BotSummary, 'homeSessions' | 'workSessions' | 'homeSessionId'>): {
-  homes: Array<{ home: BotSessionListEntry; workers: BotSessionListEntry[] }>
-  orphans: BotSessionListEntry[]
-} {
-  const homes = bot.homeSessions ?? []
-  const homeIds = new Set(homes.map((session) => session.sessionId))
-  const fallbackParent = homes.length === 1
-    ? homes[0]?.sessionId
-    : bot.homeSessionId && homeIds.has(bot.homeSessionId)
-      ? bot.homeSessionId
-      : undefined
-  const workersByParent = new Map<string, BotSessionListEntry[]>()
-  const orphans: BotSessionListEntry[] = []
-  for (const worker of bot.workSessions ?? []) {
-    const parent = worker.parentSessionId && homeIds.has(worker.parentSessionId)
-      ? worker.parentSessionId
-      : !worker.parentSessionId
-        ? fallbackParent
-        : undefined
-    if (!parent) {
-      orphans.push(worker)
-      continue
-    }
-    const list = workersByParent.get(parent)
-    if (list) list.push(worker)
-    else workersByParent.set(parent, [worker])
-  }
-  return {
-    homes: homes.map((home) => ({ home, workers: workersByParent.get(home.sessionId) ?? [] })),
-    orphans,
-  }
 }
 
 function CollapsibleListSection({
@@ -118,120 +85,6 @@ function CollapsibleListSection({
       </div>
       {open && children}
     </section>
-  )
-}
-
-function sessionEntry(
-  item: BotSessionListEntry,
-  bot: BotSummary,
-  projectSessionsMap: ReturnType<typeof useChatStore.getState>['projectSessions'],
-): { folderPath: string; session: SessionHistoryEntry } {
-  const folderPath = item.projectPath ?? bot.homePath
-  const existing = projectSessionsMap[folderPath]?.sessions?.find((s) => s.sessionId === item.sessionId)
-  return {
-    folderPath,
-    session: existing ?? {
-      sessionId: item.sessionId,
-      title: item.title,
-      provider: bot.harnessId,
-      acpAgentId: bot.acpAgentId,
-      lastActiveAt: '',
-      messageCount: 0,
-    },
-  }
-}
-
-function BotHomeSessionTree({
-  bot,
-  projectSessionsMap,
-  onOpenHomeSession,
-  onOpenSession,
-  onSettleSession,
-}: {
-  bot: BotSummary
-  projectSessionsMap: ReturnType<typeof useChatStore.getState>['projectSessions']
-  onOpenHomeSession: (projectPath: string, sessionId: string) => void
-  onOpenSession?: (projectPath: string, sessionId: string) => void | Promise<void>
-  onSettleSession: (sessionId: string, settled: boolean, folderPath: string) => void
-}) {
-  const grouped = groupBotHomeSessions(bot)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
-  const toggle = (sessionId: string) => {
-    setCollapsed((current) => {
-      const next = new Set(current)
-      if (next.has(sessionId)) next.delete(sessionId)
-      else next.add(sessionId)
-      return next
-    })
-  }
-  if (grouped.homes.length === 0 && grouped.orphans.length === 0) return null
-  const openWorker = (folderPath: string, sessionId: string) => {
-    void onOpenSession?.(folderPath, sessionId)
-  }
-  return (
-    <div className="space-y-0.5" data-bot-home-session-tree="">
-      {grouped.homes.map(({ home, workers }) => {
-        const { folderPath, session } = sessionEntry(home, bot, projectSessionsMap)
-        const childrenCollapsed = workers.length > 0 && collapsed.has(home.sessionId)
-        return (
-          <div key={home.sessionId}>
-            <SessionRow
-              session={session}
-              folderPath={folderPath}
-              animateTitle={false}
-              showHarnessIcon
-              hasChildren={workers.length > 0}
-              childrenCollapsed={childrenCollapsed}
-              onToggleChildren={workers.length > 0 ? () => toggle(home.sessionId) : undefined}
-              onSwitchSession={onOpenHomeSession}
-              onPinSession={() => {}}
-              onSettleSession={onSettleSession}
-              onRenameSession={() => {}}
-              onDeleteSession={() => {}}
-            />
-            {workers.length > 0 && !childrenCollapsed && (
-              <ActiveSessionList kind="child">
-                {workers.map((worker) => {
-                  const row = sessionEntry(worker, bot, projectSessionsMap)
-                  return (
-                    <SessionRow
-                      key={worker.sessionId}
-                      session={row.session}
-                      folderPath={row.folderPath}
-                      animateTitle={false}
-                      showHarnessIcon
-                      childSession
-                      onSwitchSession={openWorker}
-                      onPinSession={() => {}}
-                      onSettleSession={onSettleSession}
-                      onRenameSession={() => {}}
-                      onDeleteSession={() => {}}
-                    />
-                  )
-                })}
-              </ActiveSessionList>
-            )}
-          </div>
-        )
-      })}
-      {grouped.orphans.map((worker) => {
-        const row = sessionEntry(worker, bot, projectSessionsMap)
-        return (
-          <SessionRow
-            key={worker.sessionId}
-            session={row.session}
-            folderPath={row.folderPath}
-            animateTitle={false}
-            showHarnessIcon
-            onSwitchSession={openWorker}
-            onPinSession={() => {}}
-            onSettleSession={onSettleSession}
-            onRenameSession={() => {}}
-            onDeleteSession={() => {}}
-          />
-        )
-      })}
-    </div>
   )
 }
 
@@ -319,6 +172,9 @@ export function BotHomePanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [introExpanded, setIntroExpanded] = useState(false)
+  const [renameTarget, setRenameTarget] = useState<RenameSessionTarget | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<DeleteSessionTarget | null>(null)
+  const [sessionRefreshNonce, setSessionRefreshNonce] = useState(0)
   const revision = useRef(0)
 
   const fetchBots = useCallback(async () => {
@@ -414,6 +270,80 @@ export function BotHomePanel({
     void onOpenSession?.(folderPath, sessionId)
   }, [bot?.homeSessions, onOpenSession, projectSessionsMap])
 
+  const handleOpenWorkSession = useCallback((folderPath: string, sessionId: string) => {
+    void onOpenSession?.(folderPath, sessionId)
+  }, [onOpenSession])
+
+  const refreshAfterSessionMutation = useCallback(async (folderPath: string) => {
+    const chatState = useChatStore.getState()
+    if (chatState.activeProject === folderPath) {
+      void chatState.fetchSessions()
+    }
+    useAppStore.getState().bumpSessionListNonce()
+    setSessionRefreshNonce((n) => n + 1)
+    await load(true)
+  }, [load])
+
+  const handlePinSession = useCallback((sessionId: string, pinned: boolean, folderPath: string) => {
+    void (async () => {
+      try {
+        await setSessionFlags(folderPath, sessionId, { isPinned: pinned })
+        await refreshAfterSessionMutation(folderPath)
+      } catch (err) {
+        console.warn('[bot-home] pin failed:', err)
+        toast.error(message(err))
+      }
+    })()
+  }, [refreshAfterSessionMutation])
+
+  const handleRenameSession = useCallback((target: RenameSessionTarget) => {
+    setRenameTarget(target)
+  }, [])
+
+  const executeDeleteSession = useCallback(async (target: DeleteSessionTarget) => {
+    try {
+      await runSessionDelete(target.folderPath, target.sessionId, {
+        remove: async () => {
+          await removeSession(target.folderPath, target.sessionId)
+        },
+        commit: async () => {
+          closeSessionBoundTabs(projectSessionKey(target.folderPath, target.sessionId))
+          const chatState = useChatStore.getState()
+          const current = chatState.projectSessions[target.folderPath]
+          if (current?._activeSessionId === target.sessionId) {
+            if (!parseRemoteProjectKey(target.folderPath) && chatState.activeProject === target.folderPath) {
+              await chatState.resetSession()
+            } else {
+              useChatStore.setState((state) => {
+                const proj = state.projectSessions[target.folderPath]
+                if (!proj) return state
+                return {
+                  projectSessions: {
+                    ...state.projectSessions,
+                    [target.folderPath]: { ...proj, _activeSessionId: null },
+                  },
+                }
+              })
+            }
+          }
+          useChatStore.getState().removeSessionFromMemory(target.folderPath, target.sessionId)
+          await refreshAfterSessionMutation(target.folderPath)
+        },
+      })
+    } catch (err) {
+      console.warn('[bot-home] delete failed:', err)
+      toast.error(message(err))
+    }
+  }, [refreshAfterSessionMutation])
+
+  const handleRequestDeleteSession = useCallback((target: DeleteSessionTarget) => {
+    if (shouldSkipDeleteConfirm()) {
+      void executeDeleteSession(target)
+    } else {
+      setDeleteTarget(target)
+    }
+  }, [executeDeleteSession])
+
   const handleSettleSession = useCallback((sessionId: string, settled: boolean, folderPath: string) => {
     void withSessionSettlePending(folderPath, sessionId, async () => {
       try {
@@ -427,13 +357,13 @@ export function BotHomePanel({
             console.warn('[bot-home] setSessionRead failed:', err)
           }
         }
-        await load(true)
+        await refreshAfterSessionMutation(folderPath)
       } catch (err) {
         console.warn('[bot-home] settle failed:', err)
         toast.error(isRunningChildSettleError(err) ? t('sidebar.contextMenu.settleBlocked') : message(err))
       }
     })
-  }, [load, t])
+  }, [refreshAfterSessionMutation, t])
 
   return (
     <div className="@container h-full overflow-y-auto" data-bot-home={botId}>
@@ -555,18 +485,19 @@ export function BotHomePanel({
                 </Button>
               ) : undefined}
             >
-              {bot.homeSessions?.length || bot.workSessions?.length ? (
-                <BotHomeSessionTree
-                  key={bot.id}
-                  bot={bot}
-                  projectSessionsMap={projectSessionsMap}
-                  onOpenHomeSession={handleOpenHomeSession}
-                  onOpenSession={onOpenSession}
-                  onSettleSession={handleSettleSession}
-                />
-              ) : (
-                <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.sessionsEmpty')}</p>
-              )}
+              <BotHomeSessionsList
+                key={bot.id}
+                api={api}
+                bot={bot}
+                projectSessionsMap={projectSessionsMap}
+                refreshNonce={sessionRefreshNonce}
+                onOpenHomeSession={handleOpenHomeSession}
+                onOpenWorkSession={handleOpenWorkSession}
+                onPinSession={handlePinSession}
+                onSettleSession={handleSettleSession}
+                onRenameSession={handleRenameSession}
+                onDeleteSession={handleRequestDeleteSession}
+              />
             </CollapsibleListSection>
 
             <CollapsibleListSection
@@ -583,6 +514,19 @@ export function BotHomePanel({
           </>
         )}
       </div>
+      <RenameSessionDialog
+        target={renameTarget}
+        onClose={() => setRenameTarget(null)}
+        onRenamed={(target) => { void refreshAfterSessionMutation(target.folderPath) }}
+      />
+      <DeleteSessionDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={(target) => {
+          setDeleteTarget(null)
+          void executeDeleteSession(target)
+        }}
+      />
     </div>
   )
 }

@@ -1,8 +1,8 @@
-import { memo, useCallback, useRef, type WheelEvent } from 'react'
+import { memo, useCallback, useRef, type ReactElement, type WheelEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { useTranslation } from 'react-i18next'
-import type { PinnedSessionEntry } from '@superone/shared/agent-types'
+import type { SessionHistoryEntry } from '@superone/shared/agent-types'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { SessionRow } from './SessionRow'
 import { SidebarCollapse } from './SidebarCollapse'
@@ -14,35 +14,36 @@ import type { SessionMenuCallbacks } from './useSessionMenuItems'
 /** Same near-bottom prefetch as project history. The settled list is short, so a full page still overflows it. */
 const SETTLED_SCROLL_PREFETCH = 300
 
-export interface SettledSectionProps extends SessionMenuCallbacks {
+export type SettledSessionEntry = SessionHistoryEntry & { folderPath: string }
+
+export interface SettledSectionProps<T extends SettledSessionEntry = SettledSessionEntry> extends SessionMenuCallbacks {
   folderPath: string
-  sessions: PinnedSessionEntry[]
-  /** Session whose open is in flight. Spins the icon in front of its title. */
+  sessions: T[]
   openingSessionId?: string | null
-  /** Another page exists below the rows already shown. */
+  animateTitle?: boolean
+  showHarnessIcon?: boolean
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
   hasMore?: boolean
-  /**
-   * Settled sessions in this project, including pages not loaded yet.
-   * Omitted means the rows already shown.
-   */
   count?: number
-  /** Scroll near the bottom loads the next page. There is no Show more button. */
   onLoadMore?: () => void | Promise<void>
-  presentation?: (session: PinnedSessionEntry) => {
+  presentation?: (session: T) => {
     hover?: SessionHoverModel | null
     environmentOffline?: boolean
   } | null | undefined
 }
 
 /** Virtualized rows without a heading, also used under focus → Settled → environment. */
-export const SettledSessionList = memo(function SettledSessionList({
+export const SettledSessionList = memo(function SettledSessionList<T extends SettledSessionEntry = SettledSessionEntry>({
   sessions,
   openingSessionId = null,
+  animateTitle,
+  showHarnessIcon,
   hasMore = false,
   onLoadMore,
   presentation,
   ...callbacks
-}: Omit<SettledSectionProps, 'count' | 'folderPath'>) {
+}: Omit<SettledSectionProps<T>, 'count' | 'folderPath' | 'collapsed' | 'onToggleCollapsed'>) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const loadingMoreRef = useRef(false)
   const handleScroll = useCallback(() => {
@@ -94,6 +95,8 @@ export const SettledSessionList = memo(function SettledSessionList({
               <SessionRow
                 session={session}
                 folderPath={session.folderPath}
+                animateTitle={animateTitle}
+                showHarnessIcon={showHarnessIcon}
                 opening={openingSessionId === session.sessionId}
                 hover={row?.hover}
                 environmentOffline={row?.environmentOffline}
@@ -105,13 +108,17 @@ export const SettledSessionList = memo(function SettledSessionList({
       </div>
     </ScrollArea>
   )
-})
+}) as <T extends SettledSessionEntry = SettledSessionEntry>(
+  props: Omit<SettledSectionProps<T>, 'count' | 'folderPath' | 'collapsed' | 'onToggleCollapsed'>,
+) => ReactElement | null
 
 /** Finished work stays folded until its project heading is opened. */
-export const SettledSection = memo(function SettledSection(props: SettledSectionProps) {
-  const { count, folderPath, ...listProps } = props
+export const SettledSection = memo(function SettledSection<T extends SettledSessionEntry = SettledSessionEntry>(props: SettledSectionProps<T>) {
+  const { count, folderPath, collapsed: controlledCollapsed, onToggleCollapsed, ...listProps } = props
   const { t } = useTranslation()
-  const [collapsed, toggleCollapsed] = useProjectSettledCollapsed(folderPath)
+  const [storedCollapsed, toggleStoredCollapsed] = useProjectSettledCollapsed(folderPath)
+  const collapsed = controlledCollapsed ?? storedCollapsed
+  const toggleCollapsed = onToggleCollapsed ?? toggleStoredCollapsed
   if (props.sessions.length === 0) return null
   const panelId = settledPanelId(folderPath)
   return (
@@ -134,4 +141,4 @@ export const SettledSection = memo(function SettledSection(props: SettledSection
       </SidebarCollapse>
     </div>
   )
-})
+}) as <T extends SettledSessionEntry = SettledSessionEntry>(props: SettledSectionProps<T>) => ReactElement | null

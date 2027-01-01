@@ -98,9 +98,13 @@ export type BotState = 'idle' | 'working' | 'waiting' | 'paused'
 export interface BotSessionListEntry {
   sessionId: string
   title: string
+  role?: 'home' | 'work'
+  isPinned?: boolean
   projectPath?: string
   /** Home session that started this work session. */
   parentSessionId?: string
+  /** Active child work sessions nested under this Home session. */
+  childCount?: number
 }
 
 export interface BotSummary {

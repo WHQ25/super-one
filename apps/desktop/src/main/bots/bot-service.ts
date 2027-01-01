@@ -258,9 +258,10 @@ export class BotService extends BotSessionService {
   private sessionEntries(sessions: BotListedSession[]): BotSessionListEntry[] {
     return sessions
       .filter((session) => !session.settled)
-      .map(({ sessionId, title, projectPath, parentSessionId }) => ({
+      .map(({ sessionId, title, isPinned, projectPath, parentSessionId }) => ({
         sessionId,
         title,
+        ...(isPinned !== undefined ? { isPinned } : {}),
         ...(projectPath ? { projectPath } : {}),
         ...(parentSessionId ? { parentSessionId } : {}),
       }))

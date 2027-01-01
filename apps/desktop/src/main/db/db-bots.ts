@@ -759,9 +759,12 @@ export interface BotListedSession {
   title: string
   createdAt: string
   settled: boolean
+  role?: 'home' | 'work'
+  isPinned?: boolean
   projectPath?: string
   /** Home session that started this work session, when a spawn grant records one. */
   parentSessionId?: string
+  childCount?: number
 }
 
 type DbListedBotSession = {
@@ -769,18 +772,25 @@ type DbListedBotSession = {
   title: string | null
   created_at: string
   is_settled: number
+  is_pinned?: number
+  bot_role?: string | null
   project_path: string | null
   parent_session_id?: string | null
+  child_count?: number
 }
 
 function mapListedBotSession(row: DbListedBotSession): BotListedSession {
+  const role = row.bot_role === 'home' || row.bot_role === 'work' ? row.bot_role : undefined
   return {
     sessionId: row.id,
     title: row.title || 'Untitled',
     createdAt: row.created_at,
     settled: row.is_settled === 1,
+    ...(role ? { role } : {}),
+    isPinned: row.is_pinned === 1,
     ...(row.project_path ? { projectPath: row.project_path } : {}),
     ...(row.parent_session_id ? { parentSessionId: row.parent_session_id } : {}),
+    ...(typeof row.child_count === 'number' && row.child_count > 0 ? { childCount: row.child_count } : {}),
   }
 }
 
@@ -788,7 +798,8 @@ export function listBotHomeSessions(botId: string): BotListedSession[] {
   const db = getDb()
   const fallback = () => {
     const rows = db.prepare(`
-      SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path
+      SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled,
+             COALESCE(s.is_pinned, 0) AS is_pinned, p.path AS project_path
       FROM sessions s
       LEFT JOIN projects p ON p.id = s.project_id
       WHERE s.bot_id = ? AND s.bot_role = 'home' AND COALESCE(s.is_hidden, 0) = 0
@@ -803,6 +814,7 @@ export function listBotHomeSessions(botId: string): BotListedSession[] {
       SELECT s.id, COALESCE(NULLIF(TRIM(s.title), ''), NULLIF(TRIM(r.title), '')) AS title,
              s.created_at,
              CASE WHEN COALESCE(s.is_settled, 0) = 1 OR r.settled_at IS NOT NULL THEN 1 ELSE 0 END AS is_settled,
+             COALESCE(s.is_pinned, 0) AS is_pinned,
              p.path AS project_path
       FROM sessions s
       LEFT JOIN projects p ON p.id = s.project_id
@@ -831,7 +843,8 @@ export function listBotWorkSessions(botId: string, limit = 8): BotListedSession[
       )`
     : 'NULL'
   const rows = db.prepare(`
-    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path,
+    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled,
+      COALESCE(s.is_pinned, 0) AS is_pinned, p.path AS project_path,
       ${parentSelect} AS parent_session_id
     FROM sessions s
     LEFT JOIN projects p ON p.id = s.project_id
@@ -839,6 +852,212 @@ export function listBotWorkSessions(botId: string, limit = 8): BotListedSession[
     ORDER BY COALESCE(s.last_user_message_at, s.created_at) DESC LIMIT ?
   `).all(botId, limit) as DbListedBotSession[]
   return rows.map(mapListedBotSession)
+}
+
+export interface BotListedSessionPage {
+  sessions: BotListedSession[]
+  total: number
+  hasMore: boolean
+}
+
+function queryBotSessionPage(
+  db: ReturnType<typeof getDb>,
+  countSql: string,
+  countParams: unknown[],
+  rowsSql: string,
+  rowsParams: unknown[],
+  limit: number,
+  offset: number,
+): BotListedSessionPage {
+  const total = (db.prepare(countSql).get(...countParams) as { count: number }).count
+  const rows = db.prepare(rowsSql).all(...rowsParams, limit, offset) as DbListedBotSession[]
+  return {
+    sessions: rows.map(mapListedBotSession),
+    total,
+    hasMore: offset + rows.length < total,
+  }
+}
+
+export function listBotSessionsPage(query: {
+  botId: string
+  role?: 'home' | 'work' | 'all'
+  settled: boolean
+  limit: number
+  offset: number
+  parentSessionId?: string
+}): BotListedSessionPage {
+  const db = getDb()
+  const limit = Math.max(1, Math.min(200, Math.floor(query.limit)))
+  const offset = Math.max(0, Math.floor(query.offset))
+  const settledFlag = query.settled ? 1 : 0
+  const hasGrants = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_collaboration_grants'").get())
+  const latestParentSql = (alias: string) => hasGrants
+    ? `(SELECT g.parent_session_id FROM session_collaboration_grants g WHERE g.child_session_id = ${alias}.id AND COALESCE(g.kind, 'spawn') = 'spawn' ORDER BY g.rowid DESC LIMIT 1)`
+    : 'NULL'
+
+  if (query.parentSessionId) {
+    if (!hasGrants) return { sessions: [], total: 0, hasMore: false }
+    const fromWhere = `
+      FROM sessions s
+      WHERE s.bot_id = ? AND s.bot_role = 'work'
+        AND COALESCE(s.is_hidden, 0) = 0
+        AND COALESCE(s.is_settled, 0) = ?
+        AND ${latestParentSql('s')} = ?`
+    const params = [query.botId, settledFlag, query.parentSessionId]
+    return queryBotSessionPage(
+      db,
+      `SELECT COUNT(*) AS count ${fromWhere}`,
+      params,
+      `SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled,
+              COALESCE(s.is_pinned, 0) AS is_pinned, 'work' AS bot_role, p.path AS project_path,
+              ${latestParentSql('s')} AS parent_session_id
+       ${fromWhere.replace('FROM sessions s', 'FROM sessions s LEFT JOIN projects p ON p.id = s.project_id')}
+       ORDER BY COALESCE(s.last_user_message_at, s.created_at) DESC, s.rowid DESC
+       LIMIT ? OFFSET ?`,
+      params,
+      limit,
+      offset,
+    )
+  }
+
+  const role = query.role ?? 'all'
+  const hasRoleTable = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_session_roles'").get())
+  const roleJoin = hasRoleTable ? 'LEFT JOIN bot_session_roles r ON r.session_id = s.id' : ''
+  const isHomeExpr = hasRoleTable
+    ? "((s.bot_id = ? AND s.bot_role = 'home') OR (r.bot_id = ? AND r.role = 'home'))"
+    : "(s.bot_id = ? AND s.bot_role = 'home')"
+  const isHomeParams = hasRoleTable ? [query.botId, query.botId] : [query.botId]
+  const settledExpr = hasRoleTable
+    ? 'CASE WHEN COALESCE(s.is_settled, 0) = 1 OR r.settled_at IS NOT NULL THEN 1 ELSE 0 END'
+    : 'COALESCE(s.is_settled, 0)'
+  const titleExpr = hasRoleTable
+    ? "COALESCE(NULLIF(TRIM(s.title), ''), NULLIF(TRIM(r.title), ''))"
+    : 's.title'
+  const orderExpr = hasRoleTable
+    ? 'COALESCE(r.last_user_activity_at, s.last_user_message_at, s.created_at) DESC, s.rowid DESC'
+    : 'COALESCE(s.last_user_message_at, s.created_at) DESC, s.rowid DESC'
+
+  if (role === 'all') {
+    const isWorkExpr = "(s.bot_id = ? AND s.bot_role = 'work')"
+    if (query.settled) {
+      const whereSql = `
+        WHERE (${isHomeExpr} OR ${isWorkExpr})
+          AND COALESCE(s.is_hidden, 0) = 0
+          AND (${settledExpr}) = 1`
+      const params = [...isHomeParams, query.botId]
+      return queryBotSessionPage(
+        db,
+        `SELECT COUNT(*) AS count FROM sessions s ${roleJoin} ${whereSql}`,
+        params,
+        `SELECT s.id, ${titleExpr} AS title, s.created_at, 1 AS is_settled,
+                COALESCE(s.is_pinned, 0) AS is_pinned,
+                CASE WHEN ${isHomeExpr} THEN 'home' ELSE 'work' END AS bot_role,
+                p.path AS project_path,
+                ${latestParentSql('s')} AS parent_session_id
+         FROM sessions s
+         LEFT JOIN projects p ON p.id = s.project_id
+         ${roleJoin}
+         ${whereSql}
+         ORDER BY ${orderExpr}
+         LIMIT ? OFFSET ?`,
+        [...isHomeParams, ...params],
+        limit,
+        offset,
+      )
+    }
+
+    const activeParentExistsSql = hasGrants
+      ? `EXISTS (
+          SELECT 1 FROM sessions hp
+          ${hasRoleTable ? 'LEFT JOIN bot_session_roles hr ON hr.session_id = hp.id' : ''}
+          WHERE hp.id = ${latestParentSql('s')}
+            AND (${hasRoleTable ? "((hp.bot_id = ? AND hp.bot_role = 'home') OR (hr.bot_id = ? AND hr.role = 'home'))" : "(hp.bot_id = ? AND hp.bot_role = 'home')"})
+            AND COALESCE(hp.is_hidden, 0) = 0
+            AND (${hasRoleTable ? 'CASE WHEN COALESCE(hp.is_settled, 0) = 1 OR hr.settled_at IS NOT NULL THEN 1 ELSE 0 END' : 'COALESCE(hp.is_settled, 0)'}) = 0
+        )`
+      : '0'
+    const orphanWorkExpr = `(${isWorkExpr} AND NOT ${activeParentExistsSql})`
+    const whereSql = `
+      WHERE (${isHomeExpr} OR ${orphanWorkExpr})
+        AND COALESCE(s.is_hidden, 0) = 0
+        AND (${settledExpr}) = 0`
+    const params = hasGrants ? [...isHomeParams, query.botId, ...isHomeParams] : [...isHomeParams, query.botId]
+    const childCountExpr = hasGrants
+      ? `(SELECT COUNT(*) FROM sessions c
+          WHERE c.bot_id = ? AND c.bot_role = 'work'
+            AND COALESCE(c.is_hidden, 0) = 0
+            AND COALESCE(c.is_settled, 0) = 0
+            AND ${latestParentSql('c')} = s.id)`
+      : '0'
+    const rowParams = hasGrants ? [query.botId, ...isHomeParams, ...params] : [...isHomeParams, ...params]
+    return queryBotSessionPage(
+      db,
+      `SELECT COUNT(*) AS count FROM sessions s ${roleJoin} ${whereSql}`,
+      params,
+      `SELECT s.id, ${titleExpr} AS title, s.created_at, 0 AS is_settled,
+              COALESCE(s.is_pinned, 0) AS is_pinned,
+              CASE WHEN ${isHomeExpr} THEN 'home' ELSE 'work' END AS bot_role,
+              p.path AS project_path,
+              ${latestParentSql('s')} AS parent_session_id,
+              ${childCountExpr} AS child_count
+       FROM sessions s
+       LEFT JOIN projects p ON p.id = s.project_id
+       ${roleJoin}
+       ${whereSql}
+       ORDER BY ${orderExpr}
+       LIMIT ? OFFSET ?`,
+      rowParams,
+      limit,
+      offset,
+    )
+  }
+
+  if (role === 'home') {
+    const whereSql = `
+      WHERE ${isHomeExpr}
+        AND COALESCE(s.is_hidden, 0) = 0
+        AND (${settledExpr}) = ?`
+    const params = [...isHomeParams, settledFlag]
+    return queryBotSessionPage(
+      db,
+      `SELECT COUNT(*) AS count FROM sessions s ${roleJoin} ${whereSql}`,
+      params,
+      `SELECT s.id, ${titleExpr} AS title, s.created_at, ${settledFlag} AS is_settled,
+              COALESCE(s.is_pinned, 0) AS is_pinned, p.path AS project_path
+       FROM sessions s
+       LEFT JOIN projects p ON p.id = s.project_id
+       ${roleJoin}
+       ${whereSql}
+       ORDER BY ${orderExpr}
+       LIMIT ? OFFSET ?`,
+      params,
+      limit,
+      offset,
+    )
+  }
+
+  return queryBotSessionPage(
+    db,
+    `SELECT COUNT(*) AS count
+     FROM sessions s
+     WHERE s.bot_id = ? AND s.bot_role = 'work'
+       AND COALESCE(s.is_hidden, 0) = 0
+       AND COALESCE(s.is_settled, 0) = ?`,
+    [query.botId, settledFlag],
+    `SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled,
+            COALESCE(s.is_pinned, 0) AS is_pinned, p.path AS project_path,
+            ${latestParentSql('s')} AS parent_session_id
+     FROM sessions s
+     LEFT JOIN projects p ON p.id = s.project_id
+     WHERE s.bot_id = ? AND s.bot_role = 'work'
+       AND COALESCE(s.is_hidden, 0) = 0
+       AND COALESCE(s.is_settled, 0) = ?
+     ORDER BY COALESCE(s.last_user_message_at, s.created_at) DESC, s.rowid DESC
+     LIMIT ? OFFSET ?`,
+    [query.botId, settledFlag],
+    limit,
+    offset,
+  )
 }
 
 /** Every work session of the bot, hidden and settled ones included. */

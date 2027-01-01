@@ -345,8 +345,8 @@ it('retries the session list while the forwarding desktop is redialing the node'
   // Subscribing again now answers `unavailable`, and the viewer's own link stays up: only the retry brings it back.
   notifyMeshStepsRevoked(shared.nodeHome, shared.viewer.key, shared.server.key)
   await vi.waitFor(() => expect(connections.isConnected(shared.macConnectionId)).toBe(true), { timeout: 8000 })
-  await new Promise(resolve => setTimeout(resolve, 1500))
-  await expectTurnInSidebar(shared, sessionId)
+  // How soon the retry lands after the link is back depends on the machine, and a turn before it is not seen.
+  await vi.waitFor(() => expectTurnInSidebar(shared, sessionId), { timeout: 12_000 })
 }, 30_000)
 
 it('reads and writes a shared node\'s settings only once access is passed on', async () => {

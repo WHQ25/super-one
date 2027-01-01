@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type WebSocket from 'ws'
 import { DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION, type ClientStreamMessage } from '@superone/shared/environment'
-import { isTunnelFrame } from '@superone/shared/environment/loopback-tunnel'
+import { isTunnelFrame, TunnelMux, type TunnelStream, type TunnelStreamHandlers, type TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
 import { RpcConnection, rpcWaitsForUser } from '@superone/shared/environment/rpc-connection'
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
 import { hexToBytes } from '@superone/shared/mesh/roster'
@@ -42,6 +42,8 @@ export interface MeshMemberConnection {
   /** Readers on this authenticated channel share the same stream and detail demultiplexer. */
   readonly streams?: Pick<RpcConnection, 'openStream' | 'closeStream' | 'hasStream' | 'watchDetail' | 'unwatchDetail'>
   onPush?(listener: (event: ClientStreamMessage['event']) => void): () => void
+  /** A tunnel stream on this connection; null once it closed or at the stream limit. */
+  openTunnel?(target: TunnelTarget, handlers: TunnelStreamHandlers): TunnelStream | null
   /** The member's offers to this device changed; exchange again. */
   onOffersChanged(listener: () => void): void
   /** Told once, with the close code (4003: this device's grant there was withdrawn or narrowed). */
@@ -82,6 +84,25 @@ function opened(ws: NodeSocket, timeoutMs: number): Promise<void> {
   })
 }
 
+/** What opens a mesh channel to a member as this device. Built for each dial: it carries the roster as it is now. */
+export function meshMemberCredential(nodeHome: string, member: { key: string; publicKey: string }): MeshChannelCredential {
+  const status = meshStatus(nodeHome)
+  if (!status.inMesh || !status.meshId) throw failure('failed_precondition', 'this device is in no mesh')
+  const serverPublicKey = hexToBytes(member.publicKey)
+  if (!serverPublicKey) throw failure('invalid_argument', 'member has no readable public key')
+  return {
+    v: 2,
+    meshId: status.meshId,
+    to: member.key,
+    serverPublicKey,
+    clientPrivateKey: rawPrivateKeyFromPem(loadOrCreateIdentity(nodeHome).privateKeyPem),
+    chain: [],
+    ...(status.rosterHash ? { rosterHead: status.rosterHash } : {}),
+    roster: readMeshDocument(nodeHome)?.records ?? [],
+    onServerRoster: (roster) => { syncMeshRecords(nodeHome, roster as MeshRecord[]) },
+  }
+}
+
 /**
  * Open a mesh channel to a member and negotiate generations on it. Rosters
  * are exchanged in the handshake when they differ, and the member's goes
@@ -89,22 +110,7 @@ function opened(ws: NodeSocket, timeoutMs: number): Promise<void> {
  * listener does not take this device as a current member.
  */
 export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise<MeshMemberConnection> {
-  const status = meshStatus(opts.nodeHome)
-  if (!status.inMesh || !status.meshId) throw failure('failed_precondition', 'this device is in no mesh')
-  const serverPublicKey = hexToBytes(opts.member.publicKey)
-  if (!serverPublicKey) throw failure('invalid_argument', 'member has no readable public key')
-  const identity = loadOrCreateIdentity(opts.nodeHome)
-  const credential: MeshChannelCredential = {
-    v: 2,
-    meshId: status.meshId,
-    to: opts.member.key,
-    serverPublicKey,
-    clientPrivateKey: rawPrivateKeyFromPem(identity.privateKeyPem),
-    chain: [],
-    ...(status.rosterHash ? { rosterHead: status.rosterHash } : {}),
-    roster: readMeshDocument(opts.nodeHome)?.records ?? [],
-    onServerRoster: (roster) => { syncMeshRecords(opts.nodeHome, roster as MeshRecord[]) },
-  }
+  const credential = meshMemberCredential(opts.nodeHome, opts.member)
   const connectTimeoutMs = opts.connectTimeoutMs ?? CONNECT_TIMEOUT_MS
   const startedAt = Date.now()
   const ws = opts.open()
@@ -151,11 +157,19 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
       if ((event as { type?: string }).type === 'mesh_offers_changed') for (const listener of [...offerListeners]) listener()
     },
   })
+  const tunnel = new TunnelMux({
+    send: (frame) => {
+      // A dead socket ends every stream through `end`.
+      if (closed || ws.readyState !== OPEN) return
+      try { ws.send(channel.sealBytes(frame)) } catch { /* the close event follows */ }
+    },
+  })
   const end = (code: number) => {
     if (closed) return
     closed = true
     clearInterval(ping)
     connection.close(failure('unavailable', 'the connection to the member closed', { transport: true }))
+    tunnel.close()
     abandon()
     for (const listener of closeListeners.splice(0)) listener(code)
   }
@@ -163,7 +177,11 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
     let message: unknown
     try {
       const bytes = channel.openBytes(data as Buffer)
-      if (isTunnelFrame(bytes)) return
+      if (isTunnelFrame(bytes)) {
+        lastHeard = Date.now()
+        tunnel.receive(bytes)
+        return
+      }
       message = decoder.decode(bytes)
     } catch {
       // A frame that fails the channel is the end of a trustworthy stream.
@@ -210,6 +228,7 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
       pushes.add(listener)
       return () => { pushes.delete(listener) }
     },
+    openTunnel: (target, handlers) => closed ? null : tunnel.open(target, handlers),
     onOffersChanged: (listener) => { offerListeners.push(listener) },
     onClose: (listener) => { closeListeners.push(listener) },
     get closed() { return closed },

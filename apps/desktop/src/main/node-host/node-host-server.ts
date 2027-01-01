@@ -117,6 +117,9 @@ export class DesktopNodeHost {
       openRoute: client => client.mesh === true && client.meshKind === 'desktop' && client.meshFingerprint
         ? domain.openMemberRoute(client)
         : undefined,
+      memberTunnel: client => client.mesh === true && client.meshKind === 'desktop' && client.meshFingerprint
+        ? domain.memberTunnel(client.meshFingerprint)
+        : undefined,
       // A paired controller already runs terminals here; see DESKTOP_NODE_CAPABILITIES.
       loopbackTunnel: { enabled: () => true },
       secureChannel: {

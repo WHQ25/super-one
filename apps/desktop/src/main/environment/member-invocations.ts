@@ -4,7 +4,7 @@ import { meshStatus } from '@superone/runtime/mesh/store'
 import { NamedInvocations } from '@superone/runtime/mesh/target'
 import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 import { MeshEnvironmentClient } from './mesh-environment-client'
-import { memberInvocationId } from './member-invocation-id'
+import { memberInvocationEnvironment, memberInvocationId } from './member-invocation-id'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { RemoteHostActionConsumer, type HostActionExecutor } from './remote-host-action-consumer'
 
@@ -44,6 +44,8 @@ export interface MemberInvocationsOptions {
   /** Whether a file is still owed over that connection: it is opened again for it after it closed. */
   owes?: (connectionId: string) => boolean
   redialDelaysMs?: readonly number[]
+  /** This desktop's own connection to that environment through the member that passes it on, while it is up. */
+  carried?: (environmentId: string) => { gateway: RemoteEnvironmentGateway; environmentId: string } | null
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
   routesOf?: (member: RosterMember, members: readonly RosterMember[]) => MeshMemberRoute[]
   /** Dials one member may ask for to session hosts other than itself, within a minute. */
@@ -192,7 +194,14 @@ export class MemberInvocations {
   /** The gateway of a member connection, or null when the id names none that is open. */
   resolve(connectionId: string): { gateway: RemoteEnvironmentGateway; environmentId: string } | null {
     const found = this.live.get(connectionId)
-    return found && !found.connection.closed ? { gateway: found.gateway, environmentId: found.environmentId } : null
+    if (found && !found.connection.closed) return { gateway: found.gateway, environmentId: found.environmentId }
+    const environmentId = memberInvocationEnvironment(connectionId)
+    return environmentId ? this.options.carried?.(environmentId) ?? null : null
+  }
+
+  /** Whether a connection dialed for that host runs now. */
+  runs(connectionId: string): boolean {
+    return this.live.has(connectionId)
   }
 
   /** Calls to a session host this desktop serves, for a confirmation raised there. */

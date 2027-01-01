@@ -82,16 +82,24 @@ function u32(value: number): Uint8Array {
 }
 
 /**
- * What a stream asks the node for: one loopback port, or the node's HTTP/2
- * proxy (`loopbackH2ProxyV1`), which reaches any loopback port per request.
+ * What a stream asks the node's own loopback for: one port, or the node's
+ * HTTP/2 proxy (`loopbackH2ProxyV1`), which reaches any loopback port per request.
  */
-export type TunnelTarget = { port: number } | { proxy: 'h2c' }
+export type LoopbackTunnelTarget = { port: number } | { proxy: 'h2c' }
+
+/**
+ * Any target a stream may name. `member` is the environment of another mesh
+ * member this host passes on: the stream then carries the
+ * sealed frames of a mesh channel to it, which this host cannot read.
+ */
+export type TunnelTarget = LoopbackTunnelTarget | { member: string }
 
 /** The target a stream asks for; `null` when the payload is not one. */
 export function parseTunnelTarget(payload: Uint8Array): TunnelTarget | null {
   try {
-    const target = JSON.parse(textDecoder.decode(payload)) as { port?: unknown; proxy?: unknown } | null
+    const target = JSON.parse(textDecoder.decode(payload)) as { port?: unknown; proxy?: unknown; member?: unknown } | null
     if (target?.proxy === 'h2c') return { proxy: 'h2c' }
+    if (typeof target?.member === 'string') return target.member.length > 0 && target.member.length <= 128 ? { member: target.member } : null
     const port = target?.port
     return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535 ? { port } : null
   } catch {
@@ -133,6 +141,11 @@ export class TunnelStream {
 
   get isClosed(): boolean {
     return this.closed
+  }
+
+  /** Bytes written that the peer's window still holds back. */
+  get bufferedBytes(): number {
+    return this.queuedBytes
   }
 
   /** False when bytes are held back by the peer's window: wait for `onDrain`. */

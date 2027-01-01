@@ -134,6 +134,8 @@ export interface NodeServerOptions<C extends NodeRpcRequestContext = RpcContext>
     dispatch: NonNullable<import('./connection-rpc').ConnectionRpcOptions<C>['routeRpc']>
     close(): void
   } | undefined
+  /** How a client's tunnel streams reach another mesh member this host passes on; undefined when that client may not. */
+  memberTunnel?: (client: AuthenticatedClient) => import('./connection-rpc').ConnectionRpcOptions<C>['memberTunnel']
 }
 
 export interface NodeSecureChannelOptions {
@@ -545,6 +547,7 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
       close: closeSocket,
       ...(routed ? { routeRpc: routed.dispatch } : {}),
       ...(opts.loopbackTunnel ? { loopbackTunnel: tunnelPolicy(opts.loopbackTunnel) } : {}),
+      memberTunnel: opts.memberTunnel?.(client),
     })
     if (!routed) return rpc
     const dispose = rpc.dispose

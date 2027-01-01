@@ -48,9 +48,11 @@ function admit(
   if (!session) return { error: { code: 'not_found', message: 'session not found' } }
   const isController = session.controllerClientSessionId === ctx.client.clientSessionId
   const viewerRead = !lease && meshSessionViewer(ctx, session.harnessId)
-  if (!isController && !viewerRead) {
-    const fingerprint = ctx.client.mesh === true ? ctx.client.meshFingerprint : undefined
-    const peer = fingerprint ? ctx.mesh?.peers?.lookup(sessionId, fingerprint) ?? null : null
+  const fingerprint = ctx.client.mesh === true ? ctx.client.meshFingerprint : undefined
+  const provider = () => fingerprint ? ctx.mesh?.peers?.lookup(sessionId, fingerprint) ?? null : null
+  // A member may control a session and also run its tools: a write without a lease is the tool's, held to its own directory.
+  if (isController ? lease && !p.leaseId && provider() !== null : !viewerRead) {
+    const peer = provider()
     if (peer && fingerprint) {
       const relativePath = String(p.relativePath ?? '')
       const decision = admitPeerArtifact({

@@ -76,6 +76,7 @@ describe('syncMeshPeer', () => {
       offered: ['agent', 'browser'],
       granted: ['agent'],
       chains: [[expect.objectContaining({ typ: 'delegation', from: self, to: nodeKey, capability: 'agent' })]],
+      passedOn: [],
       routes: [expect.objectContaining({ typ: 'routes', issuer: self, routes: [{ kind: 'lan', url: 'ws://192.168.1.20:4870' }], sig: expect.any(String) })],
     })
   })

@@ -61,7 +61,7 @@ const node = vi.hoisted(() => {
 })
 
 const envHost = vi.hoisted(() => ({
-  environmentIdOf: (connectionId: string) => (connectionId === 'conn-1' || connectionId === 'member:env-1' ? 'env-1' : null),
+  environmentIdOf: (connectionId: string) => (connectionId === 'conn-1' || connectionId === 'member:env-1' || connectionId === 'mesh-node' ? 'env-1' : null),
   meshMemberLink: vi.fn(),
   claimMemberInvocation: vi.fn((_host: string, _actionId: string, _digest: string) => null as { capability: string; via: string; reported: string[] } | null),
   forgetMemberInvocation: vi.fn(),
@@ -425,6 +425,16 @@ describe('a tool run for another member', () => {
     expect(await run('session_rename', 'member:env-1')).toEqual(refusal("session_rename runs only for the session's controller"))
     expect(browser.executeBrowserTool).not.toHaveBeenCalled()
     expect(envHost.renameSession).not.toHaveBeenCalled()
+  })
+
+  it('holds the host of a shared environment to what this desktop grants it, except for its own session', async () => {
+    await inMeshWith([{ capability: 'browser' }], homes)
+    expect((await run('browser_snapshot', 'mesh-node')).outcome).toBe('succeeded')
+    expect(await run('computer_snapshot', 'mesh-node')).toEqual(refusal('not granted: computer'))
+    envHost.renameSession.mockClear()
+    await desktopHostActionExecutor(claimed({ toolName: 'session_rename', toolGroup: 'session', sessionId: 'node-session', args: { title: 'Shared' } }),
+      new AbortController().signal, 'mesh-node')
+    expect(envHost.renameSession).toHaveBeenCalled()
   })
 
   it('runs no tool under a grant narrowed to part of its capability', async () => {

@@ -115,7 +115,7 @@ is text. The flag is outside the wire framing flags of
 
 | Op | Direction | Payload |
 |---|---|---|
-| `open` | controller → node | JSON `{ "port": n }`, or `{ "proxy": "h2c" }` with `loopbackH2ProxyV1` |
+| `open` | controller → node | JSON `{ "port": n }`, or `{ "proxy": "h2c" }` with `loopbackH2ProxyV1`, or `{ "member": id }` (below) |
 | `opened` | node → controller | none |
 | `data` | both | bytes, at most 32 KiB |
 | `window` | both | u32 credit |
@@ -138,6 +138,11 @@ lane of the connection outbox (`wire-outbox.ts`). They leave only while the
 socket holds less than 256 KiB and are not counted as congestion, so a page
 load does not delay RPC replies or session events.
 
+A `member` target is not a loopback port: it asks a desktop to carry this
+member's own connection to another mesh member
+([remote-node-service.md](../architecture/remote-node-service.md#19-device-mesh)).
+A host that carries none answers `forbidden`.
+
 The stream is raw TCP. HTTP, WebSocket upgrades (HMR) and TLS pass unchanged.
 A stream ends with its socket: a reconnect does not resume it, and the browser
 retries the request.
@@ -149,6 +154,7 @@ retries the request.
 | Capability `loopbackTunnelV1`; the desktop sends no tunnel frame without it | `capabilities.ts`, `EnvironmentHost.openLoopbackStream` |
 | `terminal:operate` scope; revoked clients are refused per stream | `node-server.ts` |
 | A device mesh member also needs the `agent` grant a terminal needs, read per stream | `connection-rpc.ts` |
+| A `member` stream needs the step that passes `agent` on, checked when it opens and watched until it ends, not the loopback checks | `mesh/member-tunnel.ts` |
 | Loopback only: SOCKS requests for other hosts are refused, and the node dials `127.0.0.1` then `::1` and nothing else | `loopback-proxy.ts`, `loopback-dial.ts` |
 | The HTTP/2 proxy answers 403 for a non-loopback `:authority`, a blocked port and a client that lost access, per request | `loopback-h2-proxy.ts` |
 | The node's own RPC port is not reachable through the tunnel | `node-server.ts` |

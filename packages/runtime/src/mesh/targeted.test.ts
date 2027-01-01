@@ -346,6 +346,22 @@ describe('peer artifacts', () => {
     }, ctx, ARTIFACT_RPC_METHODS.put)
     expect(next.error?.message).toBe('removed')
 
+    // A member that also controls the session: its tools write as a provider, its own writes with the lease.
+    peers.notePair({ sessionId: 's3', clientSessionId: 'exec-c', fingerprint: 'node-c', tag: 'node-c' })
+    const both = {
+      ...ctx,
+      client: { ...ctx.client, clientSessionId: 'exec-c', meshFingerprint: 'node-c' },
+      identity: { environmentId: 'env-host' },
+      leases: { assertValid({ leaseId }: { leaseId: string }) { if (leaseId !== 'held') throw Object.assign(new Error('stale'), { code: 'failed_precondition' }) } },
+      sessions: { ...ctx.sessions, get: () => ({ controllerClientSessionId: 'exec-c' }) },
+    } as unknown as typeof ctx
+    const write = (relativePath: string, lease?: string) => put({ sessionId: 's3', relativePath, transferId: `both-${relativePath.replaceAll('/', '-')}`, offset: 0, total: body.length,
+      sha256: sha(body), chunk: body.toString('base64'), final: true, ...(lease ? { leaseId: lease, generation: '1' } : {}) }, both, ARTIFACT_RPC_METHODS.put)
+    expect((await write('browser/node-c/shot.png')).result).toMatchObject({ ok: true })
+    expect((await write('browser/shot.png')).error?.message).toBe('outside provider directory')
+    expect(await write('browser/shot.png', 'held')).toMatchObject({ result: { ok: true } })
+    expect((await write('browser/other.png', 'old')).error?.code).toBe('failed_precondition')
+
     const home = mkdtempSync(join(tmpdir(), 'peer-sqlite-'))
     dirs.push(home)
     const disk = openPeerArtifacts(home)

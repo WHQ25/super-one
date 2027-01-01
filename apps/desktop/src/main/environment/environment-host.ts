@@ -72,7 +72,7 @@ import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { EnvironmentRegistryImpl } from './environment-registry'
 import { ArtifactTransferService } from './artifact-transfer-service'
 import { meshDesktopCatalog } from './mesh-desktop-catalog'
-import { isMeshEnvironment } from './mesh-agent-environments'
+import { isMeshEnvironment } from './mesh-environment-id'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
 import { WorkspaceRouter } from './workspace-router'
@@ -157,7 +157,7 @@ import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { MemberInvocations } from './member-invocations'
 import { DesktopMemberLinks } from './desktop-member-links'
 import type { NamedInvocation } from '@superone/runtime/mesh/target'
-import { isMemberInvocation } from './member-invocation-id'
+import { isMemberInvocation, memberInvocationId } from './member-invocation-id'
 import { listLiveDeliveries, nextDeliveryDueAt } from '../db/db-session-deliveries'
 import {
   RemoteHostActionConsumer,
@@ -316,6 +316,8 @@ export class EnvironmentHost {
   >()
   /** One Host Action consumer per live connectionId. */
   private readonly hostActionConsumers = new Map<string, RemoteHostActionConsumer>()
+  /** The member connection id files for a session host go under, by the connection of this desktop's own that carries them. */
+  private readonly memberDeliveries = new Map<string, string>()
   /** Connections this desktop dialed to session hosts that asked it to run tools; none of them is a pairing. */
   private readonly memberInvocations: MemberInvocations
   /** This desktop's own links to members it has no pairing with, dialed with its member key. */
@@ -326,7 +328,7 @@ export class EnvironmentHost {
         this.connections.listKnown({ pairedOnly: true }).some(item =>
           item.environmentId === environmentId || item.environmentAliases?.includes(environmentId) || item.nodePublicKeyFingerprint === key)
     },
-    onEnvironment: (key, route) => this.connections.meshEnvironments.update(key, route),
+    onEnvironment: (key, route, away) => this.connections.meshEnvironments.update(key, route, away),
     pairing: (environmentId) => {
       const known = this.connections.listKnown({ pairedOnly: true }).find((item) => item.environmentId === environmentId)
       const link = known ? this.connections.meshPeerLink(known.connectionId) : null
@@ -388,7 +390,16 @@ export class EnvironmentHost {
       executor: this.hostActionExecutor,
       concurrency: this.hostActionConcurrency,
       pollWaitMs: this.hostActionPollWaitMs,
-      transfers: () => this.transfers,
+      transfers: () => this.transfers && {
+        start: (connectionId) => this.transfers?.start(connectionId),
+        // Files still owed leave over this desktop's own connection to that host while it has one.
+        stop: (connectionId) => { if (![...this.memberDeliveries.values()].includes(connectionId)) this.transfers?.stop(connectionId) },
+      },
+      carried: (environmentId) => {
+        const known = this.connections.listKnown().find((item) => item.environmentId === environmentId && isMeshEnvironment(item.connectionId))
+        const entry = known && this.connections.isConnected(known.connectionId) ? this.connections.meshEnvironments.get(known.connectionId) : undefined
+        return entry?.live?.supervisor ? { gateway: entry.live.gateway, environmentId } : null
+      },
       owes: (connectionId) => listLiveDeliveries(connectionId, Date.now()).length > 0 || nextDeliveryDueAt(connectionId) !== null,
     })
     this.registry = new EnvironmentRegistryImpl({
@@ -470,6 +481,22 @@ export class EnvironmentHost {
     client.onClientEvent((event) => {
       if (event.type === 'mesh_offers_changed') this.syncMeshPeer(connectionId)
     })
+  }
+
+  /** Carries the connections of members this desktop passes a paired environment on to (`mesh/member-tunnel.ts`). */
+  readonly memberCarrier = {
+    carries: (memberKey: string): boolean => this.connections.listKnown({ pairedOnly: true }).some((known) =>
+      known.nodePublicKeyFingerprint.toLowerCase() === memberKey && this.connections.meshPeerLink(known.connectionId) !== null
+      && this.gatewayForConnection(known.connectionId)?.cachedDescriptor?.capabilities.passedOnGrantsV1 === true),
+    dial: async (environmentId: string) => {
+      const known = this.connections.listKnown({ pairedOnly: true }).find((item) => item.environmentId === environmentId)
+      const link = known ? this.connections.meshPeerLink(known.connectionId) : null
+      if (!known || !link) throw Object.assign(new Error('environment is not connected'), { code: 'unavailable' })
+      // The environment admits the member by the steps it was last told.
+      const { syncMeshPeer } = await import('../node-host/mesh-peer-sync')
+      await syncMeshPeer(link)
+      return this.connections.openSocket(known.connectionId)
+    },
   }
 
   /** A member's connection closed: what it passed to this desktop is unreachable until it is back. */
@@ -3530,9 +3557,11 @@ export class EnvironmentHost {
     if (!known) throw new Error(`unknown connection ${connectionId}`)
 
     if (isMeshEnvironment(connectionId)) {
-      this.connections.meshEnvironments.connect(connectionId)
+      await this.connections.meshEnvironments.connect(connectionId)
       const gateway = this.connections.getGateway(known.environmentId)
-      if (!gateway) throw Object.assign(new Error('Mesh environment unavailable'), { code: 'unavailable' })
+      if (!gateway || !this.connections.isConnected(connectionId)) {
+        throw Object.assign(new Error(this.connections.getSupervisor(connectionId)?.lastError || 'Mesh environment unavailable'), { code: 'unavailable' })
+      }
       return gateway.getDescriptor()
     }
 
@@ -4406,8 +4435,12 @@ export class EnvironmentHost {
       : snapshot.state !== 'connecting' && snapshot.state !== 'synchronizing'
     if (dropRemoteGitReads) invalidateRemoteGitReadsForConnection(snapshot.connectionId)
     if (previous?.state === 'connected' && snapshot.state !== 'connected') {
-      if (isMeshEnvironment(snapshot.connectionId)) this.abortConnectionSessionDrains(snapshot.connectionId, 'disconnect')
-      else this.dropMeshPeer(snapshot.connectionId)
+      if (!isMeshEnvironment(snapshot.connectionId)) this.dropMeshPeer(snapshot.connectionId)
+    }
+    if (isMeshEnvironment(snapshot.connectionId) && snapshot.state !== 'connected' && !this.connections.meshEnvironments.recovers(snapshot.connectionId)) {
+      // Withdrawn, or on a borrowed link: nothing brings this connection back. One of its own recovers as a paired node's does.
+      this.stopHostActionConsumer(snapshot.connectionId, 'disconnect')
+      this.abortConnectionSessionDrains(snapshot.connectionId, 'disconnect')
     }
     // Structured diagnostics (no secrets) → electron-log file (main.log / dev.log).
     // Lazy import: a static import of ../logger pulls @electron-toolkit/utils and
@@ -4581,8 +4614,10 @@ export class EnvironmentHost {
   }
 
   private startHostActionConsumer(connectionId: string): void {
-    // A grant to use their Agent does not authorize their host to execute actions here.
-    if (isMeshEnvironment(connectionId)) return
+    // A borrowed link runs no consumer: that host asks for one when it has a call this desktop may run. On a
+    // connection of this desktop's own every action still needs what this desktop grants that host
+    // (`host-action-executor.ts`): a grant to use its Agent does not let it act here.
+    if (isMeshEnvironment(connectionId) && !this.connections.meshEnvironments.recovers(connectionId)) return
     const client = this.connections.getClient(connectionId)
     if (!client) return
     const existing = this.hostActionConsumers.get(connectionId)
@@ -4591,20 +4626,34 @@ export class EnvironmentHost {
     // stuck in `claimed` until TTL — reconnect resume then hangs.
     if (existing?.isRunning && existing.isBoundTo(client)) return
     this.stopHostActionConsumer(connectionId, 'restart')
+    const memberId = isMeshEnvironment(connectionId) ? memberInvocationId(this.environmentIdOf(connectionId) ?? '') : null
     const consumer = new RemoteHostActionConsumer({
       connectionId,
       client,
-      executor: this.hostActionExecutor,
+      // A call a session addressed to this desktop as a member runs as on any member connection: its files go
+      // to this desktop's own directory of the session, whoever controls that session.
+      executor: memberId
+        ? (claimed, signal, id) => this.hostActionExecutor(claimed, signal, claimed.meshGrants ? memberId : id)
+        : this.hostActionExecutor,
       concurrency: this.hostActionConcurrency,
       pollWaitMs: this.hostActionPollWaitMs,
     })
     this.hostActionConsumers.set(connectionId, consumer)
     consumer.start()
     this.transfers?.start(connectionId)
+    if (memberId) {
+      this.memberDeliveries.set(connectionId, memberId)
+      this.transfers?.start(memberId)
+    }
   }
 
   private stopHostActionConsumer(connectionId: string, reason: string): void {
     this.transfers?.stop(connectionId)
+    const memberId = this.memberDeliveries.get(connectionId)
+    if (memberId) {
+      this.memberDeliveries.delete(connectionId)
+      if (!this.memberInvocations.runs(memberId)) this.transfers?.stop(memberId)
+    }
     const consumer = this.hostActionConsumers.get(connectionId)
     if (!consumer) return
     consumer.stop(reason)
@@ -4623,7 +4672,7 @@ export class EnvironmentHost {
         warn: (...args) => void import('../logger').then((m) => m.default.warn(...args)).catch(() => undefined),
       },
     })
-    for (const connectionId of this.hostActionConsumers.keys()) this.transfers.start(connectionId)
+    for (const connectionId of [...this.hostActionConsumers.keys(), ...this.memberDeliveries.values()]) this.transfers.start(connectionId)
     return this.transfers
   }
 

@@ -74,7 +74,7 @@ it('prefers a direct Agent link, falls back once, and ignores a late reply after
   expect(writeMeshGrants(server.home, { memberFingerprint: viewer.key, grants: [{ capability: 'agent' }] })).toEqual({ ok: true })
   offer(server.home, server.key)
   const environments = new MeshAgentEnvironments()
-  const update = meshAgentRoutes(viewer.home, () => false, (key, route) => environments.update(key, route))
+  const { link: update } = meshAgentRoutes(viewer.home, () => false, (key, route) => environments.update(key, route))
   const descriptor = (environmentId: string, nodePublicKeyFingerprint: string) =>
     ({ environmentId, nodePublicKeyFingerprint, capabilities: {} }) as ExecutionEnvironmentDescriptor
   const origin = descriptor(server.environmentId, server.key)

@@ -327,6 +327,11 @@ a desktop, and the phone keeps its phone-link transport and method family.
 
 **7a. Forwarding (reach, between desktops and nodes).**
 
+Built for a desktop that reaches a provider through one desktop paired with
+it, as a target of the loopback tunnel rather than a `forward` capability
+([remote-node-service.md](../architecture/remote-node-service.md#19-device-mesh)).
+Open: phones, more than one member in between, a byte budget per tunnel.
+
 - Add the `forward` capability: a member opens a tunnel to a target it can
   reach and carries sealed frames both ways, with a byte budget per tunnel.
 - The consumer runs its version 2 channel through the tunnel and tells the

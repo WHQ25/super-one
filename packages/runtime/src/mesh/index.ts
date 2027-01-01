@@ -61,7 +61,8 @@ export {
 import { meshStatus, syncMeshRecords } from './store'
 import { listCapabilityGrants, recordCapabilityActivity } from './grants'
 import { bindMeshClient, meshMemberOffers, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
-import { meshOfferChains, writeMeshGrants } from './delegations'
+import { meshAwayOrigins, meshOfferChains, writeMeshGrants } from './delegations'
+import { admittedCapabilityGrants, recordPassedOnSteps } from './passed-on-grants'
 import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import { exchangeMeshRouteHints } from './route-hints'
@@ -103,6 +104,8 @@ async function handleMeshMove(nodeHome: string, input: unknown, options: MeshRpc
 export interface MeshRpcPortOptions {
   /** Run a join on this device's behalf, for a `run` move instruction; absent refuses it. */
   runMovedJoin?: (instruction: MeshMoveInstruction) => Promise<unknown>
+  /** Whether this host can carry other members' own connections to a member (`member-tunnel.ts`). */
+  carries?: (memberKey: string) => boolean
 }
 
 export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) {
@@ -114,7 +117,8 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
     /** Local limits are listed so a remote editor shows them locked; they are never written through the mesh. */
     listGrants: () => ({ grants: listCapabilityGrants(nodeHome), limits: readMeshLocalLimits(nodeHome) }),
     setGrants: (input: unknown, writerFingerprint?: string) => writeMeshGrants(nodeHome, input, writerFingerprint),
-    grantsFor: (fingerprint: string) => effectiveCapabilityGrants(nodeHome, fingerprint),
+    grantsFor: (fingerprint: string) => admittedCapabilityGrants(nodeHome, fingerprint),
+    ownGrantsFor: (fingerprint: string) => effectiveCapabilityGrants(nodeHome, fingerprint),
     passedOnTo: (fingerprint: string) => effectivePassedOnGrants(nodeHome, fingerprint),
     bind: (clientSessionId: string, proof: unknown) => {
       const key = verifyMeshBind(nodeHome, proof, clientSessionId)
@@ -125,7 +129,15 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
     memberOffers: (memberKey: string) => meshMemberOffers(nodeHome, memberKey),
     offerChains: (memberKey: string) => meshOfferChains(nodeHome, memberKey),
     exchangeRouteHints: (memberKey: string, hints: unknown) => exchangeMeshRouteHints(nodeHome, memberKey, hints),
-    unbind: (clientSessionId: string) => unbindMeshClient(nodeHome, clientSessionId),
+    recordPassedOnSteps: (memberKey: string, steps: unknown) => recordPassedOnSteps(nodeHome, memberKey, steps),
+    awayOrigins: (memberKey: string) => meshAwayOrigins(nodeHome, memberKey),
+    carriedOrigins: (memberKey: string) => options.carries
+      ? [...new Set(effectivePassedOnGrants(nodeHome, memberKey).map((grant) => grant.originMember.toLowerCase()))].filter(options.carries)
+      : [],
+    unbind: (clientSessionId: string) => {
+      const member = unbindMeshClient(nodeHome, clientSessionId)
+      if (member) recordPassedOnSteps(nodeHome, member, [])
+    },
     recordActivity: (entry: Parameters<typeof recordCapabilityActivity>[1]) => recordCapabilityActivity(nodeHome, entry),
     peers: openPeerArtifacts(nodeHome),
     nodeHome,

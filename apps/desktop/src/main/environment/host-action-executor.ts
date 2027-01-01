@@ -16,6 +16,7 @@ import {
 import { executeRemoteSessionScopedTool } from './host-action-session-tools'
 import { checkLocalMeshPeerGrants, forgetMeshNamedAction } from './mesh-peer-grants'
 import { isMemberInvocation } from './member-invocation-id'
+import { isMeshEnvironment } from './mesh-environment-id'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { ROUTED_TERMINAL_DEADLINE_MS, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
@@ -233,7 +234,10 @@ const runHostAction: HostActionExecutor = async (
   if (memberConnection && !isMemberSelectedTool(claimed.toolName)) {
     return { outcome: 'failed', error: { code: 'forbidden', message: `${claimed.toolName} runs only for the session's controller` } }
   }
-  if (claimed.meshGrants || memberConnection) {
+  // On an environment shared with this desktop the session's host is a member too, not a node paired here: it acts
+  // here only as far as this desktop grants it. Renaming, tagging or cleaning up its own session touches nothing here.
+  const sharedEnvironment = isMeshEnvironment(connectionId) && !REMOTE_SESSION_SCOPED_TOOLS.has(claimed.toolName)
+  if (claimed.meshGrants || memberConnection || sharedEnvironment) {
     const decision = claimed.meshGrants ? runTargetedTool({ tool: claimed.toolName, grants: claimed.meshGrants }) : { ok: true as const }
     if (!decision.ok) {
       return { outcome: 'failed', error: { code: 'forbidden', message: decision.message } }
@@ -637,6 +641,6 @@ export const desktopHostActionExecutor: HostActionExecutor = async (claimed, sig
     return await runHostAction(claimed, signal, connectionId)
   } finally {
     // An action a member asked this desktop to run is run once: answered, failed or given up, it is asked for again.
-    if (claimed.meshGrants || isMemberInvocation(connectionId)) await forgetMeshNamedAction(claimed, connectionId)
+    if (claimed.meshGrants || isMemberInvocation(connectionId) || isMeshEnvironment(connectionId)) await forgetMeshNamedAction(claimed, connectionId)
   }
 }

@@ -55,6 +55,8 @@ export interface LoopbackTunnelServerOptions {
   allowed(): boolean
   /** Ports never reached through the tunnel: the node's own listener, which authenticates its peers by other means. */
   blockedPorts?(): readonly number[]
+  /** Carry a stream to another mesh member this host passes on; it decides who may. Absent refuses the target. */
+  member?(stream: TunnelStream, environmentId: string): void
   /** Test seam for the dial. */
   dial?: LoopbackDial
 }
@@ -75,6 +77,12 @@ export function createLoopbackTunnelServer(opts: LoopbackTunnelServerOptions): L
   let proxy: LoopbackH2Proxy | null = null
 
   const accept = (stream: TunnelStream, target: TunnelTarget): TunnelResetReason | void => {
+    if ('member' in target) {
+      // Not this host's loopback: the route to that member has a check of its own.
+      if (!opts.member) return 'forbidden'
+      opts.member(stream, target.member)
+      return
+    }
     if (!opts.allowed()) return 'forbidden'
     if ('proxy' in target) {
       proxy ??= createLoopbackH2Proxy({ allowed: opts.allowed, blockedPorts: opts.blockedPorts, dial })

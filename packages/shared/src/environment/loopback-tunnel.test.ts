@@ -4,6 +4,7 @@ import {
   encodeTunnelFrame,
   isLoopbackHost,
   isTunnelFrame,
+  parseTunnelTarget,
   TUNNEL_INITIAL_WINDOW,
   TUNNEL_MAX_DATA_BYTES,
   TUNNEL_MAX_STREAMS,
@@ -134,6 +135,12 @@ describe('TunnelMux', () => {
     }
     expect(closed).toEqual(['protocol'])
     expect(decodeTunnelFrame(toController.at(-1)!).op).toBe('reset')
+  })
+
+  it('names another member as a target, and refuses a name that is empty or too long', () => {
+    const read = (member: unknown) => parseTunnelTarget(new TextEncoder().encode(JSON.stringify({ member })))
+    expect(read('env-node')).toEqual({ member: 'env-node' })
+    for (const bad of ['', 'x'.repeat(129), 7]) expect(read(bad)).toBeNull()
   })
 
   it('refuses a bad target, a refused accept and streams past the limit', () => {

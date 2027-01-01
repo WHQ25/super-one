@@ -654,6 +654,8 @@ function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): Rp
   const member = ctx.client.meshFingerprint
   if (!member) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
   const report = ctx.mesh.recordPeerReport(member, payload)
+  // Only a paired connection carries other members here; the steps it names end when it closes (`unbind`).
+  if (ctx.client.mesh !== true) ctx.mesh.recordPassedOnSteps?.(member, asRecord(payload).passedOn)
   return {
     result: {
       offered: report.offered,
@@ -662,6 +664,8 @@ function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): Rp
       host: {
         chains: ctx.mesh.offerChains?.(member) ?? [],
         routes: ctx.mesh.exchangeRouteHints?.(member, asRecord(payload).routes) ?? [],
+        away: ctx.mesh.awayOrigins?.(member) ?? [],
+        carried: ctx.mesh.carriedOrigins?.(member) ?? [],
       },
     },
   }
@@ -678,7 +682,7 @@ async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<
   // Only a member can ask, whatever it connected with, and only for what this device grants that member itself.
   const caller = ctx.client.meshFingerprint
   if (!caller) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
-  const decision = acceptInvocationWake({ capability, grants: ctx.mesh?.grantsFor?.(caller) ?? [] })
+  const decision = acceptInvocationWake({ capability, grants: (ctx.mesh?.ownGrantsFor ?? ctx.mesh?.grantsFor)?.(caller) ?? [] })
   if (!decision.connect) {
     return { error: { code: 'forbidden', message: `not granted: ${capability}`, details: { reason: 'not_granted' } } }
   }

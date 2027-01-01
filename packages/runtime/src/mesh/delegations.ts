@@ -1,8 +1,8 @@
 import { canonicalJson, type MeshDelegation } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
-import { replaceCapabilityGrants, type StoredGrant } from './grants'
+import { listCapabilityGrants, replaceCapabilityGrants, type StoredGrant } from './grants'
 import { effectiveCapabilityGrants, effectivePassedOnGrants } from './local-limits'
-import { meshHeldPaths, pathPassesOn } from './peer-links'
+import { meshHeldPaths, meshSetAsidePaths, pathPassesOn } from './peer-links'
 import { signMeshRecord } from './sign'
 import { meshStatus } from './store'
 
@@ -91,4 +91,33 @@ export function meshOfferChains(nodeHome: string, memberKey: string): MeshDelega
     }
   }
   return chains
+}
+
+/**
+ * This device's steps that pass a member's own capabilities on to others, for
+ * that member: it admits whoever connects to it through this device by them
+ * (`passed-on-grants.ts`). Local limits apply, and a step this device holds
+ * no chain for is left out.
+ */
+export function meshPassedOnSteps(nodeHome: string, originKey: string): MeshDelegation[] {
+  const sign = stepSigner(nodeHome)
+  const meshId = meshStatus(nodeHome).meshId
+  if (!sign || !meshId) return []
+  const origin = originKey.toLowerCase()
+  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  const held = meshHeldPaths(nodeHome).filter((path) => path.origin === origin)
+  const receivers = new Set(listCapabilityGrants(nodeHome)
+    .filter((row) => row.originMember?.toLowerCase() === origin && row.memberFingerprint)
+    .map((row) => row.memberFingerprint!.toLowerCase()))
+  return [...receivers].flatMap((member) => effectivePassedOnGrants(nodeHome, member)
+    .filter((grant) => grant.originMember.toLowerCase() === origin && held.some((path) => !path.path.includes(member) && pathPassesOn(path, grant)))
+    .map((grant) => stepOf(grant, member, self, meshId, sign)))
+}
+
+/** Members whose capabilities this device passes on to `memberKey` while its link to them is closed. */
+export function meshAwayOrigins(nodeHome: string, memberKey: string): string[] {
+  const reached = new Set(meshHeldPaths(nodeHome).map((path) => path.origin))
+  const setAside = new Set(meshSetAsidePaths(nodeHome).map((path) => path.origin))
+  const origins = effectivePassedOnGrants(nodeHome, memberKey).map((grant) => grant.originMember.toLowerCase())
+  return [...new Set(origins)].filter((origin) => setAside.has(origin) && !reached.has(origin))
 }

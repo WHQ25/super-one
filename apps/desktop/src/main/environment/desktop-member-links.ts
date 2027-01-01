@@ -2,14 +2,14 @@ import { createMeshMemberLinks, type MeshMemberLinks, type MeshMemberLinksOption
 import type { MemberLink } from '@superone/runtime/mesh/member-router'
 import { createMeshTargetWake, keepMeshWakeCancels, type MeshTargetLink, type MeshTargetWake } from '@superone/runtime/mesh/target-wake'
 import { getActiveMeshDomain, meshActiveDomain } from '../node-host/mesh-domain-ref'
-import { meshAgentRoutes, type MeshAgentRoute } from './mesh-agent-routes'
+import { meshAgentRoutes, type MeshAgentRoute, type MeshAgentRoutes } from './mesh-agent-routes'
 
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
 
 export interface DesktopMemberLinksOptions {
   /** Whether this desktop has a pairing with the environment: that member is reached over it and never dialed here. */
   paired(environmentId: string, memberKey: string): boolean
-  onEnvironment?(key: string, route: MeshAgentRoute | null): void
+  onEnvironment?(key: string, route: MeshAgentRoute | null, away?: boolean): void
   /** This desktop's pairing with a member's environment, for a call it sends as that pairing's member; null while not connected. */
   pairing(environmentId: string): MeshTargetLink | null
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
@@ -28,6 +28,7 @@ export interface DesktopMemberLinksOptions {
  */
 export class DesktopMemberLinks {
   private links: MeshMemberLinks | null = null
+  private routes: MeshAgentRoutes | null = null
   private asks: MeshTargetWake | null = null
   private stopCancels: (() => void) | null = null
   private home: string | null = null
@@ -41,21 +42,26 @@ export class DesktopMemberLinks {
       this.stop()
       return null
     }
-    if (this.links && this.home === domain.nodeHome) return this.links
+    if (this.links && this.home === domain.nodeHome) {
+      this.routes?.recheck()
+      return this.links
+    }
     this.stop()
     const nodeHome = domain.nodeHome
     const enabled = () => meshActiveDomain()?.nodeHome === nodeHome
     const skip = (member: { key: string; environmentId: string }) =>
       this.options.paired(member.environmentId, member.key) || !!getActiveMeshDomain()?.isHeld?.(member.key)
     this.home = nodeHome
+    const routes = this.options.onEnvironment
+      ? meshAgentRoutes(nodeHome, member => !enabled() || skip(member), this.options.onEnvironment)
+      : null
+    this.routes = routes
     this.links = createMeshMemberLinks({
       nodeHome,
       enabled,
       offered: () => getActiveMeshDomain()?.offered?.() ?? [],
       linked: skip,
-      onLink: this.options.onEnvironment
-        ? meshAgentRoutes(nodeHome, member => !enabled() || skip(member), this.options.onEnvironment)
-        : undefined,
+      onLink: routes?.link,
       ...(this.options.routesOf ? { routesOf: this.options.routesOf } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
     })
@@ -86,6 +92,8 @@ export class DesktopMemberLinks {
 
   stop(): void {
     this.links?.stop()
+    this.routes?.stop()
+    this.routes = null
     this.stopCancels?.()
     this.stopCancels = null
     this.links = null

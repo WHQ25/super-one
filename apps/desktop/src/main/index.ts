@@ -1629,6 +1629,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   agentService.setRoutedSessionRelease(sessionId => phoneRpcRouter!.releaseSessions(sessionId))
   const phonePorts: NonNullable<Parameters<typeof apply>[2]>['phonePorts'] = {
       rpcRouter: phoneRpcRouter,
+      memberCarrier: environmentHost.memberCarrier,
       scheduledSends: scheduledSendService,
       topicNotices: createDesktopTopicNotices(topics, topicRecovery, localEnvironmentId, (topic, snapshot) => topic.kind === 'sessionList'
         ? { ...(snapshot as object), activities: agentService.remoteSessionActivity() } : snapshot),

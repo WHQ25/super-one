@@ -1,21 +1,29 @@
-import type { SupervisorSnapshot } from '@superone/shared/environment'
+import type { ConnectionSupervisorCore, SupervisorSnapshot } from '@superone/shared/environment'
 import type { MeshAgentRoute } from './mesh-agent-routes'
 import type { KnownEnvironmentRecord } from './node-connection-manager'
 import { MeshEnvironmentClient } from './mesh-environment-client'
+import { meshEnvironmentId } from './mesh-environment-id'
+import { createTunneledEnvironment } from './mesh-tunnel-environment'
+import type { NodeRpcClient } from './node-rpc-client'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
-
-export function isMeshEnvironment(connectionId: string): boolean {
-  return connectionId.startsWith('mesh-')
-}
 
 interface Entry {
   record: KnownEnvironmentRecord
   route: MeshAgentRoute
   snapshot: SupervisorSnapshot
-  live: { client: MeshEnvironmentClient; gateway: RemoteEnvironmentGateway } | null
+  /** `supervisor` keeps a connection of this desktop's own, carried by the member in between; without it the link is borrowed. */
+  live: { client: MeshEnvironmentClient | NodeRpcClient; gateway: RemoteEnvironmentGateway; supervisor?: ConnectionSupervisorCore } | null
 }
 
-/** A live view of member links. No pairing, endpoint, or token is created or saved. */
+/**
+ * The environments members of the mesh let this desktop use. No pairing,
+ * endpoint, or token is created or saved.
+ *
+ * One reached through a member that carries connections has a connection of
+ * its own (`mesh-tunnel-environment.ts`) and behaves as a paired node does:
+ * it reconnects by itself and stays listed while it is away. The others
+ * borrow a member link and are listed while that link is open.
+ */
 export class MeshAgentEnvironments {
   private readonly entries = new Map<string, Entry>()
   private readonly disconnected = new Set<string>()
@@ -31,8 +39,22 @@ export class MeshAgentEnvironments {
     return this.entries.get(connectionId)
   }
 
+  supervisors(): ConnectionSupervisorCore[] {
+    return [...this.entries.values()].flatMap(entry => entry.live?.supervisor ?? [])
+  }
+
+  connected(connectionId: string): boolean {
+    const entry = this.entries.get(connectionId)
+    return entry?.live?.client.connected === true && entry.snapshot.state === 'connected'
+  }
+
+  /** Whether a dropped connection is this environment's own to bring back, as a paired node's is. */
+  recovers(connectionId: string): boolean {
+    return this.entries.get(connectionId)?.live?.supervisor !== undefined
+  }
+
   /** A member with separate administration rights can use the standard provider methods. */
-  agentCatalogClient(connectionId: string): MeshEnvironmentClient | null {
+  agentCatalogClient(connectionId: string): MeshEnvironmentClient | NodeRpcClient | null {
     const entry = this.entries.get(connectionId)
     if (!entry?.live) return null
     if (entry.route.connection.environmentId !== entry.record.environmentId) return entry.live.client
@@ -47,15 +69,23 @@ export class MeshAgentEnvironments {
     return null
   }
 
-  update(memberKey: string, route: MeshAgentRoute | null): void {
-    const connectionId = `mesh-${memberKey}`
+  /** `away` without a route: the environment is still passed on and only out of reach, so a connection of its own stays listed and keeps trying. */
+  update(memberKey: string, route: MeshAgentRoute | null, away = false): void {
+    const connectionId = meshEnvironmentId(memberKey)
     const prior = this.entries.get(connectionId)
     if (!route) {
-      if (prior) this.remove(prior)
+      if (prior && !(away && prior.route.tunnel)) this.remove(prior)
       return
     }
     const { connection, descriptor: { environmentId } } = route
-    if (prior?.route.connection === connection && prior.record.environmentId === environmentId) {
+    if (prior?.route.tunnel && route.tunnel && prior.record.environmentId === environmentId) {
+      // Another link carries the next dial; a connection that is up stays up.
+      prior.route = route
+      prior.record.label = route.label
+      if (!this.connected(connectionId)) void prior.live?.supervisor?.wake('network-online')
+      return
+    }
+    if (prior?.route.connection === connection && !prior.route.tunnel && !route.tunnel && prior.record.environmentId === environmentId) {
       prior.route = route
       prior.record.label = route.label
       prior.live?.gateway.rememberDescriptor(route.descriptor)
@@ -75,13 +105,22 @@ export class MeshAgentEnvironments {
       snapshot: { connectionId, environmentId, state: 'disconnected', attempt: 0, generation: ++this.generation },
     }
     this.entries.set(connectionId, entry)
-    if (record.desired) this.connect(connectionId)
+    if (record.desired) void this.connect(connectionId)
     else this.publish?.(entry.snapshot)
   }
 
-  connect(connectionId: string): void {
+  /** Settles once the first try ended; whether it connected is in the snapshot. */
+  async connect(connectionId: string): Promise<void> {
     const entry = this.entries.get(connectionId)
-    if (!entry || entry.live || entry.route.connection.closed) return
+    if (!entry) return
+    if (entry.route.tunnel) {
+      this.disconnected.delete(connectionId)
+      entry.record.desired = true
+      entry.live ??= this.tunneled(entry)
+      await entry.live.supervisor?.retryNow({ unblock: true })
+      return
+    }
+    if (entry.live || entry.route.connection.closed) return
     this.disconnected.delete(connectionId)
     const client = new MeshEnvironmentClient(entry.route.connection, {
       environmentId: entry.record.environmentId, memberKey: entry.record.nodePublicKeyFingerprint,
@@ -92,6 +131,27 @@ export class MeshAgentEnvironments {
     entry.record.desired = true
     entry.snapshot = { ...entry.snapshot, state: 'connected', generation: ++this.generation }
     this.publish?.(entry.snapshot)
+  }
+
+  private tunneled(entry: Entry): NonNullable<Entry['live']> {
+    const base = this.generation
+    const live = createTunneledEnvironment({
+      connectionId: entry.record.connectionId,
+      environmentId: entry.record.environmentId,
+      route: () => entry.route,
+      onState: (snapshot) => {
+        if (entry.live !== live) return
+        // Generations stay in one order across an entry's connections.
+        this.generation = Math.max(this.generation, base + snapshot.generation)
+        entry.snapshot = { ...snapshot, generation: base + snapshot.generation }
+        this.publish?.(entry.snapshot)
+      },
+    })
+    return live
+  }
+
+  closeAll(): void {
+    for (const entry of this.entries.values()) this.detach(entry)
   }
 
   disconnect(connectionId: string, forget = false): void {
@@ -110,10 +170,15 @@ export class MeshAgentEnvironments {
   }
 
   private detach(entry: Entry): void {
-    entry.live?.client.detach()
-    entry.live?.gateway.clearDescriptor()
-    entry.live?.gateway.invalidateHostCatalog()
+    const live = entry.live
     entry.live = null
+    live?.supervisor?.dispose()
+    if (live) {
+      if (live.client instanceof MeshEnvironmentClient) live.client.detach()
+      else live.client.close()
+    }
+    live?.gateway.clearDescriptor()
+    live?.gateway.invalidateHostCatalog()
     entry.snapshot = { ...entry.snapshot, state: 'disconnected', generation: ++this.generation }
   }
 

@@ -9,34 +9,73 @@ export interface MeshAgentRoute {
   descriptor: ExecutionEnvironmentDescriptor
   label: string
   kind: 'desktop' | 'node'
+  /** The member in between carries this desktop's own connection to the provider; without it, it sends each call on. */
+  tunnel?: { nodeHome: string; member: { key: string; publicKey: string; environmentId: string } }
 }
 
 type Member = { key: string; environmentId: string }
-type Publish = (key: string, route: MeshAgentRoute | null) => void
+/** `away`: no link reaches the environment now, and as far as this desktop knows it is still passed on. */
+type Publish = (key: string, route: MeshAgentRoute | null, away?: boolean) => void
+
+export interface MeshAgentRoutes {
+  /** A link and its last descriptor; null withdraws the link. */
+  link(connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor | null): void
+  /** Withdraw environments kept while away whose members left the mesh or are reached another way now. */
+  recheck(): void
+  /** The mesh ended: withdraw everything. */
+  stop(): void
+}
 
 /** One live execution environment per provider, even when several desktops share it. */
-export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => boolean, publish: Publish) {
+export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => boolean, publish: Publish): MeshAgentRoutes {
   const links = new Map<MeshMemberConnection, Map<string, MeshAgentRoute>>()
   const selected = new Map<string, MeshAgentRoute>()
+  /** What each open link's member says it passes on, reachable from it or not. */
+  const passedOn = new Map<MeshMemberConnection, Set<string>>()
+  /** The member that last carried each environment's connection. */
+  const carriers = new Map<string, string>()
+
+  function stillPassedOn(key: string): boolean {
+    const carrier = carriers.get(key)
+    const members = meshStatus(nodeHome).members
+    const target = members?.find(row => row.key === key)
+    const via = members?.find(row => row.key === carrier)
+    if (!target || !via || skip(target) || skip(via)) return false
+    for (const [connection, origins] of passedOn) {
+      if (connection.memberKey === carrier && !connection.closed) return origins.has(key)
+    }
+    return true
+  }
 
   function reconcile(key: string) {
     let best: MeshAgentRoute | undefined
     for (const [connection, routes] of links) {
       const route = routes.get(key)
       if (!route || connection.closed || skip({ key, environmentId: route.descriptor.environmentId })) continue
-      best ??= route
+      if (!best || (route.tunnel && !best.tunnel)) best = route
       if (connection.memberKey === key) {
         best = route
         break
       }
     }
-    if (selected.get(key) === best) return
-    if (best) selected.set(key, best)
-    else selected.delete(key)
-    publish(key, best ?? null)
+    if (best) {
+      if (selected.get(key) === best) return
+      selected.set(key, best)
+      if (best.tunnel) carriers.set(key, best.connection.memberKey)
+      else carriers.delete(key)
+      publish(key, best)
+      return
+    }
+    const had = selected.delete(key)
+    if (!had && !carriers.has(key)) return
+    const away = stillPassedOn(key)
+    if (!away) carriers.delete(key)
+    publish(key, null, away)
   }
 
-  return (connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor | null) => {
+  const recheck = () => { for (const key of [...carriers.keys()]) reconcile(key) }
+
+  function link(connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor | null): void {
     const previous = links.get(connection)
     const key = connection.memberKey
     const report = descriptor && matchesMember(connection, descriptor) ? meshPeerReport(nodeHome, key) : null
@@ -45,7 +84,9 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
     if (!report || !descriptor || !peer ||
       (peer.kind !== 'desktop' && peer.kind !== 'node') || skip(peer)) {
       links.delete(connection)
+      passedOn.delete(connection)
       previous?.forEach((_, origin) => reconcile(origin))
+      recheck()
       return
     }
 
@@ -60,6 +101,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
       reconcile(key)
     }
     const shared = new Set(agents.filter(path => path.chain.length === 2).map(path => path.origin))
+    passedOn.set(connection, new Set([...shared, ...report.away ?? []]))
     for (const target of members ?? []) {
       if (!shared.has(target.key) || (target.kind !== 'desktop' && target.kind !== 'node') || skip(target)) continue
       const prior = previous?.get(target.key)
@@ -72,6 +114,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
             routes.delete(target.key)
           } else routes.set(target.key, {
             connection, descriptor: meshDescriptor(result, true), label: `${target.name} ← ${peer.name}`, kind,
+            ...(report.carried?.includes(target.key) ? { tunnel: { nodeHome, member: { key: target.key, publicKey: target.publicKey, environmentId: target.environmentId } } } : {}),
           })
           reconcile(target.key)
         }, () => {
@@ -81,5 +124,18 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
         })
     }
     previous?.forEach((_, origin) => reconcile(origin))
+    recheck()
+  }
+
+  return {
+    link,
+    recheck,
+    stop() {
+      links.clear()
+      passedOn.clear()
+      for (const key of new Set([...selected.keys(), ...carriers.keys()])) publish(key, null)
+      selected.clear()
+      carriers.clear()
+    },
   }
 }

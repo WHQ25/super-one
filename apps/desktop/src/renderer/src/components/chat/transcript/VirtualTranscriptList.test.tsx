@@ -123,4 +123,26 @@ describe('VirtualTranscriptList scroll anchoring', () => {
     expect(api.current!.topOf('m2')).toBe(40)
     expect(api.current!.topOf('missing')).toBeNull()
   })
+
+  it('measures section height from a given item in short and virtualized lists', () => {
+    const shortApi = createRef<VirtualTranscriptHandle>()
+    const { container: shortContainer, unmount } = render(<Host count={3} api={shortApi} />)
+    const shortList = shortContainer.querySelector('[data-virtual-transcript]') as HTMLElement
+    const dividerChild = shortList.children[1] as HTMLElement
+    vi.spyOn(shortList, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 10, 640, 300))
+    vi.spyOn(dividerChild, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 640, 50))
+    expect(shortApi.current!.sectionHeightFrom?.('m1')).toEqual({ fromTop: 190, itemHeight: 50 })
+    expect(shortApi.current!.sectionHeightFrom?.('missing')).toBeNull()
+    unmount()
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 40, 640, 400))
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(640)
+    const virtualApi = createRef<VirtualTranscriptHandle>()
+    const { rerender } = render(<Host count={20} api={virtualApi} />)
+    rerender(<Host count={20} api={virtualApi} />)
+    const section = virtualApi.current!.sectionHeightFrom?.('m18')
+    expect(section).toEqual({ fromTop: 800, itemHeight: 400 })
+    expect(virtualApi.current!.sectionHeightFrom?.('missing')).toBeNull()
+  })
 })

@@ -3,7 +3,7 @@ import type { BotActiveSessionActivity } from '@superone/shared/bot-home'
 import { BotWorkingStatusLine } from '@superone/chat-view/presenters/BotWorkingStatusLine'
 import { botDmExecutionStatus } from './BotDmMessageRow'
 import { useBotHomeStore } from '@/stores/bot-home-store'
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { SlotChain } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
 import { SessionScopeProvider, useChatStore, useSessionScope, type SessionScope } from '@/stores/chat'
@@ -40,7 +40,7 @@ import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-b
 import { BotPanelSessionLinkProvider } from '@/lib/session-links'
 import { SelectionContextMenuZone } from '../../SelectionContextMenu'
 import { ChatScrollIndicator } from '../ChatScrollIndicator'
-import { VirtualTranscriptList, type VirtualTranscriptHandle } from '../VirtualTranscriptList'
+import { VIRTUAL_ROW_GAP, VirtualTranscriptList, type VirtualTranscriptHandle } from '../VirtualTranscriptList'
 import { RemoteTranscriptChrome, RemoteTranscriptEdges } from '../RemoteTranscriptChrome'
 import { dateSeparators } from '@superone/chat-view/presenters/message-time'
 import { SessionProviderState } from '../SessionProviderState'
@@ -345,19 +345,11 @@ export function ChatTranscriptBody({
   )
 
   const predecessor = usePredecessorTranscript(projectPath, continuedFrom)
-  const [draftViewportHeight, setDraftViewportHeight] = useState(0)
-  const isEmptyHandoffDraft = displayMessages.length === 0 && Boolean(continuedFrom && projectPath)
-  useEffect(() => {
-    if (!isEmptyHandoffDraft) return
-    const el = scrollViewportRef.current
-    if (!el) return
-    const sync = () => setDraftViewportHeight(el.clientHeight)
-    sync()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(sync)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [isEmptyHandoffDraft, scrollViewportRef])
+  const isHandoffSession = Boolean(continuedFrom && projectPath)
+  const renderHandoffDraft = displayMessages.length === 0 && isHandoffSession
+  const handoffDividerId = isHandoffSession ? `handoff-divider:${continuedFrom}` : null
+  const [draftBodyHeight, setDraftBodyHeight] = useState(0)
+  const handoffSpacerRef = useRef<HTMLDivElement>(null)
   const predecessorScope = useMemo<SessionScope | null>(
     () => (projectPath && continuedFrom ? { projectPath, sessionId: continuedFrom, plainSession: true, readOnly: true } : null),
     [continuedFrom, projectPath],
@@ -428,67 +420,93 @@ export function ChatTranscriptBody({
   ) : null), [continuedFrom, predecessor.error, predecessor.loaded, predecessor.loading, predecessor.messages.length, predecessor.retry, predecessor.title, projectPath])
 
   const transcriptItems = useMemo(() => {
-    if (!continuedFrom || !projectPath || !handoffDividerElement) return virtualItems
-    const dividerItem = { id: `handoff-divider:${continuedFrom}`, content: handoffDividerElement, estimate: 48 }
+    if (!isHandoffSession || !handoffDividerId || !handoffDividerElement) return virtualItems
+    const dividerItem = { id: handoffDividerId, content: handoffDividerElement, estimate: 48 }
+    if (renderHandoffDraft) {
+      const emptyItem = {
+        id: `handoff-empty:${displayedSessionId ?? 'default'}`,
+        estimate: draftBodyHeight || 480,
+        content: (
+          <div
+            className="flex min-h-0 flex-col items-center justify-center"
+            style={draftBodyHeight > 0 ? { height: draftBodyHeight } : undefined}
+          >
+            <PluginSlotErrorBoundary resetKey={displayedSessionId ?? 'empty'} fallback={() => <ChatSuggestions draft={draftMode} />}>
+              <SlotChain
+                name="chat.emptyState"
+                props={{ draftMode, sessionId: displayedSessionId ?? null, projectPath: sessionScope?.projectPath ?? null }}
+                fallback={() => <ChatSuggestions draft={draftMode} />}
+              />
+            </PluginSlotErrorBoundary>
+          </div>
+        ),
+      }
+      return [...predecessorItems, dividerItem, emptyItem]
+    }
     return [...predecessorItems, dividerItem, ...virtualItems]
-  }, [continuedFrom, handoffDividerElement, predecessorItems, projectPath, virtualItems])
+  }, [
+    displayedSessionId,
+    draftBodyHeight,
+    draftMode,
+    handoffDividerElement,
+    handoffDividerId,
+    isHandoffSession,
+    predecessorItems,
+    renderHandoffDraft,
+    sessionScope?.projectPath,
+    virtualItems,
+  ])
+
+  const syncHandoffFloor = useCallback(() => {
+    if (!isHandoffSession || !handoffDividerId) return
+    const viewport = scrollViewportRef.current
+    const spacer = handoffSpacerRef.current
+    if (!viewport || !spacer) return
+    const viewportHeight = viewport.clientHeight
+    if (viewportHeight <= 0) return
+    const zone = spacer.previousElementSibling as HTMLElement | null
+    const style = zone ? getComputedStyle(zone) : null
+    const paddingTop = style ? (parseFloat(style.paddingTop) || 0) : 0
+    const paddingBottom = style ? (parseFloat(style.paddingBottom) || 0) : 0
+    const section = transcriptRef.current?.sectionHeightFrom?.(handoffDividerId) ?? null
+    if (renderHandoffDraft) {
+      spacer.style.height = '0px'
+      const dividerHeight = section?.itemHeight ?? 48
+      const nextDraftHeight = Math.max(0, Math.round(viewportHeight - paddingTop - paddingBottom - dividerHeight - VIRTUAL_ROW_GAP))
+      setDraftBodyHeight((prev) => (Math.abs(prev - nextDraftHeight) >= 1 ? nextDraftHeight : prev))
+      return
+    }
+    if (!section) return
+    const listEl = zone?.querySelector<HTMLElement>('[data-virtual-transcript]') ?? null
+    const afterListHeight = listEl
+      ? Math.max(0, spacer.getBoundingClientRect().top - listEl.getBoundingClientRect().bottom)
+      : paddingBottom
+    const nextSpacerHeight = Math.max(0, Math.round(viewportHeight - paddingTop - section.fromTop - afterListHeight))
+    spacer.style.height = `${nextSpacerHeight}px`
+  }, [handoffDividerId, isHandoffSession, renderHandoffDraft, scrollViewportRef, transcriptRef])
+
+  useLayoutEffect(() => {
+    syncHandoffFloor()
+  }, [syncHandoffFloor, transcriptItems])
+
+  useEffect(() => {
+    if (!isHandoffSession) return
+    const viewport = scrollViewportRef.current
+    const zone = handoffSpacerRef.current?.previousElementSibling as HTMLElement | null
+    if (!viewport || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(syncHandoffFloor)
+    ro.observe(viewport)
+    if (zone) ro.observe(zone)
+    return () => ro.disconnect()
+  }, [isHandoffSession, scrollViewportRef, syncHandoffFloor])
 
   return (
     <BotPanelSessionLinkProvider enabled={isBotDm}>
       <TurnDetailStateProvider scope={displayedSessionId ?? 'default'}>
       <div className="chat-transcript-layout relative z-0 min-w-0 flex-1 overflow-hidden">
-        {displayMessages.length === 0 && continuedFrom && projectPath ? (
-          <ScrollArea key={displayedSessionId ?? 'default'} className="chat-scroll-area h-full min-w-0" viewportRef={scrollViewportRef}>
-            <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-1 p-3 @lg:p-3.5 @2xl:p-4">
-              <VirtualTranscriptList
-                key={`handoff-draft:${displayedSessionId ?? 'default'}`}
-                viewportRef={scrollViewportRef}
-                apiRef={transcriptRef}
-                items={[
-                  ...predecessorItems,
-                  {
-                    id: `handoff-empty:${displayedSessionId ?? 'default'}`,
-                    estimate: draftViewportHeight || 520,
-                    content: (
-                      <div
-                        className="flex flex-col"
-                        style={{ height: draftViewportHeight > 32 ? draftViewportHeight - 32 : '100%' }}
-                      >
-                        <div className="shrink-0">
-                          {continuedFrom && projectPath && (
-                            <SessionHandoffDividerView
-                              projectPath={projectPath}
-                              predecessorId={continuedFrom}
-                              predecessorTitle={predecessor.title}
-                              loading={predecessor.loading}
-                              error={predecessor.error}
-                              empty={predecessor.loaded && predecessor.messages.length === 0}
-                              onRetry={predecessor.retry}
-                              className="mt-0 mb-0"
-                            />
-                          )}
-                        </div>
-                        <div className="flex min-h-0 flex-1 items-center justify-center">
-                          <PluginSlotErrorBoundary resetKey={displayedSessionId ?? 'empty'} fallback={() => <ChatSuggestions draft={draftMode} />}>
-                            <SlotChain
-                              name="chat.emptyState"
-                              props={{ draftMode, sessionId: displayedSessionId ?? null, projectPath: sessionScope?.projectPath ?? null }}
-                              fallback={() => <ChatSuggestions draft={draftMode} />}
-                            />
-                          </PluginSlotErrorBoundary>
-                        </div>
-                      </div>
-                    ),
-                  },
-                ]}
-                highlightedId={highlightedMessageId}
-                highlightPhase={highlightPhase}
-              />
-            </div>
-          </ScrollArea>
-        ) : displayMessages.length === 0 && !historyHydrated && !hasRealtimeTimeline ? (
+        {!renderHandoffDraft && displayMessages.length === 0 && !historyHydrated && !hasRealtimeTimeline ? (
           <p className="py-16 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
-        ) : displayMessages.length === 0 && historyHydrated && sessionStatus !== 'streaming' && sessionStatus !== 'background' && !awaitingAssistantReply && !apiRetry ? (
+        ) : !renderHandoffDraft && displayMessages.length === 0 && historyHydrated && sessionStatus !== 'streaming' && sessionStatus !== 'background' && !awaitingAssistantReply && !apiRetry ? (
           sideChatParentId
             ? <SideChatEmptyState />
             : realtimeStarting
@@ -521,6 +539,8 @@ export function ChatTranscriptBody({
                   highlightedId={highlightedMessageId}
                   highlightPhase={highlightPhase}
                 />
+                {!renderHandoffDraft && (
+                  <>
                 {!isBotDm && !isReadOnly && <SessionProviderState />}
                 {isBotDm && activeBot && botWorkingActivities.length > 0 && (
                   <BotWorkingStatusLine
@@ -571,8 +591,11 @@ export function ChatTranscriptBody({
                 )}
                 {isRecapping && <RecappingIndicator />}
                 <InlineModPlaced rows={[...placedStart, ...anchoredPlacedTail]} />
+                  </>
+                )}
                 <RemoteTranscriptChrome edge="bottom" />
               </SelectionContextMenuZone>
+              {isHandoffSession && <div ref={handoffSpacerRef} data-handoff-spacer="" aria-hidden className="w-full shrink-0" />}
             </RemoteTranscriptEdges>
           </ScrollArea>
         )}

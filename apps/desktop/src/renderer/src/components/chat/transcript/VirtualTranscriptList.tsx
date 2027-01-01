@@ -23,9 +23,10 @@ export interface VirtualTranscriptJumpOptions {
 export interface VirtualTranscriptHandle {
   jumpTo: (id: string, options?: VirtualTranscriptJumpOptions) => void
   topOf: (id: string) => number | null
+  sectionHeightFrom?: (id: string) => { fromTop: number; itemHeight: number } | null
 }
 
-const ROW_GAP = 6
+export const VIRTUAL_ROW_GAP = 6
 const SMALL_LIST = 8
 
 /**
@@ -77,7 +78,7 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
     count: items.length,
     getScrollElement: () => viewportRef.current,
     getItemKey: index => items[index].id,
-    estimateSize: index => (items[index].estimate ?? 200) + ROW_GAP,
+    estimateSize: index => (items[index].estimate ?? 200) + VIRTUAL_ROW_GAP,
     measureElement: (element, entry, instance) => {
       const size = measureElement(element, entry, instance)
       if (size > 0) return size
@@ -273,7 +274,28 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
       const offset = virtualizerRef.current.measurementsCache[index]?.start
       return offset === undefined ? null : viewport.getBoundingClientRect().top + offset - viewport.scrollTop
     },
-  }), [indexById, items, small, viewportRef])
+    sectionHeightFrom(id) {
+      const index = indexById.get(id)
+      if (index === undefined) return null
+      if (small) {
+        const list = listRef.current
+        const child = list?.children[index] as HTMLElement | undefined
+        if (!list || !child) return null
+        const listRect = list.getBoundingClientRect()
+        const childRect = child.getBoundingClientRect()
+        return {
+          fromTop: listRect.bottom - childRect.top,
+          itemHeight: childRect.height,
+        }
+      }
+      const measurement = virtualizerRef.current.measurementsCache[index]
+      if (!measurement) return null
+      return {
+        fromTop: Math.max(0, virtualizerRef.current.getTotalSize() + scrollMargin - measurement.start),
+        itemHeight: measurement.end - measurement.start,
+      }
+    },
+  }), [indexById, items, scrollMargin, small, viewportRef])
 
   const highlightedRowId = useMemo(() => {
     if (!highlightedId) return null
@@ -288,7 +310,7 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
       <VirtualTranscriptContext.Provider value={context}>
         <div ref={listRef} data-virtual-transcript className="relative w-full" style={small ? { overflowAnchor: 'none' } : { height: virtualizer.getTotalSize(), overflowAnchor: 'none' }}>
           {small ? items.map((item, index) => (
-            <div key={item.id} data-virtual-message={item.id} style={{ paddingBottom: ROW_GAP }}>
+            <div key={item.id} data-virtual-message={item.id} style={{ paddingBottom: VIRTUAL_ROW_GAP }}>
               <div data-message-highlighted={highlightedRowId === item.id ? highlightPhase : undefined}>
                 {renderItem(index)}
               </div>
@@ -301,7 +323,7 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
               data-virtual-row
               data-virtual-message={items[row.index].id}
               className="absolute left-0 w-full"
-              style={{ top: row.start - scrollMargin, paddingBottom: ROW_GAP }}
+              style={{ top: row.start - scrollMargin, paddingBottom: VIRTUAL_ROW_GAP }}
             >
               <div data-message-highlighted={highlightedRowId === items[row.index].id ? highlightPhase : undefined}>
                 {renderItem(row.index)}

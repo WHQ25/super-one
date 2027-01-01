@@ -86,6 +86,7 @@ beforeEach(() => {
   })
   useAppStore.setState({
     experimentalRemoteNodesEnabled: true,
+    experimentalMeshEnabled: false,
     currentFolder: PROJECT,
     _worktrees: {
       [PROJECT]: {
@@ -177,15 +178,23 @@ describe('WorkDirIndicator turn-boundary refresh', () => {
   })
 })
 
-describe('classic chip while remote nodes are off', () => {
+describe('classic chip while remote nodes and device mesh are off', () => {
   it('names the worktree without the environment row or Local and Worktree tabs', async () => {
-    useAppStore.setState({ experimentalRemoteNodesEnabled: false })
+    useAppStore.setState({ experimentalRemoteNodesEnabled: false, experimentalMeshEnabled: false })
     getWorktreeInfo.mockResolvedValue(worktreeInfo('feat/x'))
     render(<WorkDirIndicator isGitRepo />)
     await waitFor(() => expect(screen.getByTitle('Worktree feat/x')).toBeTruthy())
     expect(screen.queryByTitle(/This PC/)).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Local' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Worktree' })).toBeNull()
+  })
+
+  it('uses the merged chip when device mesh is on and remote nodes are off', async () => {
+    useAppStore.setState({ experimentalRemoteNodesEnabled: false, experimentalMeshEnabled: true })
+    getWorktreeInfo.mockResolvedValue(worktreeInfo('feat/x'))
+    render(<WorkDirIndicator isGitRepo />)
+    await waitFor(() => expect(screen.getByTitle('This PC · feat/x')).toBeTruthy())
+    expect(screen.queryByTitle('Worktree feat/x')).toBeNull()
   })
 })
 

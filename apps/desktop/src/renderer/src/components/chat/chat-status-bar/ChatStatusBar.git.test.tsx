@@ -53,7 +53,7 @@ beforeEach(() => {
     session: null,
     messages: [],
   })
-  useAppStore.setState({ experimentalRemoteNodesEnabled: true, currentFolder: PROJECT, _worktrees: {} })
+  useAppStore.setState({ experimentalRemoteNodesEnabled: true, experimentalMeshEnabled: false, currentFolder: PROJECT, _worktrees: {} })
 })
 
 describe('remote existing worktree statistics', () => {
@@ -62,7 +62,7 @@ describe('remote existing worktree statistics', () => {
     const failedPath = `${WORKTREE}-unavailable`
     const detachedPath = `${WORKTREE}-detached`
     patchSession({ _worktreePath: null, _gitBranch: 'main' })
-    useAppStore.setState({ experimentalRemoteNodesEnabled: experiment })
+    useAppStore.setState({ experimentalRemoteNodesEnabled: experiment, experimentalMeshEnabled: false })
     Object.assign(window.app, {
       getGitBranches: vi.fn(async () => ({ local: ['main'] })),
       getCheckedOutBranches: vi.fn(async () => ['main']),
@@ -127,9 +127,18 @@ describe('remote session worktree Git reads', () => {
     expect(getGitInfo).not.toHaveBeenCalledWith(WORKTREE)
   })
 
+  it('shows one merged location chip when device mesh is on without remote nodes', async () => {
+    useAppStore.setState({ experimentalRemoteNodesEnabled: false, experimentalMeshEnabled: true })
+    patchSession({ _worktreePath: null, _gitBranch: 'main', environmentSelection: null })
+    render(<ChatStatusBar />)
+    await waitFor(() => expect(screen.getByTitle('This PC · main')).toBeTruthy())
+    expect(screen.queryByTitle('main')).toBeNull()
+  })
+
   it('routes the classic worktree dirty reads to the node with the experiment off', async () => {
     useAppStore.setState({
       experimentalRemoteNodesEnabled: false,
+      experimentalMeshEnabled: false,
       _worktrees: {
         [PROJECT]: {
           pendingBaseBranch: null, pendingMode: 'branch', pendingBranchName: '',

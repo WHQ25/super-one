@@ -1,7 +1,7 @@
 /**
  * Worktree chip from before the remote-nodes experiment. The status bar
- * shows this while `experimentalRemoteNodesEnabled` is off, next to the
- * separate branch chip. The experiment replaces both with one location chip.
+ * shows this while remote nodes and device mesh are both off, next to the
+ * separate branch chip. Either one replaces both with one location chip.
  */
 
 import { useEffect, useState, useCallback, useMemo } from 'react'

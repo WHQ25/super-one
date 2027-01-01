@@ -17,6 +17,7 @@ import { StatusBarPip, useHiddenPipTarget } from './StatusBarPip'
 import { WorkDirIndicator } from '../workdir/WorkDirIndicator'
 import { ClassicBranchChip } from '../workdir/ClassicBranchChip'
 import { resolveLocationGitPath, useComposerLocation } from '@/lib/composer/composer-location'
+import { remoteEnvironmentsEnabled } from '@/lib/multi-host/environment-kind'
 import { useOnTurnCompleted } from '@/hooks/useOnTurnCompleted'
 import { parseToolInput } from '@superone/chat-view/presenters/tool-display'
 import { ToolBlock } from '../tool-blocks/ToolBlock'
@@ -278,13 +279,13 @@ export function ChatStatusBar() {
   const barRef = useRef<HTMLDivElement>(null)
   const fullModeRequiredWidthRef = useRef(0)
   const currentFolder = useAppStore((s) => s.currentFolder)
-  const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
+  const locationChip = useAppStore(remoteEnvironmentsEnabled)
   const worktrees = useAppStore((s) => s._worktrees)
   const location = useComposerLocation()
-  // The experiment follows the session checkout. Otherwise git status stays on
+  // The merged chip follows the session checkout. Otherwise git status stays on
   // the open project folder, which is what the separate branch chip reads.
   // Restored node sessions carry a host cwd, not a renderer remote key.
-  const gitFolder = experimentalRemoteNodesEnabled && currentFolder
+  const gitFolder = locationChip && currentFolder
     ? resolveLocationGitPath(currentFolder, location, location.cwd) ?? currentFolder
     : currentFolder
   const sessionGitBranch = useActiveSession((s) => s._gitBranch)
@@ -584,7 +585,7 @@ export function ChatStatusBar() {
             }}
           />
         )}
-        {currentFolder && !experimentalRemoteNodesEnabled && (
+        {currentFolder && !locationChip && (
           <ClassicBranchChip
             currentFolder={currentFolder}
             compact={compactIndicators}
@@ -598,7 +599,7 @@ export function ChatStatusBar() {
           />
         )}
 
-        {experimentalRemoteNodesEnabled && gitError && (
+        {locationChip && gitError && (
           <>
             <div className="h-3 w-px bg-border" />
             <button

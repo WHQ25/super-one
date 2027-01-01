@@ -1,6 +1,6 @@
 /**
  * Branch chip that sat beside the worktree chip before the remote-nodes
- * experiment merged them. Shown only while that experiment is off.
+ * experiment merged them. Shown only while remote nodes and device mesh are both off.
  */
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'

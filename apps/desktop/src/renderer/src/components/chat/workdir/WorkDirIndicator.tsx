@@ -40,6 +40,7 @@ import {
   writeFocusedSelection,
 } from '@/lib/composer/composer-location'
 import { environmentIdForProjectKey } from '@superone/shared/session-location'
+import { remoteEnvironmentsEnabled } from '@/lib/multi-host/environment-kind'
 import type { EnvironmentKind } from '@/lib/multi-host/types'
 import { WorkDirEnvironmentMenu } from './WorkDirEnvironmentMenu'
 import {
@@ -1063,9 +1064,9 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
   )
 }
 
-/** The merged location chip is part of the remote-nodes experiment. */
+/** The merged location chip ships with remote nodes and with device mesh. */
 export function WorkDirIndicator(props: WorkDirIndicatorProps) {
-  const enabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
+  const enabled = useAppStore(remoteEnvironmentsEnabled)
   if (!enabled) {
     return <WorkDirIndicatorClassic compact={props.compact} isGitRepo={props.isGitRepo} />
   }

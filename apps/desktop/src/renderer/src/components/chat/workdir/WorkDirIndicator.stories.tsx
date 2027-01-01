@@ -87,7 +87,7 @@ function Preview({
   pendingMode?: WorktreeMode
   started?: boolean
   narrow?: boolean
-  /** Remote-nodes experiment. Off shows the pre-branch worktree chip. */
+  /** Merged location chip. Off only while remote nodes and device mesh are both off. */
   experiment?: boolean
   remote?: boolean
   /** Environment name shown on the chip. Long names shrink before the branch. */
@@ -147,6 +147,7 @@ function Preview({
     }
     useAppStore.setState({
       experimentalRemoteNodesEnabled: experiment,
+      experimentalMeshEnabled: false,
       currentFolder: projectPath,
       _worktrees: {
         [projectPath]: { pendingBaseBranch: pendingBase, pendingMode, pendingBranchName: '', pendingCarryLocalChanges: false, activePath },
@@ -171,6 +172,7 @@ function Preview({
       remotePreview = false
       useAppStore.setState({
         experimentalRemoteNodesEnabled: prevApp.experimentalRemoteNodesEnabled,
+        experimentalMeshEnabled: prevApp.experimentalMeshEnabled,
         currentFolder: prevApp.currentFolder,
         _worktrees: prevApp._worktrees,
       })

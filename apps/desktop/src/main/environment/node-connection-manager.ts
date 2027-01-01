@@ -23,7 +23,7 @@ import { NodeCredentialStore, type NodeDeviceCredential } from './node-credentia
 import { NodeRpcClient, type NodeRoute } from './node-rpc-client'
 import type { ChannelCredential } from '@superone/runtime/server/secure-channel-client'
 import { dialWebSocket, type NodeSocket } from '@superone/runtime/server/node-socket'
-import { MeshAgentEnvironments } from './mesh-agent-environments'
+import { MeshAgentEnvironments, type MeshEnvironmentStore } from './mesh-agent-environments'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { probeNodeHealth } from './node-health-probe'
 
@@ -46,6 +46,8 @@ export interface NodeConnectionManagerOptions {
   saveKnownEnvironment?: (env: KnownEnvironmentRecord) => void
   loadKnownEnvironments?: () => KnownEnvironmentRecord[]
   deleteKnownEnvironment?: (connectionId: string) => void
+  /** Keeps the list of environments reached through the mesh, apart from the pairings. */
+  meshEnvironmentStore?: MeshEnvironmentStore
   onSupervisorState?: (snapshot: SupervisorSnapshot) => void
   /** A dial finished: the socket is open and the descriptor identity-checked. */
   onConnected?: (connectionId: string) => void
@@ -128,7 +130,7 @@ export class NodeConnectionManager {
   readonly meshEnvironments: MeshAgentEnvironments
 
   constructor(private readonly opts: NodeConnectionManagerOptions) {
-    this.meshEnvironments = new MeshAgentEnvironments(opts.onSupervisorState)
+    this.meshEnvironments = new MeshAgentEnvironments(opts.onSupervisorState, opts.meshEnvironmentStore)
     for (const env of opts.loadKnownEnvironments?.() ?? []) {
       this.known.set(env.connectionId, env)
     }

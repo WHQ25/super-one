@@ -16,26 +16,33 @@ export interface MeshAgentRoute {
 }
 
 type Member = { key: string; environmentId: string }
-/** `away`: no link reaches the environment now, and as far as this desktop knows it is still passed on. */
-type Publish = (key: string, route: MeshAgentRoute | null, away?: boolean) => void
+/**
+ * Why an environment has no route. `away`: no link reaches it now, and as far as this desktop knows it is still
+ * passed on. `stopped`: the links ended, which says nothing about it. Without a reason it was withdrawn.
+ */
+export type MeshRouteGap = 'away' | 'stopped'
+type Publish = (key: string, route: MeshAgentRoute | null, gap?: MeshRouteGap) => void
 
 export interface MeshAgentRoutes {
   /** A link and its last descriptor; null withdraws the link. */
   link(connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor | null): void
   /** Withdraw environments kept while away whose members left the mesh or are reached another way now. */
   recheck(): void
-  /** The mesh ended: withdraw everything. */
+  /** The links ended: with the mesh, its setting, or this desktop. */
   stop(): void
 }
 
-/** One live execution environment per provider, even when several desktops share it. */
-export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => boolean, publish: Publish): MeshAgentRoutes {
+/**
+ * One live execution environment per provider, even when several desktops share it.
+ * `restored` names those kept from an earlier run, by key, and the member each was reached through.
+ */
+export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => boolean, publish: Publish, restored?: ReadonlyMap<string, string>): MeshAgentRoutes {
   const links = new Map<MeshMemberConnection, Map<string, MeshAgentRoute>>()
   const selected = new Map<string, MeshAgentRoute>()
   /** What each open link's member says it passes on, reachable from it or not. */
   const passedOn = new Map<MeshMemberConnection, Set<string>>()
-  /** The member that last carried each environment's connection. */
-  const carriers = new Map<string, string>()
+  /** The member each environment was last reached through; the environment's own key for a direct link. */
+  const carriers = new Map<string, string>(restored)
 
   function stillPassedOn(key: string): boolean {
     const carrier = carriers.get(key)
@@ -63,8 +70,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
     if (best) {
       if (selected.get(key) === best) return
       selected.set(key, best)
-      if (best.tunnel) carriers.set(key, best.connection.memberKey)
-      else carriers.delete(key)
+      carriers.set(key, best.connection.memberKey)
       publish(key, best)
       return
     }
@@ -72,7 +78,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
     if (!had && !carriers.has(key)) return
     const away = stillPassedOn(key)
     if (!away) carriers.delete(key)
-    publish(key, null, away)
+    publish(key, null, away ? 'away' : undefined)
   }
 
   const recheck = () => { for (const key of [...carriers.keys()]) reconcile(key) }
@@ -105,7 +111,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
     // `*` never carries `access`; a chain passes it on only by name.
     const managed = new Set(report.held.filter(path => path.capability === 'access' && path.chain.length === 2).map(path => path.origin))
     const shared = new Set(agents.filter(path => path.chain.length === 2).map(path => path.origin))
-    passedOn.set(connection, new Set([...shared, ...report.away ?? []]))
+    passedOn.set(connection, new Set([...routes.keys(), ...shared, ...report.away ?? []]))
     for (const target of members ?? []) {
       if (!shared.has(target.key) || (target.kind !== 'desktop' && target.kind !== 'node') || skip(target)) continue
       const prior = previous?.get(target.key)
@@ -132,13 +138,14 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
     recheck()
   }
 
+  recheck()
   return {
     link,
     recheck,
     stop() {
       links.clear()
       passedOn.clear()
-      for (const key of new Set([...selected.keys(), ...carriers.keys()])) publish(key, null)
+      for (const key of new Set([...selected.keys(), ...carriers.keys()])) publish(key, null, 'stopped')
       selected.clear()
       carriers.clear()
     },

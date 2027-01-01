@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
@@ -115,7 +115,9 @@ async function setup(options: { paired?: boolean; grants?: boolean; agent?: bool
       },
     }),
   })
-  closers.push(() => server.close())
+  let closing: Promise<void> | undefined
+  const close = () => closing ??= server.close()
+  closers.push(close)
 
   let opens = 0
   const links = new DesktopMemberLinks({
@@ -124,7 +126,7 @@ async function setup(options: { paired?: boolean; grants?: boolean; agent?: bool
     routesOf: () => [{ id: 'listener', relayLegs: 0, open: () => { opens += 1; return new WebSocket(`${server.url.replace(/^http/, 'ws')}/ws`) } }],
   })
   closers.push(() => links.stop())
-  return { desktop, studio, server, calls, links, grant, hold: (value: boolean) => { held = value }, opens: () => opens, disable: () => { enabled = false } }
+  return { desktop, studio, server, close, calls, links, grant, hold: (value: boolean) => { held = value }, opens: () => opens, disable: () => { enabled = false } }
 }
 
 describe('a desktop\'s own links to members of its mesh', () => {
@@ -145,10 +147,20 @@ describe('a desktop\'s own links to members of its mesh', () => {
         }],
       }))
     }
-    const host = new EnvironmentHost(desktop.home)
-    closers.push(() => host.dispose())
-    const remotes = async () => (await host.listEnvironments()).filter((item) => item.kind === 'remote')
-    return { ...fixture, host, remotes }
+    const start = () => {
+      const host = new EnvironmentHost(desktop.home)
+      closers.push(() => host.dispose())
+      const remotes = async () => (await host.listEnvironments()).filter((item) => item.kind === 'remote')
+      return { host, remotes }
+    }
+    const first = start()
+    /** Quit and start again: only what is on disk is left. */
+    const restart = (running: EnvironmentHost) => {
+      running.dispose()
+      resetMeshPeerLinksForTests()
+      return start()
+    }
+    return { ...fixture, ...first, restart, saved: join(desktop.home, 'mesh-environments.json') }
   }
 
   it('publishes a manually refreshed desktop and retains the active connection', async () => {
@@ -234,6 +246,84 @@ describe('a desktop\'s own links to members of its mesh', () => {
     expect(await remotes()).toEqual([])
     expect(host.connections.getGateway(studio.environmentId)).toBeNull()
   }, 30_000)
+
+  it('keeps a member that went offline listed as disconnected until the mesh setting goes off', async () => {
+    const { host, studio, close, remotes, disable } = await environment({ agent: true })
+    await host.memberLinks.current()!.sync()
+    const { connectionId } = (await remotes())[0]!
+    await close()
+    await vi.waitFor(async () => expect(await remotes()).toMatchObject([{ connectionId, label: 'studio', state: 'disconnected' }]), { timeout: 5000 })
+    expect(host.connections.getGateway(studio.environmentId)).toBeNull()
+    await expect(host.connect(connectionId)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(await remotes()).toMatchObject([{ connectionId, state: 'disconnected' }])
+    disable()
+    host.memberLinks.current()
+    expect(await remotes()).toEqual([])
+  })
+
+  it('lists a member that is offline after a restart, and keeps one that was turned off that way', async () => {
+    const { host, studio, close, restart } = await environment({ agent: true })
+    await host.memberLinks.current()!.sync()
+    const second = restart(host)
+    await second.host.memberLinks.current()!.sync()
+    const { connectionId } = (await second.remotes())[0]!
+    expect(await second.remotes()).toMatchObject([{ connectionId, state: 'connected' }])
+    second.host.disconnect(connectionId)
+
+    const third = restart(second.host)
+    await third.host.memberLinks.current()!.sync()
+    expect(await third.remotes()).toMatchObject([{ connectionId, state: 'disconnected', desired: false }])
+    await third.host.connect(connectionId)
+    expect(third.host.connections.isConnected(connectionId)).toBe(true)
+
+    await close()
+    const fourth = restart(third.host)
+    const changed = vi.fn()
+    fourth.host.onStatusChange(changed)
+    await fourth.host.memberLinks.current()!.sync()
+    expect(await fourth.remotes()).toMatchObject([{
+      connectionId, environmentId: studio.environmentId, label: 'studio', meshOnly: true, installationProfile: 'local-electron',
+      platform: { os: 'windows' }, state: 'disconnected', desired: true,
+    }])
+    expect(changed).toHaveBeenCalledWith(expect.objectContaining({ connectionId, state: 'disconnected' }))
+    expect(fourth.host.connections.listKnown({ pairedOnly: true })).toEqual([])
+  }, 15_000)
+
+  it('forgets a saved member that withdrew its grant while this desktop was closed', async () => {
+    const { host, grant, restart, saved } = await environment({ agent: true })
+    await host.memberLinks.current()!.sync()
+    host.dispose()
+    grant()
+    const second = restart(host)
+    await second.host.memberLinks.current()!.sync()
+    expect(await second.remotes()).toEqual([])
+    expect(JSON.parse(readFileSync(saved, 'utf8')).environments).toEqual([])
+  }, 15_000)
+
+  it('starts with an unreadable saved list, and lists nothing saved in another mesh', async () => {
+    const { host, close, restart, saved } = await environment({ agent: true })
+    await host.memberLinks.current()!.sync()
+    await close()
+    const body = JSON.parse(readFileSync(saved, 'utf8'))
+    host.dispose()
+    writeFileSync(saved, JSON.stringify({ ...body, environments: body.environments.map((row: object) => ({ ...row, meshId: 'other' })) }))
+    const second = restart(host)
+    second.host.memberLinks.current()
+    expect(await second.remotes()).toEqual([])
+    second.host.dispose()
+    writeFileSync(saved, '{')
+    const third = restart(second.host)
+    third.host.memberLinks.current()
+    expect(await third.remotes()).toEqual([])
+  })
+
+  it('withdraws a member that takes back everything it granted', async () => {
+    const { host, grant, remotes } = await environment({ agent: true })
+    await host.memberLinks.current()!.sync()
+    expect(await remotes()).toHaveLength(1)
+    grant()
+    await vi.waitFor(async () => expect(await remotes()).toEqual([]), { timeout: 10_000 })
+  }, 15_000)
 
   it('prefers a saved pairing even while it is offline', async () => {
     const { host, remotes, calls } = await environment({ full: true, paired: true })

@@ -22,7 +22,7 @@ import { startNodeRuntime } from '../../../../../apps/cli/src/runtime'
 import { startTestDesktopNode } from '../node-host/node-host-test-fixtures'
 import { desktopNodeHostPaths } from '../node-host/paths'
 import { meshAgentRoutes } from './mesh-agent-routes'
-import { MeshAgentEnvironments } from './mesh-agent-environments'
+import { MeshAgentEnvironments, type SavedMeshEnvironment } from './mesh-agent-environments'
 import { EnvironmentHost } from './environment-host'
 
 const electron = vi.hoisted(() => ({ store: new Map<string, string>() }))
@@ -86,7 +86,7 @@ it('prefers a direct Agent link, falls back once, and ignores a late reply after
   expect(writeMeshGrants(server.home, { memberFingerprint: viewer.key, grants: [{ capability: 'agent' }] })).toEqual({ ok: true })
   offer(server.home, server.key)
   const environments = new MeshAgentEnvironments()
-  const { link: update } = meshAgentRoutes(viewer.home, () => false, (key, route) => environments.update(key, route))
+  const { link: update } = meshAgentRoutes(viewer.home, () => false, (key, route, away) => environments.update(key, route, away))
   const descriptor = (environmentId: string, nodePublicKeyFingerprint: string) =>
     ({ environmentId, nodePublicKeyFingerprint, capabilities: {} }) as ExecutionEnvironmentDescriptor
   const origin = descriptor(server.environmentId, server.key)
@@ -106,7 +106,67 @@ it('prefers a direct Agent link, falls back once, and ignores a late reply after
   update(via, null)
   late.resolve(origin)
   await late.promise
-  expect(environments.records()).toEqual([])
+  // The link closed and nothing was withdrawn: the environment stays listed, disconnected.
+  const [away] = environments.records()
+  expect(environments.records()).toHaveLength(1)
+  expect(environments.connected(away!.connectionId)).toBe(false)
+  expect(environments.gateway(server.environmentId)).toBeNull()
+
+  // The next link brings it back under the same connection, and a turned-off one stays off.
+  const again = { ...via } as MeshMemberConnection
+  update(again, relay)
+  await vi.waitFor(() => expect(environments.connected(away!.connectionId)).toBe(true))
+  environments.disconnect(away!.connectionId)
+  update(again, null)
+  update({ ...via } as MeshMemberConnection, relay)
+  await vi.waitFor(() => expect(environments.get(away!.connectionId)?.route).toBeTruthy())
+  expect(environments.records()).toMatchObject([{ connectionId: away!.connectionId, desired: false }])
+  expect(environments.connected(away!.connectionId)).toBe(false)
+})
+
+it('lists a shared node saved by an earlier run until the desktop passing it on says it no longer does', async () => {
+  const { nodeHome, mac, viewer, server, share } = sharedServer()
+  let saved: SavedMeshEnvironment[] = []
+  const store = { load: () => structuredClone(saved), save: (rows: SavedMeshEnvironment[]) => { saved = structuredClone(rows) } }
+  const start = () => {
+    const environments = new MeshAgentEnvironments(undefined, store)
+    const routes = meshAgentRoutes(viewer.home, () => false, (key, route, gap) => environments.update(key, route, gap), environments.restore('mesh'))
+    return { environments, routes }
+  }
+  const report = () => recordMeshPeerReport(viewer.home, mac.publicKeyFingerprint, {
+    offered: ['agent'], granted: ['agent'], chains: meshOfferChains(nodeHome, viewer.key),
+  })
+  const descriptor = (environmentId: string, nodePublicKeyFingerprint: string) =>
+    ({ environmentId, nodePublicKeyFingerprint, capabilities: {} }) as ExecutionEnvironmentDescriptor
+  const relay = descriptor(mac.environmentId, mac.publicKeyFingerprint)
+  const link = () => ({
+    memberKey: mac.publicKeyFingerprint, environmentId: mac.environmentId,
+    rpc: vi.fn().mockResolvedValue(descriptor(server.environmentId, server.key)),
+  }) as unknown as MeshMemberConnection
+  const connectionId = `mesh-${server.key}`
+
+  report()
+  const first = start()
+  first.routes.link(link(), relay)
+  await vi.waitFor(() => expect(first.environments.connected(connectionId)).toBe(true))
+  first.routes.stop()
+  expect(first.environments.records()).toEqual([])
+  expect(saved).toMatchObject([{ meshId: 'mesh', via: mac.publicKeyFingerprint, record: { connectionId } }])
+
+  const second = start()
+  expect(second.environments.records()).toMatchObject([{ connectionId, label: 'Build ← Mac' }])
+  expect(second.environments.connected(connectionId)).toBe(false)
+  second.routes.link(link(), relay)
+  await vi.waitFor(() => expect(second.environments.connected(connectionId)).toBe(true))
+  second.routes.stop()
+
+  share(false)
+  report()
+  const third = start()
+  expect(third.environments.records()).toHaveLength(1)
+  third.routes.link(link(), relay)
+  expect(third.environments.records()).toEqual([])
+  expect(saved).toEqual([])
 })
 
 it.each([true, false])('routes server projects, sessions and terminals independently of the desktop Agent grant (%s)', async (direct) => {
@@ -178,10 +238,11 @@ it.each([true, false])('routes server projects, sessions and terminals independe
   if (direct) {
     // Losing the server must not retire the independent desktop environment.
     dropMeshPeerPaths(nodeHome, server.key)
-    await vi.waitFor(async () => expect(await remotes()).toMatchObject([{ environmentId: mac.environmentId }]), { timeout: 5000 })
+    await vi.waitFor(async () => expect(await shared()).toMatchObject([{ connectionId, state: 'disconnected' }]), { timeout: 5000 })
+    expect(await remotes()).toContainEqual(expect.objectContaining({ environmentId: mac.environmentId, state: 'connected' }))
     await expect(gateway.listProjects()).rejects.toThrow()
     connectServer()
-    await vi.waitFor(async () => expect(await shared()).toMatchObject([{ connectionId }]), { timeout: 5000 })
+    await vi.waitFor(async () => expect(await shared()).toMatchObject([{ connectionId, state: 'connected' }]), { timeout: 5000 })
   }
   const current = host.connections.getGateway(server.environmentId)!
   share(false)

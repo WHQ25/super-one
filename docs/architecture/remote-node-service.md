@@ -2190,7 +2190,8 @@ tunnels and Host Actions behave as on a paired node.
   reconnected, as a paired node is. This is not kept across an app restart.
 - The host of a shared environment runs a tool on the consumer's desktop only
   as far as that desktop grants it. Renaming, tagging and cleaning up its own
-  session need no grant.
+  session need no grant. Its collaboration tools are checked per machine, as
+  for a paired node.
 - Only a provider one hop away is carried, and only for a desktop; one member
   has at most 16 connections carried. The provider must report
   `passedOnGrantsV1`. In every other case (an older version, a phone, more
@@ -2381,15 +2382,29 @@ rename, collaboration, mailbox) are refused there. Each decision is written
 to the activity log with the member.
 
 A node session's collaboration launch through its controller desktop (§13.1)
-is checked there and fails closed: the mesh must be on and the desktop in a
-mesh, the node a roster member this desktop granted `agent`, and each target
-machine's latest report must offer `agent` and grant it to this desktop
-(`apps/desktop/src/main/session/collaboration-mesh-check.ts`). That grant
-must also cover the harness each launch runs, or the harness of the session a
-link binds: a grant narrowed to some harnesses admits only those, and the list
-shows only them. A launch or link on the desktop itself needs only that grant. The machines
-`session_collab_list_agents` returns are filtered the same way, and start is
-checked again. The node asks only while its own mesh setting is on.
+is checked there and fails closed
+(`apps/desktop/src/main/session/collaboration-mesh-check.ts`). The mesh must
+be on, the desktop in a mesh and the node a roster member. Each machine is
+then decided on its own:
+
+- The desktop itself needs its own `agent` grant to the node. Without one only
+  the desktop is left out.
+- Another machine must offer `agent` and grant it to the desktop, which does
+  the launching, and the node must hold `agent`: from that machine, directly
+  or passed on, or from the desktop, which then launches on its behalf.
+
+The desktop asks the machines it is connected to what they offer the node now
+(`mesh.chainsFor`) and verifies the signed chains they return. It does not ask
+the node: a chain does not expire, so one the node kept would outlive its
+grant. A machine that is not connected, or predates the method, gives the node
+nothing. A whole `agent` grant from the desktop covers every machine, and then
+none is asked.
+
+The grant must also cover the harness each launch runs, or the harness of the
+session a link binds: a grant narrowed to some harnesses admits only those, and
+the list shows only them. The machines `session_collab_list_agents` returns are
+filtered the same way, and start is checked again. The node asks only while its
+own mesh setting is on.
 
 `environment.descriptor` lists members with what they offer and what the
 caller holds. While the mesh is on, `environment_get_info` carries what each

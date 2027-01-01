@@ -570,6 +570,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'mesh.deliverRemoval': (payload, ctx) => ({ result: ctx.mesh?.deliverRemoval((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
   'mesh.bind': (payload, ctx, method) => handleMeshBind(payload, ctx, method),
   'mesh.offers': (payload, ctx, method) => handleMeshOffers(payload, ctx, method),
+  'mesh.chainsFor': (payload, ctx, method) => handleMeshChainsFor(payload, ctx, method),
   'mesh.move': async (payload, ctx, method) => {
     if (!ctx.mesh?.move) return unsupported(method)
     try {
@@ -669,6 +670,20 @@ function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): Rp
       },
     },
   }
+}
+
+/**
+ * The signed chains this host offers another member now. A desktop that
+ * launches agents for a member's session asks it, so a grant taken back
+ * counts at once (`collaboration-mesh-check.ts`).
+ */
+function handleMeshChainsFor(payload: unknown, ctx: RpcContext, method: string): RpcResult {
+  const denied = requireScopes(ctx.client, ['session:read'])
+  if (denied) return denied
+  if (!ctx.mesh?.offerChains) return unsupported(method)
+  const member = asRecord(payload).member
+  if (typeof member !== 'string' || !member) return { error: { code: 'invalid_argument', message: 'member is required' } }
+  return { result: { chains: ctx.mesh.offerChains(member) } }
 }
 
 async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<RpcResult> {

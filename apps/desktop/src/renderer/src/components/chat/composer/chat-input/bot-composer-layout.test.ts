@@ -1,7 +1,10 @@
+/** @vitest-environment jsdom */
+
 import { describe, expect, it } from 'vitest'
 import {
   BOT_COMPOSER_COLLAPSE_WIDTH_BUFFER,
   computeSingleLineWidth,
+  hasBotComposerTopContent,
   resolveBotEditorMultiline,
 } from './bot-composer-layout'
 
@@ -137,5 +140,26 @@ describe('resolveBotEditorMultiline', () => {
       inlineContentWidth: 100,
       singleLineWidth: null,
     })).toBe(true)
+  })
+})
+
+describe('hasBotComposerTopContent', () => {
+  it('returns false for null or empty container', () => {
+    expect(hasBotComposerTopContent(null)).toBe(false)
+    const el = document.createElement('div')
+    expect(hasBotComposerTopContent(el)).toBe(false)
+    el.append('   ')
+    expect(hasBotComposerTopContent(el)).toBe(false)
+  })
+
+  it('returns true when an element or text is inserted above the editor', () => {
+    const el = document.createElement('div')
+    const chip = document.createElement('div')
+    el.appendChild(chip)
+    expect(hasBotComposerTopContent(el)).toBe(true)
+
+    const textEl = document.createElement('div')
+    textEl.append('dock item')
+    expect(hasBotComposerTopContent(textEl)).toBe(true)
   })
 })

@@ -20,7 +20,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useEditor, EditorContent, type JSONContent } from '@tiptap/react'
 import { useComposerDraftSync } from './chat-input/useComposerDraftSync'
 import { COMPOSER_EDITOR_ATTRIBUTES, createComposerBaseExtensions } from './chat-input/composerEditorConfig'
-import { computeSingleLineWidth, measureInlineContentWidth, resolveBotEditorMultiline } from './chat-input/bot-composer-layout'
+import { computeSingleLineWidth, hasBotComposerTopContent, measureInlineContentWidth, resolveBotEditorMultiline } from './chat-input/bot-composer-layout'
 import { resolveComposerMentionAttrs } from './chat-input/resolveComposerMention'
 import { serializeComposerDocument } from './chat-input/serializeComposerDocument'
 import { ComposerActionsButton } from './media-composer/ComposerActionsButton'
@@ -696,6 +696,7 @@ function SessionChatInput({
       && !activeBot.harnessDisabled
       ? activeBot.id
       : undefined
+    const botComposerTopRef = useRef<HTMLDivElement>(null)
     const botComposerRowRef = useRef<HTMLDivElement>(null)
     const botActionsWrapRef = useRef<HTMLDivElement>(null)
     const botTrailingWrapRef = useRef<HTMLDivElement>(null)
@@ -703,8 +704,23 @@ function SessionChatInput({
     const prevBotComposerExpandedRef = useRef<boolean | null>(null)
     const prevBotComposerHeightRef = useRef<number | null>(null)
     const botComposerAnimatingRef = useRef(false)
+    const [botComposerTopContent, setBotComposerTopContent] = useState(false)
     const [botEditorMultiline, setBotEditorMultiline] = useState(false)
     const botEditorMultilineRef = useRef(false)
+    useLayoutEffect(() => {
+      if (!isBotDm) return
+      const el = botComposerTopRef.current
+      if (!el) return
+      const sync = () => {
+        const next = hasBotComposerTopContent(el)
+        setBotComposerTopContent((prev) => (prev === next ? prev : next))
+      }
+      sync()
+      if (typeof MutationObserver === 'undefined') return
+      const observer = new MutationObserver(sync)
+      observer.observe(el, { childList: true })
+      return () => observer.disconnect()
+    }, [isBotDm])
     useLayoutEffect(() => {
       botEditorMultilineRef.current = botEditorMultiline
     }, [botEditorMultiline])
@@ -767,7 +783,7 @@ function SessionChatInput({
       if (botTrailingWrapRef.current) ro.observe(botTrailingWrapRef.current)
       return () => ro.disconnect()
     }, [isBotDm, text])
-    const botComposerExpanded = isBotDm && (botEditorMultiline || text.includes('\n'))
+    const botComposerExpanded = isBotDm && (botComposerTopContent || botEditorMultiline || text.includes('\n'))
     useLayoutEffect(() => {
       if (!isBotDm) {
         prevBotComposerExpandedRef.current = null
@@ -2739,22 +2755,24 @@ function SessionChatInput({
           />
         )}
 
-        <SlotList name="chat.composer.dock.top" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null }} />
+        <div ref={botComposerTopRef}>
+          <SlotList name="chat.composer.dock.top" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null }} />
 
-        <BrowserAnnotationChips annotations={browserAnnotations} onRemove={removeBrowserAnnotation} onClear={clearBrowserAnnotations} />
+          <BrowserAnnotationChips annotations={browserAnnotations} onRemove={removeBrowserAnnotation} onClear={clearBrowserAnnotations} />
 
-        <ReplyCommentChips comments={replyComments} onOpen={requestReplyCommentEdit} onRemove={removeReplyComment} onClear={clearReplyComments} />
+          <ReplyCommentChips comments={replyComments} onOpen={requestReplyCommentEdit} onRemove={removeReplyComment} onClear={clearReplyComments} />
 
-        <McpAppContextAttachments />
+          <McpAppContextAttachments />
 
-        <ContextBar
-          contexts={miniAppContexts}
-          onToggle={toggleMiniAppContext}
-          onDismiss={clearMiniAppContext}
-          userSelections={userSelections}
-          onRemoveUserSelectionAt={removeUserSelectionAt}
-          onClearUserSelections={clearUserSelections}
-        />
+          <ContextBar
+            contexts={miniAppContexts}
+            onToggle={toggleMiniAppContext}
+            onDismiss={clearMiniAppContext}
+            userSelections={userSelections}
+            onRemoveUserSelectionAt={removeUserSelectionAt}
+            onClearUserSelections={clearUserSelections}
+          />
+        </div>
 
         {isBotDm ? (
           <div

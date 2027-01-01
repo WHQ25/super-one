@@ -36,6 +36,11 @@ export function measureInlineContentWidth(el: HTMLElement): number | null {
   return range.getBoundingClientRect().width
 }
 
+export function hasBotComposerTopContent(el: HTMLElement | null): boolean {
+  if (!el) return false
+  return el.childElementCount > 0 || Boolean(el.textContent?.trim())
+}
+
 export function resolveBotEditorMultiline({
   prev,
   text,

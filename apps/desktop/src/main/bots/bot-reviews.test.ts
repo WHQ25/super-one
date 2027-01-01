@@ -151,6 +151,16 @@ describe('Bot learning and release recovery', () => {
     expect(pending()).toEqual([])
   }, 15000)
 
+  it('keeps automatic reviews silent without changes and still answers manual reviews', async () => {
+    const { batch, page, send, prompts } = learningFixture()
+    const before = page()
+    await batch(5)
+    expect(prompts).toHaveLength(1)
+    expect(page()).toEqual(before)
+    await send('/learn')
+    expect(page()).toContain('Review completed without changes.')
+  }, 15000)
+
   it('retains a failed review batch and retries after a restart', async () => {
     const { prompts, pending, batch, control, host, start } = learningFixture()
     control.review = async () => {

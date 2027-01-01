@@ -489,18 +489,17 @@ export function createBotReviews(deps: {
           const drafts = changes.filter((item) => /^(actions|behaviors)\//.test(item.path))
           const notes = changes.filter((item) => !drafts.includes(item))
           const describe = (items: typeof changes) => items.map((c) => c.path + ' (' + c.change + ')').join(', ')
-          const summary =
-            [
-              verification?.passed === false ? 'Validation failed. Changes remain in draft.' : '',
-              verification?.passed && verification.hash === after
-                ? 'Deployed: ' + after.slice(0, 12)
-                : drafts.length
-                  ? 'Draft changed: ' + describe(drafts)
-                  : '',
-              notes.length ? 'Learned: ' + describe(notes) : '',
-            ]
-              .filter(Boolean)
-              .join('\n') || 'Review completed without changes.'
+          const summary = [
+            verification?.passed === false ? 'Validation failed. Changes remain in draft.' : '',
+            verification?.passed && verification.hash === after
+              ? 'Deployed: ' + after.slice(0, 12)
+              : drafts.length
+                ? 'Draft changed: ' + describe(drafts)
+                : '',
+            notes.length ? 'Learned: ' + describe(notes) : '',
+          ]
+            .filter(Boolean)
+            .join('\n')
           if (automatic && learningRecord(botId, keyForBatch)?.kind === 'publishing')
             throw new Error('Publication pending confirmation')
           if (verification?.passed === false && automatic)
@@ -509,9 +508,9 @@ export function createBotReviews(deps: {
             saveLearningRecord(botId, key, 'reviewed', { ...record, changes, after, verification })
             receipts.confirm(botId, receipt, after)
             if (notes.length) saveLearningRecord(botId, JSON.stringify(['notes', botId, id]), 'memory', { id, notes })
-            if (automatic) receipts.announce(botId, 'completed', summary)
+            if (automatic && summary) receipts.announce(botId, 'completed', summary)
           })()
-          return { sessionId: session.id, summary }
+          return { sessionId: session.id, summary: summary || 'Review completed without changes.' }
         } catch (error) {
           log.warn(
             '[bots] evolution review %s failed for %s: %s',

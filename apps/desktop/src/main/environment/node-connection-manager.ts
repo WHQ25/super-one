@@ -22,7 +22,7 @@ import {
 import { NodeCredentialStore, type NodeDeviceCredential } from './node-credential-store'
 import { NodeRpcClient, type NodeRoute } from './node-rpc-client'
 import type { ChannelCredential } from '@superone/runtime/server/secure-channel-client'
-import { MeshDesktopEnvironments } from './mesh-desktop-environments'
+import { MeshAgentEnvironments } from './mesh-agent-environments'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 
 export interface KnownEnvironmentRecord extends KnownEnvironment {
@@ -121,10 +121,10 @@ export class NodeConnectionManager {
   private readonly lives = new Map<string, LiveConnection>()
   private readonly known = new Map<string, KnownEnvironmentRecord>()
 
-  readonly meshDesktops: MeshDesktopEnvironments
+  readonly meshEnvironments: MeshAgentEnvironments
 
   constructor(private readonly opts: NodeConnectionManagerOptions) {
-    this.meshDesktops = new MeshDesktopEnvironments(opts.onSupervisorState)
+    this.meshEnvironments = new MeshAgentEnvironments(opts.onSupervisorState)
     for (const env of opts.loadKnownEnvironments?.() ?? []) {
       this.known.set(env.connectionId, env)
     }
@@ -132,19 +132,19 @@ export class NodeConnectionManager {
 
   listKnown(options?: { pairedOnly: boolean }): KnownEnvironmentRecord[] {
     const paired = [...this.known.values()]
-    return options?.pairedOnly ? paired : paired.concat(this.meshDesktops.records())
+    return options?.pairedOnly ? paired : paired.concat(this.meshEnvironments.records())
   }
 
   getGateway(environmentId: string): RemoteEnvironmentGateway | null {
     for (const [connectionId, live] of this.lives) {
       if (live.environmentId === environmentId || this.known.get(connectionId)?.environmentAliases?.includes(environmentId)) return live.gateway
     }
-    return this.meshDesktops.gateway(environmentId)
+    return this.meshEnvironments.gateway(environmentId)
   }
 
   /** Live RPC client for a connection (Host Action consumer, etc.). */
   getClient(connectionId: string) {
-    return this.lives.get(connectionId)?.client ?? this.meshDesktops.get(connectionId)?.live?.client ?? null
+    return this.lives.get(connectionId)?.client ?? this.meshEnvironments.get(connectionId)?.live?.client ?? null
   }
 
   /** RPC and identity of a connected environment, for device-mesh peer sync; null while not connected. */
@@ -179,14 +179,14 @@ export class NodeConnectionManager {
   /** Whether a connection currently has an open supervised socket. */
   isConnected(connectionId: string): boolean {
     const live = this.lives.get(connectionId)
-    if (!live) return this.meshDesktops.get(connectionId)?.live?.client.connected === true
+    if (!live) return this.meshEnvironments.get(connectionId)?.live?.client.connected === true
     return live.client.connected === true && live.supervisor.getSnapshot().state === 'connected'
   }
 
   /** How the live connection reaches its node; null while not connected. */
   getActivePath(connectionId: string): NodeLinkPath | null {
     if (!this.isConnected(connectionId)) return null
-    return this.lives.get(connectionId)?.route?.path ?? this.meshDesktops.get(connectionId)?.live?.client.tier ?? null
+    return this.lives.get(connectionId)?.route?.path ?? this.meshEnvironments.get(connectionId)?.live?.client.tier ?? null
   }
 
   /** Re-check a live connection now (e.g. its node just appeared on the LAN). */
@@ -198,7 +198,7 @@ export class NodeConnectionManager {
 
   getSupervisor(connectionId: string): SupervisorSnapshot | null {
     const live = this.lives.get(connectionId)
-    if (!live) return this.meshDesktops.get(connectionId)?.snapshot ?? null
+    if (!live) return this.meshEnvironments.get(connectionId)?.snapshot ?? null
     const snap = live.supervisor.getSnapshot()
     // Surface durable credential-disk lag through the same status path the UI uses.
     if (live.credentialDirty) {
@@ -277,7 +277,7 @@ export class NodeConnectionManager {
       updatedAt: Date.now(),
       baseUrl: credential.baseUrl,
     }
-    this.meshDesktops.paired(known)
+    this.meshEnvironments.paired(known)
     this.known.set(connectionId, known)
     this.opts.saveKnownEnvironment?.(known)
 
@@ -432,7 +432,7 @@ export class NodeConnectionManager {
   }
 
   disconnect(connectionId: string): void {
-    if (this.meshDesktops.get(connectionId)) return this.meshDesktops.disconnect(connectionId)
+    if (this.meshEnvironments.get(connectionId)) return this.meshEnvironments.disconnect(connectionId)
     const live = this.lives.get(connectionId)
     if (!live) return
     live.supervisor.dispose()
@@ -453,7 +453,7 @@ export class NodeConnectionManager {
    * administrator revokes it there.
    */
   forget(connectionId: string): void {
-    if (this.meshDesktops.get(connectionId)) return this.meshDesktops.disconnect(connectionId, true)
+    if (this.meshEnvironments.get(connectionId)) return this.meshEnvironments.disconnect(connectionId, true)
     this.disconnect(connectionId)
     this.opts.credentialStore.remove(connectionId)
     this.known.delete(connectionId)

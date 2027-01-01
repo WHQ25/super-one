@@ -1,35 +1,15 @@
-import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
-import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
-import { meshPeerReport } from '@superone/runtime/mesh/peer-links'
-import { meshStatus } from '@superone/runtime/mesh/store'
 import { createMeshMemberLinks, type MeshMemberLinks, type MeshMemberLinksOptions } from '@superone/runtime/mesh/member-links'
 import type { MemberLink } from '@superone/runtime/mesh/member-router'
 import { createMeshTargetWake, keepMeshWakeCancels, type MeshTargetLink, type MeshTargetWake } from '@superone/runtime/mesh/target-wake'
 import { getActiveMeshDomain, meshActiveDomain } from '../node-host/mesh-domain-ref'
-import { matchesMember, meshDescriptor } from './mesh-environment-client'
+import { meshAgentRoutes, type MeshAgentRoute } from './mesh-agent-routes'
 
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
-
-export interface MeshDesktop {
-  descriptor: ExecutionEnvironmentDescriptor
-  label: string
-}
-
-/** Only a desktop granting its own Agent can host projects here. Delegated tools stay tools. */
-function desktopOf(nodeHome: string, connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor | null): MeshDesktop | null {
-  if (!descriptor || !matchesMember(connection, descriptor)) return null
-  const key = connection.memberKey
-  const report = meshPeerReport(nodeHome, key)
-  if (!report?.granted.includes('agent') || !report.offered.includes('agent')) return null
-  if (!report.held.some(path => path.origin === key && path.chain.length === 1 && (path.capability === 'agent' || path.capability === '*'))) return null
-  const member = meshStatus(nodeHome).members?.find(row => row.key === key && row.environmentId === connection.environmentId)
-  return member?.kind === 'desktop' ? { descriptor: meshDescriptor(descriptor), label: member.name } : null
-}
 
 export interface DesktopMemberLinksOptions {
   /** Whether this desktop has a pairing with the environment: that member is reached over it and never dialed here. */
   paired(environmentId: string, memberKey: string): boolean
-  onDesktop?(connection: MeshMemberConnection, desktop: MeshDesktop | null): void
+  onEnvironment?(key: string, route: MeshAgentRoute | null): void
   /** This desktop's pairing with a member's environment, for a call it sends as that pairing's member; null while not connected. */
   pairing(environmentId: string): MeshTargetLink | null
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
@@ -73,10 +53,9 @@ export class DesktopMemberLinks {
       enabled,
       offered: () => getActiveMeshDomain()?.offered?.() ?? [],
       linked: skip,
-      onLink: (connection, descriptor) => {
-        const eligible = descriptor && enabled() && !skip({ key: connection.memberKey, environmentId: connection.environmentId })
-        this.options.onDesktop?.(connection, eligible ? desktopOf(nodeHome, connection, descriptor) : null)
-      },
+      onLink: this.options.onEnvironment
+        ? meshAgentRoutes(nodeHome, member => !enabled() || skip(member), this.options.onEnvironment)
+        : undefined,
       ...(this.options.routesOf ? { routesOf: this.options.routesOf } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
     })

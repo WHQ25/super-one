@@ -27,7 +27,7 @@ function localErrorBucket(label: string, message: string): EnvironmentBucket {
 }
 
 /**
- * Fills the multi-host catalog while the remote-nodes flag is on.
+ * Fills the multi-host catalog for paired and Mesh environments.
  * Offline, disconnected, and connecting nodes are not dialed. A newer load
  * ignores buckets from an older one. The list is not cleared at the start.
  */

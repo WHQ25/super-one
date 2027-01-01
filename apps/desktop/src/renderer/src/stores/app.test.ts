@@ -178,7 +178,7 @@ beforeEach(() => {
   resetEnvironmentListCache()
   resetStore()
   // Default off so host-switch tests must opt in explicitly (see describe below).
-  useAppStore.setState({ experimentalRemoteNodesEnabled: false })
+  useAppStore.setState({ experimentalRemoteNodesEnabled: false, experimentalMeshEnabled: false })
   useChatStore.setState(() => ({ activeProject: null, projectSessions: {} }))
 })
 
@@ -523,10 +523,23 @@ describe('selectProject', () => {
 })
 
 describe('setSelectedHostConnectionId', () => {
-  // Remote host selection is gated on this flag in the store; without it every
-  // setSelectedHostConnectionId('env-*') is forced back to 'local'.
   beforeEach(() => {
     useAppStore.setState({ experimentalRemoteNodesEnabled: true })
+  })
+
+  it('keeps Mesh selectable until both environment sources are off', async () => {
+    resetStore({ selectedHostConnectionId: 'local', currentFolder: null })
+    useAppStore.setState({ experimentalRemoteNodesEnabled: false, experimentalMeshEnabled: true })
+    mockEnvironment.listItems.mockResolvedValue([
+      { connectionId: 'mesh-build', state: 'connected', label: 'Build' },
+    ])
+    mockEnvironment.listProjects.mockResolvedValue([])
+    useAppStore.getState().setSelectedHostConnectionId('mesh-build')
+    await vi.waitFor(() => expect(useAppStore.getState().isSwitchingHostProject).toBe(false))
+    expect(useAppStore.getState().selectedHostConnectionId).toBe('mesh-build')
+    mockWindowApp.saveAppSettings.mockResolvedValueOnce({ experimentalMeshEnabled: false })
+    await useAppStore.getState().setExperimentalMeshEnabled(false)
+    expect(useAppStore.getState().selectedHostConnectionId).toBe('local')
   })
 
   it('does not dial a host the user disconnected', async () => {

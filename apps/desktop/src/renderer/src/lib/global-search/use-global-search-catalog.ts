@@ -5,7 +5,7 @@ import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote
 import { useAppStore } from '@/stores/app'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { getCachedEnvironmentItems, loadEnvironmentItems } from '@/lib/environment-list'
-import { connectionOf, environmentKindOf } from '@/lib/multi-host/environment-kind'
+import { connectionOf, environmentKindOf, remoteEnvironmentsEnabled } from '@/lib/multi-host/environment-kind'
 import type {
   GlobalSearchEnvironmentOption,
   GlobalSearchProjectOption,
@@ -27,9 +27,9 @@ export function useGlobalSearchCatalog(open: boolean): {
   const localLabel = isMac ? t('sidebar.thisMac') : t('sidebar.thisPc')
   const recentFolders = useAppStore((s) => s.recentFolders)
   const currentFolder = useAppStore((s) => s.currentFolder)
-  const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
+  const showEnvironments = useAppStore(remoteEnvironmentsEnabled)
   const multiHostBuckets = useMultiHostSidebarStore((s) => s.environments)
-  const hostsListed = open && experimentalRemoteNodesEnabled
+  const hostsListed = open && showEnvironments
   const [hostItems, setHostItems] = useState<EnvironmentListItem[]>(() => (
     hostsListed ? (getCachedEnvironmentItems() ?? []) : []
   ))
@@ -43,7 +43,7 @@ export function useGlobalSearchCatalog(open: boolean): {
   }
 
   useEffect(() => {
-    if (!open || !experimentalRemoteNodesEnabled) return
+    if (!open || !showEnvironments) return
     let cancelled = false
     void loadEnvironmentItems()
       .then((items) => {
@@ -58,7 +58,7 @@ export function useGlobalSearchCatalog(open: boolean): {
     return () => {
       cancelled = true
     }
-  }, [open, experimentalRemoteNodesEnabled])
+  }, [open, showEnvironments])
 
   const environments = useMemo<GlobalSearchEnvironmentOption[]>(() => {
     const byId = new Map<string, GlobalSearchEnvironmentOption>()
@@ -69,7 +69,7 @@ export function useGlobalSearchCatalog(open: boolean): {
       connected: true,
     })
 
-    if (experimentalRemoteNodesEnabled) {
+    if (showEnvironments) {
       for (const bucket of multiHostBuckets) {
         if (bucket.connectionId === 'local') {
           byId.set('local', {
@@ -100,17 +100,17 @@ export function useGlobalSearchCatalog(open: boolean): {
     }
 
     return [...byId.values()]
-  }, [localLabel, experimentalRemoteNodesEnabled, multiHostBuckets, hostItems])
+  }, [localLabel, showEnvironments, multiHostBuckets, hostItems])
 
   const missingConnectedIds = useMemo(() => {
-    if (!experimentalRemoteNodesEnabled) return ''
+    if (!showEnvironments) return ''
     const coveredConnections = new Set(multiHostBuckets.map((b) => b.connectionId))
     return environments
       .filter((env) => env.connectionId !== 'local' && env.connected && !coveredConnections.has(env.connectionId))
       .map((env) => env.connectionId)
       .sort()
       .join(',')
-  }, [experimentalRemoteNodesEnabled, multiHostBuckets, environments])
+  }, [showEnvironments, multiHostBuckets, environments])
 
   const fallbackKey = open ? missingConnectedIds : ''
   const [fallbackFor, setFallbackFor] = useState(fallbackKey)
@@ -167,7 +167,7 @@ export function useGlobalSearchCatalog(open: boolean): {
       })
     }
 
-    if (experimentalRemoteNodesEnabled) {
+    if (showEnvironments) {
       for (const bucket of multiHostBuckets) {
         const label = envLabels.get(bucket.connectionId) ?? bucket.label
         for (const checkout of bucket.checkouts) {
@@ -190,7 +190,7 @@ export function useGlobalSearchCatalog(open: boolean): {
     }
 
     return [...byPathKey.values()]
-  }, [environments, localLabel, recentFolders, experimentalRemoteNodesEnabled, multiHostBuckets, fallbackRemoteProjects])
+  }, [environments, localLabel, recentFolders, showEnvironments, multiHostBuckets, fallbackRemoteProjects])
 
   const currentProject = useMemo(() => {
     if (!currentFolder) return null

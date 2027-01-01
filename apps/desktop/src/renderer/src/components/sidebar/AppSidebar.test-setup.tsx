@@ -52,6 +52,7 @@ export const appState = {
   setOpenRoomId: vi.fn((roomId: string | null) => { appState.openRoomId = roomId; notifyApp() }),
   setSettingsTab: vi.fn(),
   experimentalRemoteNodesEnabled: false,
+  experimentalMeshEnabled: false,
   experimentalBotsEnabled: false,
 }
 
@@ -383,6 +384,7 @@ beforeEach(() => {
   appState.recentFolders = [{ name: 'project-a', path: '/project-a', addedAt: '2026-03-02T00:00:00.000Z' }]
   appState.selectedHostConnectionId = 'local'
   appState.experimentalRemoteNodesEnabled = false
+  appState.experimentalMeshEnabled = false
   appState.experimentalBotsEnabled = false
   mockBots.list.mockResolvedValue([])
   mockBots.searchMessages.mockResolvedValue([])

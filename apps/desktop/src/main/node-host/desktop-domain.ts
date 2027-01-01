@@ -339,7 +339,7 @@ export class DesktopDomain {
     return result
   }
 
-  openPhoneRoute(client: import('@superone/runtime/server').AuthenticatedClient) { return this.phonePorts.rpcRouter?.open(client) }
+  openMemberRoute(client: import('@superone/runtime/server').AuthenticatedClient) { return this.phonePorts.rpcRouter?.open(client) }
 
   /** A controller lost access (revoked, suspended, paused): its leases and draft grants end with it. */
   revokeClient(clientSessionId: string): void {

@@ -232,10 +232,10 @@ describe('a desktop\'s own links to members of its mesh', () => {
     expect(calls).toEqual([])
   })
 
-  it('leaves a headless member out of the desktop catalog', async () => {
+  it('includes a headless member granting Agent as a node', async () => {
     const { host, remotes } = await environment({ agent: true, kind: 'node' })
     await host.memberLinks.current()!.sync()
-    expect(await remotes()).toEqual([])
+    expect(await remotes()).toMatchObject([{ label: 'studio', meshOnly: true, installationProfile: 'manual' }])
   })
 
   it('dial a member it has no pairing with as itself, to tell it what it offers and to ask it to run a session\'s tools', async () => {

@@ -113,6 +113,10 @@ export class DesktopNodeHost {
       verifyDeviceProof: verifyPayload,
       dispatchRpc: domain.dispatchRpc,
       control: domain.leases,
+      // Never let an ordinary desktop pairing inherit this host's pairings.
+      openRoute: client => client.mesh === true && client.meshKind === 'desktop' && client.meshFingerprint
+        ? domain.openMemberRoute(client)
+        : undefined,
       // A paired controller already runs terminals here; see DESKTOP_NODE_CAPABILITIES.
       loopbackTunnel: { enabled: () => true },
       secureChannel: {

@@ -57,7 +57,7 @@ import { useScheduledSendsSync } from '@/hooks/useScheduledSendsSync'
 import { useDraftsStore } from '@/stores/drafts'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import type { EnvironmentConnection, SidebarSort } from '@/lib/multi-host/types'
-import { multiHostChromeVisible } from '@/lib/multi-host/environment-kind'
+import { multiHostChromeVisible, remoteEnvironmentsEnabled } from '@/lib/multi-host/environment-kind'
 import { checkoutToRecentFolder } from '@/lib/multi-host/checkout-folder'
 import { arrangeEnvironment } from '@/lib/multi-host/arrange-environments'
 import { refreshEnvironmentCheckouts } from '@/lib/multi-host/refresh-environment'
@@ -150,6 +150,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const hasDrafts = useDraftsStore(
     (s) => (s.byConnection[selectedHostConnectionId]?.length ?? 0) > 0,
   )
+  const showEnvironments = useAppStore(remoteEnvironmentsEnabled)
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
   const experimentalBotsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
   const bots = useBots(experimentalBotsEnabled)
@@ -260,8 +261,8 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const collapsedEnvironmentIds = useMultiHostSidebarStore((s) => s.settings.collapsedEnvironmentIds)
   const environments = useMultiHostSidebarStore((s) => s.environments)
   const sidebarFocus = useSidebarFocusStore((s) => s.target)
-  const multiHostChrome = multiHostChromeVisible(experimentalRemoteNodesEnabled, hostItems)
-  useLoadMultiHostCatalog(experimentalRemoteNodesEnabled)
+  const multiHostChrome = multiHostChromeVisible(showEnvironments, hostItems)
+  useLoadMultiHostCatalog(showEnvironments)
   const catalogFolders = useMemo(
     () => environments.flatMap((bucket) => bucket.checkouts.map((checkout) => checkoutToRecentFolder(checkout))),
     [environments],
@@ -289,15 +290,14 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const [pinnedCollapsed, togglePinnedCollapsed] = useSidebarSectionCollapsed('pinned')
   const [skipConfirm, setSkipConfirm] = useState(false)
 
-  // Environments for the host switcher (local + paired remotes).
-  // Skip listing remotes when the experiment is off.
-  const [hostItemsFor, setHostItemsFor] = useState(experimentalRemoteNodesEnabled)
-  if (hostItemsFor !== experimentalRemoteNodesEnabled) {
-    setHostItemsFor(experimentalRemoteNodesEnabled)
-    if (!experimentalRemoteNodesEnabled) setHostItems([])
+  // The host switcher includes paired and Mesh environments.
+  const [hostItemsFor, setHostItemsFor] = useState(showEnvironments)
+  if (hostItemsFor !== showEnvironments) {
+    setHostItemsFor(showEnvironments)
+    if (!showEnvironments) setHostItems([])
   }
   useEffect(() => {
-    if (!experimentalRemoteNodesEnabled) return
+    if (!showEnvironments) return
     let cancelled = false
     const refresh = () => {
       void loadEnvironmentItems().then((items) => {
@@ -312,14 +312,14 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       cancelled = true
       unsub()
     }
-  }, [experimentalRemoteNodesEnabled])
+  }, [showEnvironments])
 
-  // Force local host when the experiment is disabled.
+  // Reset only when both sources are disabled.
   useEffect(() => {
-    if (!experimentalRemoteNodesEnabled && selectedHostConnectionId !== 'local') {
+    if (!showEnvironments && selectedHostConnectionId !== 'local') {
       setSelectedHostConnectionId('local')
     }
-  }, [experimentalRemoteNodesEnabled, selectedHostConnectionId, setSelectedHostConnectionId])
+  }, [showEnvironments, selectedHostConnectionId, setSelectedHostConnectionId])
 
   const refreshHostProjects = useCallback(() => {
     if (selectedHostConnectionId === 'local' || hostProjectsLoading) return
@@ -532,10 +532,10 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
 
   const remoteHosts = useMemo(
     () =>
-      experimentalRemoteNodesEnabled
+      showEnvironments
         ? hostItems.filter((h) => h.kind === 'remote')
         : [],
-    [hostItems, experimentalRemoteNodesEnabled],
+    [hostItems, showEnvironments],
   )
 
   // Keep the node on the desktop's version without asking. Releases are
@@ -544,6 +544,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   // its user turned that off. Either restart continues the sessions running
   // there. The install shows on the environment row; a toast reports the outcome.
   useEffect(() => {
+    if (!experimentalRemoteNodesEnabled) return
     for (const host of remoteHosts) {
       const upgrade = host.nodeUpgrade
       if (!upgrade) continue
@@ -601,7 +602,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         }
       })()
     }
-  }, [remoteHosts, t, refreshHostProjectsRaw])
+  }, [experimentalRemoteNodesEnabled, remoteHosts, t, refreshHostProjectsRaw])
 
   const selectedHostLabel = useMemo(() => {
     if (selectedHostConnectionId === 'local') return localHostLabel

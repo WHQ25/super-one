@@ -48,7 +48,7 @@ export function phoneClient(link: Pick<PhoneLink, 'deviceId' | 'keyId'>): Authen
 export function openPhoneConnection(domain: DesktopDomain, link: PhoneLink): PhoneConnection {
   const wire = createFramedWire({ write: link.write, buffered: link.buffered })
   const client = phoneClient(link)
-  const routed = domain.openPhoneRoute(client)
+  const routed = domain.openMemberRoute(client)
   const rpc = createConnectionRpc<RpcContext>({
     identity: domain.identity,
     client,

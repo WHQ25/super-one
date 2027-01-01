@@ -18,6 +18,19 @@ describe('AppSidebar interactions', () => {
     expect(actions?.querySelector('.lucide-search')).not.toBeNull()
   })
 
+  it('loads shared Mesh projects with the remote nodes experiment off', async () => {
+    appState.experimentalMeshEnabled = true
+    mockEnvironment.listItems.mockResolvedValue([
+      { connectionId: 'mesh-server', kind: 'remote', state: 'connected', meshOnly: true, label: 'Build server' },
+    ])
+    mockEnvironment.listProjects.mockImplementation(async id => id === 'mesh-server'
+      ? [{ projectId: 'build', path: '/work/mesh-app', name: 'mesh-app', lastActiveAt: 1 }]
+      : [])
+    const { AppSidebar } = await import('./AppSidebar')
+    render(<AppSidebar />)
+    expect(await screen.findByText('mesh-app')).toBeInTheDocument()
+  })
+
   it('expands a remote project folder without focusing a session', async () => {
     appState.currentFolder = null
     appState.recentFolders = []

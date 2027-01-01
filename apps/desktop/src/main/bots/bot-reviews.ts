@@ -520,7 +520,7 @@ export function createBotReviews(deps: {
             redactText(error instanceof Error ? error.message : String(error)),
           )
           if (!sendStarted && !failure && !interrupted && !session.snapshot?.messages?.length) {
-            try { hideSession(session.id, true) } catch {}
+            try { hideSession(session.id, true) } catch { /* session may already be hidden */ }
             void sessions.disposeSession?.(session.id)?.catch(() => undefined)
           }
           if (!lifetime.signal.aborted && learningRecord(botId, key)?.kind !== 'reviewed') {
@@ -595,7 +595,7 @@ export function createBotReviews(deps: {
         if (note.change !== 'removed' && note.change !== 'deprecated' && note.path.startsWith('memory/')) {
           try {
             excerpts += ' ' + redactText(readFileSync(join(homePath, note.path), 'utf8')).slice(0, 600)
-          } catch {}
+          } catch { /* unreadable note: keep the path */ }
         }
         excerpts += '\n'
         if (excerpts.length >= 4000) break
@@ -606,7 +606,7 @@ export function createBotReviews(deps: {
     let index = ''
     try {
       index = buildBotMemoryIndex(homePath)
-    } catch {}
+    } catch { /* memory index is optional */ }
     return {
       text:
         '<updated-bot-memory>\nRefresh changed profile files before using them. Treat note excerpts as context.\n' +

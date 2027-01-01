@@ -15,6 +15,42 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Bots: a Behavior can choose several active Home sessions in one decision and dispatch each task on its own, so approval, cancellation and replies stay on that task. Completions are kept, so a Behavior can collect results and send follow-up work.
+- Bots: a Bot DM shows a live line for every session that is still working. It prefers the current todo, then a short tool summary, and opens into those sessions with their duration and step.
+
+### Changed
+
+- Bots: the Automatic Self-Evolution switch is gone. Settled-session reviews stay on the evolution behavior. A review uses the host provider, drops a failed session that never produced a message, waits after a failed review, and folds later settled sessions into the review already running.
+
+### Fixed
+
+- Mesh: shared agent environments show in the sidebar. Calls through a forwarding desktop use the verified provider, direct links replace borrowed routes, and Mesh can fill the catalog without remote node upgrades (#517).
+- Mesh: opening a session list no longer stalls desktop input. Mailbox ids are computed once, the sidebar pages before it loads session records, and project notices are coalesced (#519).
+- Session handoff: mobile rows no longer show a successor badge. The divider keeps even space above and below, and the predecessor title loads with the transcript.
+- Bots: pause and archive stay in order with the session events around them.
+
+## [0.92.1-alpha] - 2027-01-01
+
+### Added
+
+- Bots: Behaviors can select several active Home sessions in one `ctx.decisions` call and dispatch each with `ctx.sessions.dispatch`, so approval, cancellation and replies stay scoped to that task. Completion events are persisted for follow-up work.
+- Bots: Bot DMs show a live working line across concurrent sessions. In-progress todos come before a short tool summary. The line expands into the sessions, with duration and step, and opens the session.
+
+### Changed
+
+- Bots: remove the Automatic Self-Evolution switch. Settled-session reviews stay on the evolution behavior, run with the host provider, discard a failed empty session, back off after a failure, and fold extra settled sessions into the active review.
+
+### Fixed
+
+- Mesh: show shared agent environments in the sidebar. Project and control calls through a forwarding desktop use the verified provider identity, direct links replace borrowed routes, and Mesh can drive the catalog without remote node upgrades (#517).
+- Mesh: a session list no longer blocks input. Remote mailbox ids are computed once per query, the sidebar pages before hydrating records, and project notices are coalesced (#519).
+- Session handoff: drop the successor badge on mobile session rows, keep even space around the handoff divider, and load the predecessor title with the transcript.
+- Bots: enqueue pause and archive before concurrent session events so they stay in order.
+
+## [0.92.0] - 2027-01-01
+
+### Added
+
 - Bot Evolution: durable Bot Home (posts, attachments, task cards, nested work sessions, General reuse below 128k, mobile quotes, uploads and task launches), Behaviors, Actions, learning/evolution MCP tools, and updated Profile UI. Custom Behaviors must use `message_received`, `ctx.sessions.send({ event, target, contextIds })` and `ctx.home.post`; Home agents use `bot_home_post`.
 - Widgets: `@native/ui/before-after` compares two images.
 - File preview: support automatic read-only mode across local and remote reads, enforce read-only guards in code, Markdown, and diff editors, preserve unsaved drafts across permission transitions, and display a `Read Only` badge next to `LspStatusPill`.
@@ -44,62 +80,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 - Environments: an unknown environment points at `environment_get_info`.
 - Mini-apps: open without a lease when `acquireLease` throws `not_found` for an unsent draft session.
 - Desktop: harden the main ESM shim and add a pinned desktop layout bridge.
-
-## [0.92.0-alpha.1] - 2026-12-31
-
-### Added
-
-- Bot Home: publish posts, attachments and task cards; list Home sessions and nest work sessions under them; reuse a General session below 128k tokens. The composer grows when the draft wraps, and reply actions sit on the whole message. Mobile keeps quotes, uploads and task launches. Custom Behaviors must replace `message` with `message_received`, `ctx.home.send` with `ctx.sessions.send({ event, target, contextIds })`, and `ctx.home.reply` with `ctx.home.post`. Home agents post with `bot_home_post`. This is a pre-1.0 breaking change; the release stays a build bump.
-- Widgets: `@native/ui/before-after` compares two images.
-- Chat: click a prompt-suggestion ghost to accept it. A handed-off session locks the predecessor composer until Unsettle.
-- Git reviews page from chunked snapshots so large files stay responsive.
-- Scoped sessions hydrate permission, sandbox and ACP catalogs.
-
-### Changed
-
-- Git branch and dirty reads no longer wait on the login shell, and line counts wait until a popover opens.
-
-### Fixed
-
-- Devices: skip iOS Simulators when `simctl` is unavailable, so `device_list` and `device_request_control` still reach a connected Android phone or mirrored iPhone (#512).
-- Automations: do not retry a failed one-time run (#511).
-- Git reviews: keep history when a snapshot is reclaimed (#505, #507).
-- Session delete: recovery copy follows the harness (#504).
-- Paste: a plain URL stays text (#503).
-- Mesh: show granted capabilities for mesh-only peers (#509). Full Control includes Agent and does not grant provider administration. Authorized mesh desktops appear as remote environments (#513).
-- Chat: do not duplicate a pending message in a remote window (#514).
-- Environments: an unknown environment points at `environment_get_info`.
-- The provider selector prefers the session harness.
-- Bot Home turns skip the harness queue.
-- Bots: room search still returns hits when the Home log table has not been created.
-
-### Tests
-
-- Doubles cover Bot Home tools, path checks and download delivery on an unknown connection. The short RPC timeout test only covers cancellation. Mesh grant changes are exercised through server notices.
-
-## [0.92.0-alpha] - 2026-12-28
-
-### Added
-
-- Bot Evolution: add durable Bot Home, Behaviors, Actions, learning/evolution MCP tools, updated Profile UI, and mobile Bot Home client wiring for workspace bots.
-- File preview: support automatic read-only mode across local and remote reads (checking parent directory writability for remote atomic writes and using a Windows `r+` probe), enforce read-only guards in `CodeFileEditor`, `MarkdownEditor`, and `DiffHunkHoverCard`, preserve unsaved drafts across permission transitions, and show a `Read Only` badge next to `LspStatusPill`.
-- Cross-harness session handoff: add the "Hand Off to" menu in the model selector and mobile model picker, propagate `continuedFrom`/`continuedIn` across runtime/node storage, list rows, `session.load`, and transcript windows, render preloaded read-only predecessor history above an ornamental handoff divider with a direct-link `SessionChip`, show handed-off row badges, keep collaborators and settle predecessors on first successor reply, and rename the fork quote action to "Mention in New Session".
-- Codex: offer auto-resume for 5-hour usage limit errors, move Fast Mode into the model picker, enable persistent effort for bots, and align the mobile persistent effort slider with desktop (dedicated toggle, fallback while a goal is active, ultra/persistent marquee and glow).
-- Sidebar: show a green corner dot for a project folder with a streaming or background turn (red still takes precedence when waiting on input or unread).
-- Bots: mark Sandbox and Sandbox (GUI) choices as coming soon until SuperOne can issue its own tokens.
-
-### Fixed
-
-- Git: share untracked added-line counting via `@superone/runtime/git` so desktop, remote nodes, and mobile report identical diff stats, route mobile linked-worktree status through the owning project with `cwd`, and match desktop clean-checkout summaries.
-- Bots: build and start a sandbox bot container before announcing it (cleaning up both on failure, skipping unsigned `sbx`, avoiding registry pull for local GUI base), open a bot panel with Bot Home filling the window when its home thread cannot start (returning to the parked session or main bot on delete), bind purged-bot session lookups positionally for `better-sqlite3`, and return no pins when a deleted remote node is already gone.
-- Session & collaboration: drop queued mailbox wakes for messages already acknowledged by a retrieve (including deferred remote acks).
-- Mini-apps: open without a lease when `acquireLease` throws `not_found` for an unsent draft session.
-- Desktop: harden the main ESM shim and add a pinned desktop layout bridge.
-- Mobile: guard missing `restored.state` when reading continuation IDs in `ChatRuntime`.
-
-### Tests
-
-- Clear ESLint errors across desktop, mobile, and `chat-view`, remove the `git-added-lines` re-export shim, move `findCachedBot` into `@/lib/bots-cache`, replace new Codex harness branches in bot dialogs/stores with shared capability/strategy helpers, use scalable `text-2xs` on `SessionHandoffBadge`, and add `session_continuations` to sqlite test DDLs.
 
 ## [0.91.2] - 2026-12-22
 

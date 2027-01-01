@@ -588,6 +588,7 @@ interface AppAPI extends WindowLayoutAPI {
   /** Node surface controller desktops run tasks through; it runs while one is paired. */
   getNodeHostStatus(): Promise<NodeHostStatus>
   /** Roster, grants, and dictation choices. Empty while experimental mesh is off. */
+  refreshMeshDevices(memberKey?: string): Promise<import('@superone/shared/mesh/devices-view').MeshRefreshResult[]>
   getMeshDevicesView(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   createMesh(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   /** Leave the active mesh alone, or with the members this desktop carried in. */

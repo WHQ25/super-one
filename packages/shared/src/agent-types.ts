@@ -5135,6 +5135,7 @@ export const AgentIpcChannels = {
    */
   NODE_HOST_STATUS: 'nodeHost:status',
   /** Devices screen snapshot. Empty unless experimental mesh is on. */
+  MESH_REFRESH_DEVICES: 'mesh:refreshDevices',
   MESH_DEVICES_VIEW: 'mesh:devicesView',
   MESH_CREATE: 'mesh:create',
   MESH_LEAVE: 'mesh:leave',

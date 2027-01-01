@@ -55,6 +55,7 @@ beforeEach(() => {
   })
   Object.assign(window.app, {
     platform: 'darwin',
+    refreshMeshDevices: vi.fn().mockResolvedValue([]),
     getMeshDevicesView: vi.fn().mockResolvedValue(BASE_MESH),
     createMesh: vi.fn().mockResolvedValue(BASE_MESH),
     leaveMesh: vi.fn().mockResolvedValue({ inMesh: false, roster: [], grants: [], dictation: [] }),
@@ -105,6 +106,31 @@ afterEach(() => {
 })
 
 describe('UnifiedMeshRemotePage', () => {
+  it('disables refresh during a request and allows another attempt after an error', async () => {
+    const user = userEvent.setup()
+    let reject!: (err: Error) => void
+    vi.mocked(window.app.refreshMeshDevices).mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByRole('button', { name: 'Refresh Devices' }))
+    expect(await screen.findByRole('button', { name: 'Refreshing devices…' })).toBeDisabled()
+    reject(new Error('Unavailable'))
+    await user.click(await screen.findByRole('button', { name: 'Refresh Devices' }))
+    expect(window.app.refreshMeshDevices).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes even with no other device visible and can retry a single discovered member', async () => {
+    const user = userEvent.setup()
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValueOnce({ ...BASE_MESH, roster: BASE_MESH.roster.slice(0, 1) })
+    render(<UnifiedMeshRemotePage />)
+    await screen.findByText('My Mac')
+    expect(screen.queryByText('Mac Studio')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Refresh Devices' }))
+    expect(window.app.refreshMeshDevices).toHaveBeenCalledWith(undefined)
+    await user.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByRole('button', { name: 'Reconnect' }))
+    expect(window.app.refreshMeshDevices).toHaveBeenLastCalledWith(STUDIO_KEY)
+  })
+
   it('adds a desktop with a shareable link and the code shown apart', async () => {
     const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)

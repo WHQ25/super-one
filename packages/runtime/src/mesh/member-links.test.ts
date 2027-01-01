@@ -702,6 +702,75 @@ describe('members that dial each other', () => {
     expect(provider.server.connectedClients()).toEqual([])
   }, 30_000)
 
+  it.each(['automatic', 'all', 'one'])('recovers after rejoining when only the listener catches up (%s)', async (mode) => {
+    const { O, D, B } = mesh('O', 'D', 'B')
+    removeMeshMember(O.home, { key: B.key, epoch: 1 })
+    installMeshDocument(D.home, readMeshDocument(O.home)!)
+    addMeshMember(O.home, {
+      key: B.key, publicKey: Buffer.from(rawPublicKeyFromPem(B.identity.publicKeyPem)).toString('hex'),
+      environmentId: B.environmentId, name: B.name, kind: 'node',
+    })
+    installMeshDocument(B.home, readMeshDocument(O.home)!)
+    const hash = meshStatus(B.home).rosterHash
+    await node(D)
+    const logs: string[] = []
+    const links = createMeshMemberLinks({
+      nodeHome: B.home, enabled: () => true, offered: () => ['agent'], routesOf: direct,
+      log: { info: () => {}, warn: (message) => logs.push(message) },
+    })
+    closers.push(() => links.stop())
+    await links.sync()
+    expect(logs[0]).toContain('does not take this device: removed')
+    installMeshDocument(D.home, readMeshDocument(O.home)!)
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    await links.sync()
+    expect(opens).toBe(1)
+    if (mode === 'automatic') {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
+      try { await links.sync() } finally { clock.mockRestore() }
+    } else {
+      const key = mode === 'one' ? D.key : undefined
+      await Promise.all([links.refresh(key), links.refresh(key)])
+    }
+    expect(meshStatus(B.home).rosterHash).toBe(hash)
+    expect(linked(links, D)).toBe(true)
+    expect(opens).toBe(2)
+  }, 30_000)
+
+  it('uses routes learned during refresh and reports members still missing a route', async () => {
+    const { D, E, B, F } = mesh('D', 'E', 'B', 'F')
+    await node(D)
+    await node(E)
+    grant(D, B, [{ capability: 'agent' }])
+    grant(E, B, [{ capability: 'agent' }])
+    const links = createMeshMemberLinks({
+      nodeHome: B.home, enabled: () => true, offered: () => ['agent'],
+      routesOf: member => member.key === E.key && !holds(B, D).length ? [] : direct(member),
+    })
+    closers.push(() => links.stop())
+    const results = await links.refresh()
+    expect(results).toContainEqual({ key: E.key, name: 'E', status: 'connected' })
+    expect(results).toContainEqual({ key: F.key, name: 'F', status: 'noRoute' })
+  }, 30_000)
+
+  it('limits a manual retry to its target and reuses an established link', async () => {
+    const { D, E, B } = mesh('D', 'E', 'B')
+    await node(D)
+    await node(E)
+    grant(D, B, [{ capability: 'agent' }])
+    const links = createMeshMemberLinks({
+      nodeHome: B.home, enabled: () => true, offered: () => ['agent'], routesOf: direct,
+    })
+    closers.push(() => links.stop())
+    await links.sync()
+    const initial = opens
+    expect(await links.refresh(D.key)).toEqual([{ key: D.key, name: 'D', status: 'connected' }])
+    expect(opens).toBe(initial)
+    expect(await links.refresh(E.key)).toEqual([{ key: E.key, name: 'E', status: 'noGrants' }])
+    expect(opens).toBe(initial + 1)
+    expect(linked(links, D)).toBe(true)
+  }, 30_000)
+
   it('stops dialing a member that no longer takes it, until its own roster changes', async () => {
     const { D, B } = mesh('D', 'B')
     await node(D)
@@ -729,6 +798,13 @@ describe('members that dial each other', () => {
     expect(logs).toEqual([expect.stringContaining('does not take this device: removed')])
     expect(linked(links, D)).toBe(false)
     // What D passed is set aside, not reachable.
+    expect(holds(B, D)).toEqual([])
+    // A manual retry must authenticate again. Repeated clicks must not flood the listener.
+    expect(await links.refresh(D.key)).toEqual([{ key: D.key, name: 'D', status: 'refused' }])
+    await links.refresh(D.key)
+    await links.sync()
+    expect(dials).toBe(2)
+    expect(linked(links, D)).toBe(false)
     expect(holds(B, D)).toEqual([])
   }, 30_000)
 

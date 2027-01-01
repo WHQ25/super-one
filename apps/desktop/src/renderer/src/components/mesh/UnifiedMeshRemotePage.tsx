@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AlertTriangle, Download, LayoutGrid, Orbit, Plus } from 'lucide-react'
+import { AlertTriangle, Download, LayoutGrid, Orbit, Plus, RefreshCw } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import type { NodeHostController, PairedDevice } from '@superone/shared/agent-types'
 import type { MeshDevicesSnapshot, MeshJoinInput, MeshLeaveMode, MeshLeavePreview } from '@superone/shared/mesh/devices-view'
@@ -55,6 +55,7 @@ export function UnifiedMeshRemotePage() {
   const [controllers, setControllers] = useState<NodeHostController[]>([])
   const [environments, setEnvironments] = useState<EnvironmentListItem[]>([])
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const [admitState, setAdmitState] = useState<MeshAdmitDialogState>({ step: 'idle' })
@@ -142,6 +143,26 @@ export function UnifiedMeshRemotePage() {
       setBusy(false)
     }
   }, [t])
+
+  const refreshDevices = async (memberKey?: string) => {
+    if (refreshing || busy) return
+    setRefreshing(true)
+    try {
+      const results = await window.app.refreshMeshDevices(memberKey)
+      await refreshAll(true)
+      const description = results.map(({ key, name, status }) => (
+        <div key={key} className="break-words">{name} · {t(`settings.remote.mesh.status.${status}`)}</div>
+      ))
+      const notify = results.some(({ status }) => ['noRoute', 'failed', 'refused'].includes(status)) ? toast.warning : toast.info
+      notify(t('settings.remote.mesh.status.checked', { time: new Date().toLocaleTimeString() }), {
+        description: results.length ? <div className="max-h-48 overflow-y-auto">{description}</div> : t('settings.remote.mesh.status.empty'),
+      })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const openAdmitDialog = useCallback(async (kind: MeshAdmitKind) => {
     setAdmitKind(kind)
@@ -277,6 +298,20 @@ export function UnifiedMeshRemotePage() {
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
+          {mesh.inMesh && (
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-8 shrink-0"
+              disabled={busy || refreshing}
+              aria-busy={refreshing}
+              aria-label={t(refreshing ? 'settings.remote.mesh.status.refreshing' : 'settings.remote.mesh.status.refreshDevices')}
+              title={t('settings.remote.mesh.status.refreshDevices')}
+              onClick={() => void refreshDevices()}
+            >
+              <RefreshCw className={refreshing ? 'size-3.5 animate-spin' : 'size-3.5'} />
+            </Button>
+          )}
           <div className="flex items-center rounded-lg border border-border/75 bg-background/88 p-0.5 shadow-xs backdrop-blur-md">
             <button
               type="button"
@@ -360,7 +395,8 @@ export function UnifiedMeshRemotePage() {
         mesh={mesh}
         controlAllowed={controlAllowed}
         localHarnessIds={localHarnessIds}
-        busy={busy}
+        busy={busy || refreshing}
+        onReconnect={(key) => void refreshDevices(key)}
         onClose={() => setSelectedNodeId(null)}
         actions={{
           onCreateMesh: () => void runMeshAction(() => window.app.createMesh()),

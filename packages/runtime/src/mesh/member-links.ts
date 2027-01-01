@@ -1,3 +1,4 @@
+import type { MeshRefreshResult } from '@superone/shared/mesh/devices-view'
 import WebSocket from 'ws'
 import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { loadOrCreateIdentity } from '../server/identity'
@@ -196,6 +197,8 @@ export interface MeshMemberLinks {
   knows(environmentId: string): boolean
   /** Look at every member now: dial, exchange, close what is no longer wanted. */
   sync(): Promise<void>
+  /** Recheck routes and offers without discarding live links or changing grants. */
+  refresh(memberKey?: string): Promise<MeshRefreshResult[]>
   stop(): void
 }
 
@@ -205,8 +208,9 @@ interface MemberState {
   connection: MeshMemberConnection | null
   link: MemberLink | null
   dialing: Promise<void> | null
-  /** Roster hash at which the member's listener answered that this device was removed; nothing is tried until it changes. */
-  refusedAt: string | null
+  removal: { hash: string; attempts: number; retryAt: number } | null
+  lastRefresh: number
+  outcome: MeshRefreshResult['status']
   failures: number
   retryAt: number
   /** What this device last told the member it offers it; a member that passes nothing back is told again only when this changes. */
@@ -267,7 +271,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     if (!state) {
       state = {
         key: member.key, environmentId: member.environmentId, connection: null, link: null, dialing: null,
-        refusedAt: null, failures: 0, retryAt: 0, announced: null, announcedAt: 0, measured: new Map(), probes: new Map(),
+        removal: null, lastRefresh: -Infinity, outcome: 'failed', failures: 0, retryAt: 0, announced: null, announcedAt: 0, measured: new Map(), probes: new Map(),
         exchanging: null, revokedCloses: 0,
       }
       states.set(member.key, state)
@@ -331,14 +335,27 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       },
     })
     if (state.connection === connection) publishLink(connection)
+    state.outcome = holdsFrom(state.key) ? 'connected' : 'noGrants'
     state.announced = offers
     state.announcedAt = Date.now()
   }
 
   const failed = (state: MemberState, err: unknown) => {
-    // Only a removal is final for this roster. A listener that does not know this device yet was just
-    // handed its roster, and a suspension lifts without a roster record: those are tried again.
-    if (refusedBy(err) === 'removed') state.refusedAt = meshStatus(nodeHome).rosterHash ?? ''
+    const refusal = refusedBy(err)
+    state.outcome = refusal ? 'refused' : 'failed'
+    // After readmission the listener may still have our previous removal. Give it
+    // three chances to catch up, then stay quiet until a roster change or user retry.
+    if (refusal === 'removed') {
+      const status = meshStatus(nodeHome)
+      const hash = status.rosterHash ?? ''
+      const attempts = (state.removal?.hash === hash ? state.removal.attempts : 0) + 1
+      const epoch = status.members?.find(member => member.key === self())?.epoch ?? 0
+      const delay = epoch > 1 && attempts <= 3 ? 60_000 * 2 ** (attempts - 1) : Infinity
+      state.removal = { hash, attempts, retryAt: Date.now() + delay }
+      if (Number.isFinite(delay)) schedule(delay)
+    } else {
+      state.removal = null
+    }
     state.failures += 1
     state.retryAt = Date.now() + Math.min(RETRY_BASE_MS * 2 ** (state.failures - 1), RETRY_MAX_MS)
     // Nothing this member passed can be reached without a link to it, unless it is reached another way.
@@ -449,7 +466,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
         }
         if (stopped || connection.closed) return connection.close()
         state.retryAt = 0
-        state.refusedAt = null
+        state.removal = null
         if (!holdsFrom(state.key)) {
           // Told; nothing is held from it, so there is nothing to call over a connection to it. This device
           // closed it, and dials again only when it has something new to tell.
@@ -466,7 +483,10 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     }
   })()
 
+  let pendingRefresh = new Set<string>()
   const pass = async () => {
+    const requested = pendingRefresh
+    pendingRefresh = new Set()
     const status = roster()
     if (!status) {
       for (const state of states.values()) drop(state)
@@ -483,21 +503,27 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     const now = Date.now()
     await Promise.all([...members.values()].map(async (member) => {
       if (member.kind === 'phone') return
+      const manual = requested.has(member.key)
+      if (requested.size && !manual) return
       const state = stateOf(member)
       if (options.linked?.(member)) {
+        state.outcome = 'managed'
         // Reached another way: a link dialed before that is closed, and what is held over the other way stays.
         if (state.connection) drop(state)
         return
       }
       const every = orderMemberRoutes(routesOf(member, status.members!), state.measured)
       // A listener address that did not answer is left alone until its turn comes again.
-      const due = every.filter((route) => route.relayLegs > 0 || now >= (state.probes.get(route.id)?.retryAt ?? 0))
+      const due = manual ? every : every.filter((route) => route.relayLegs > 0 || now >= (state.probes.get(route.id)?.retryAt ?? 0))
       if (state.connection && !state.connection.closed) {
         // What it passes was set aside when another connection of it closed, a pairing it had here. This link
         // to it is up, so it is asked again: what it still passes is held again, and the rest is let go.
-        if (meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === state.key)) {
+        if (manual || meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === state.key)) {
           const connection = state.connection
-          await exchange(state, connection).catch(() => { if (state.connection === connection) drop(state) })
+          await exchange(state, connection).catch(() => {
+            state.outcome = 'failed'
+            if (state.connection === connection) drop(state)
+          })
           if (!state.connection || state.connection.closed) return
         }
         const legs = state.connection.relayLegs
@@ -507,15 +533,28 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       }
       // With no other way to the member, its listeners are tried as often as the member is.
       const routes = due.length > 0 ? due : every
-      if (routes.length === 0) return
-      if (state.refusedAt !== null && state.refusedAt === (status.rosterHash ?? '')) return
-      // Looked at before its turn: it is looked at again when that comes, not at the next round.
-      if (now < state.retryAt) return schedule(state.retryAt - now)
-      const wanted = holdsFrom(member.key)
+      if (routes.length === 0) {
+        state.outcome = 'noRoute'
+        return
+      }
+      if (!manual && state.removal?.hash === (status.rosterHash ?? '') && now < state.removal.retryAt) return
+      if (!manual && now < state.retryAt) return schedule(state.retryAt - now)
+      const wanted = manual || state.removal !== null || holdsFrom(member.key)
         || state.announced !== offersTo(member.key)
         || now - state.announcedAt >= REANNOUNCE_MS
       if (wanted) await dial(state, member, routes)
     }))
+    // An exchange above may have supplied the first route to another requested
+    // member. Resolve it before reporting "no route", without redialing failures.
+    if (requested.size && !stopped) {
+      const current = roster()?.members ?? []
+      await Promise.all(current.map(async member => {
+        const state = states.get(member.key)
+        if (!requested.has(member.key) || state?.outcome !== 'noRoute' || options.linked?.(member)) return
+        const routes = orderMemberRoutes(routesOf(member, current), state.measured)
+        if (routes.length) await dial(state, member, routes)
+      }))
+    }
   }
 
   const sync = (): Promise<void> => {
@@ -580,6 +619,23 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       return status.members!.some((member) => member.environmentId === environmentId && member.key !== me)
     },
     sync,
+    async refresh(memberKey) {
+      const members = roster()?.members
+      if (!members) return []
+      const me = self()
+      const targets = members.filter(member =>
+        member.kind !== 'phone' && member.key !== me && (memberKey === undefined || memberKey === member.key))
+      const now = Date.now()
+      for (const member of targets) {
+        const state = stateOf(member)
+        if (now - state.lastRefresh < 2_000) continue
+        state.lastRefresh = now
+        pendingRefresh.add(member.key)
+      }
+      if (pendingRefresh.size) await sync()
+      else if (running) await running
+      return targets.map(({ key, name }) => ({ key, name, status: states.get(key)?.outcome ?? 'failed' }))
+    },
     stop() {
       stopped = true
       stopWatch()

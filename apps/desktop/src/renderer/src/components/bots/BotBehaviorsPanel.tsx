@@ -9,7 +9,6 @@ import {
   GitCommitHorizontal,
   Loader2,
   Rocket,
-  Trash2,
   Waypoints,
   X,
   Zap,
@@ -45,6 +44,14 @@ import { HighlightedCodeBlock } from '@/components/chat/markdown/CodeBlock'
 import { codePlugin } from '@/components/chat/markdown/code-plugins'
 import { BehaviorCodeCard } from './BehaviorCodeCard'
 import { behaviorStatusDotClass } from './BehaviorDryRunTrace'
+import {
+  BehaviorNodeMetadataBadges,
+  BehaviorRecentRunsList,
+  BehaviorUpdateDiagnosticBanner,
+  PipelineReleaseSummary,
+  findMatchingConstraints,
+  formatOriginLabel,
+} from './BotBehaviorObservability'
 
 import { P, EVENTS, NODE_HEIGHT, INSPECTOR_ASIDE_CLASS, EVENT_PAYLOADS, behaviorDisplayName, layoutBehaviorTree, TreeConnectorsSvg, EventNodeCard, BehaviorNodeCard, setNodeEnabled, VersionStatusDot } from './bot-behavior-tree'
 export { layoutBehaviorTree, type BehaviorTreeLayout, type BehaviorTreeLayoutNode, type BehaviorTreeLayoutEdge } from './bot-behavior-tree'
@@ -149,12 +156,22 @@ export function BotBehaviorsPanel({
 
   const toggleEnabled = (eventType: BotPipelineEventType, entryId: string, enabled: boolean) => {
     if (!view) return
+    const key = `${eventType}:${entryId}`
+    if (api?.toggleBehaviorNode) {
+      setBusyKey(key)
+      void api
+        .toggleBehaviorNode(botId, eventType, entryId, enabled)
+        .then((next) => setView(next))
+        .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+        .finally(() => setBusyKey(null))
+      return
+    }
     void savePipeline(
       {
         ...view.pipeline,
         [eventType]: setNodeEnabled(view.pipeline[eventType] ?? [], entryId, enabled),
       },
-      `${eventType}:${entryId}`,
+      key,
     )
   }
 
@@ -208,6 +225,10 @@ export function BotBehaviorsPanel({
     : activeRef.kind === 'revision'
       ? mode === 'custom' && Boolean(activeRevision?.isDeployed)
       : false
+  const activeRunningLabel = mode === 'default'
+    ? t(`${P}.modeDefault`)
+    : deployedRevision?.label ?? null
+  const showActiveReleasePill = Boolean(!isViewingDeployed && activeRunningLabel)
   const triggerVersionLabel = activeRef.kind === 'default'
     ? t(`${P}.modeDefault`)
     : isDraftView
@@ -427,6 +448,8 @@ export function BotBehaviorsPanel({
                     {revisions.map((rev) => {
                       const isRevDeployed = mode === 'custom' && rev.isDeployed
                       const isRevSelected = activeRef.kind === 'revision' && activeRef.hash === rev.hash
+                      const originLabel = formatOriginLabel(t, rev.origin)
+                      const summaryText = rev.changedSummary || rev.reason || rev.message || rev.shortHash
                       return (
                         <DropdownMenuItem
                           key={rev.hash}
@@ -434,14 +457,22 @@ export function BotBehaviorsPanel({
                           onSelect={() => void handleSelectRef({ kind: 'revision', hash: rev.hash })}
                           className="flex items-center justify-between gap-2 text-xs"
                         >
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
                             <VersionStatusDot
                               status={isRevDeployed ? 'deployed' : 'undeployed'}
                               label={isRevDeployed ? t(`${P}.deployedBadge`) : t(`${P}.committedBadge`)}
                               dataAttr={isRevDeployed ? 'data-behavior-deployed-indicator' : undefined}
                             />
                             <span className="shrink-0 font-mono text-[11px] font-semibold">{rev.label}</span>
-                            <span className="truncate text-[11px] text-muted-foreground">{rev.message || rev.shortHash}</span>
+                            {originLabel && (
+                              <span
+                                className="shrink-0 rounded bg-muted px-1 py-0.5 text-[9px] font-medium text-muted-foreground"
+                                data-behavior-revision-origin={rev.origin}
+                              >
+                                {originLabel}
+                              </span>
+                            )}
+                            <span className="truncate text-[11px] text-muted-foreground">{summaryText}</span>
                           </div>
                           {isRevSelected && <Check className="size-3.5 shrink-0 text-foreground" />}
                         </DropdownMenuItem>
@@ -472,6 +503,14 @@ export function BotBehaviorsPanel({
             <span className="inline-flex h-5 items-center gap-1.5 px-0.5 font-mono text-[11px] font-medium text-muted-foreground">
               {versionStatusDot}
               <span>{triggerVersionLabel}</span>
+            </span>
+          )}
+          {showActiveReleasePill && (
+            <span
+              className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+              data-behavior-active-release=""
+            >
+              {t(`${P}.activeRelease`, { label: activeRunningLabel })}
             </span>
           )}
         </div>
@@ -640,6 +679,8 @@ export function BotBehaviorsPanel({
         </div>
       )}
 
+      <BehaviorUpdateDiagnosticBanner view={view} />
+
       <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
         <TooltipProvider delayDuration={250}>
           <div
@@ -694,12 +735,16 @@ export function BotBehaviorsPanel({
                                 eventType,
                                 enabled: placed.node.enabled !== false,
                               }
+                              const constrained =
+                                Boolean(item.constrainedDisabled) ||
+                                findMatchingConstraints(view.constraints, eventType, placed.node.id).length > 0
                               return (
                                 <BehaviorNodeCard
                                   key={placed.node.id}
                                   item={item}
                                   selected={selectedKey === key}
                                   dimmed={Boolean(highlightedBehaviorId && placed.node.id !== highlightedBehaviorId)}
+                                  constrained={constrained}
                                   style={{ left: placed.x, top: placed.y, width: placed.width }}
                                   onSelect={() => setSelectedKey(key)}
                                 />
@@ -754,6 +799,7 @@ export function BotBehaviorsPanel({
               </Button>
             </div>
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
+              <PipelineReleaseSummary view={view} isViewingEditable={isViewingEditable} />
               <BehaviorCodeCard
                 fileName="pipeline.json"
                 filePath={view.pipelinePath}
@@ -824,6 +870,7 @@ export function BotBehaviorsPanel({
           <aside
             className={INSPECTOR_ASIDE_CLASS}
             data-behavior-inspector={selectedItem.id}
+            {...(!isViewingEditable ? { 'data-behavior-readonly': 'true' } : {})}
           >
             <div className="flex items-start justify-between gap-2 border-b border-border/60 px-3.5 py-2.5">
               <div className="min-w-0 space-y-0.5">
@@ -884,18 +931,20 @@ export function BotBehaviorsPanel({
                 )}
               </div>
 
+              <BehaviorNodeMetadataBadges item={selectedItem} view={view} isViewingEditable={isViewingEditable} />
+
               <BehaviorCodeCard
                 fileName={selectedItem.handlerFile ?? selectedItem.file}
-                filePath={selectedItem.handlerAbsPath ?? selectedItem.absPath}
-                isLocal
+                filePath={isViewingEditable ? (selectedItem.handlerAbsPath ?? selectedItem.absPath) : undefined}
+                isLocal={isViewingEditable}
                 value={selectedItem.source ?? ''}
               />
 
               {selectedItem.testFile && (
                 <BehaviorCodeCard
                   fileName={selectedItem.testFile}
-                  filePath={selectedItem.testAbsPath}
-                  isLocal
+                  filePath={isViewingEditable ? selectedItem.testAbsPath : undefined}
+                  isLocal={isViewingEditable}
                   value={selectedItem.testSource ?? ''}
                 />
               )}
@@ -913,73 +962,15 @@ export function BotBehaviorsPanel({
                 </p>
               )}
 
-              {(() => {
-                const itemLogs = view.logs
-                  .filter((log) => log.behaviorId === selectedItem.id && log.eventType === selectedItem.eventType)
-                  .slice(0, 10)
-                if (itemLogs.length === 0) return null
-                return (
-                  <div className="space-y-1.5 border-t border-border/60 pt-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-medium text-muted-foreground">{t(`${P}.recentRuns`)}</p>
-                      {api?.clearBehaviorLogs && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-5 gap-1 px-1.5 text-[10px] text-muted-foreground hover:text-destructive"
-                          onClick={() => void api.clearBehaviorLogs?.(botId, selectedItem.file).then(() => load(true))}
-                        >
-                          <Trash2 className="size-2.5" />
-                          {t(`${P}.clearLogs`)}
-                        </Button>
-                      )}
-                    </div>
-                    <ul className="space-y-1.5">
-                      {itemLogs.map((log) => (
-                        <li key={log.id} className="space-y-1 rounded-md bg-muted/30 px-2 py-1.5 font-mono text-[11px]">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={cn('size-1.5 rounded-full', behaviorStatusDotClass(log.status, true))} />
-                            <span className="text-foreground">{log.status}</span>
-                            {log.action && <span className="text-muted-foreground">({log.action})</span>}
-                            <span className="text-muted-foreground">{log.durationMs}ms</span>
-                            {log.revisionId && <code title={log.revisionId}>{log.revisionId.slice(0, 12)}</code>}
-                          </div>
-                          {log.error && <p className="break-words text-destructive">{log.error}</p>}
-                          {log.trace && log.trace.length > 0 && (
-                            <details className="pt-0.5" data-behavior-log-trace="">
-                              <summary className="cursor-pointer select-none text-[10px] text-muted-foreground hover:text-foreground">
-                                trace ({log.trace.length})
-                              </summary>
-                              <ul className="mt-1 space-y-0.5 border-l border-border/60 pl-2 text-[10px] text-muted-foreground">
-                                {log.trace.map((entry, index) => {
-                                  const detailText = entry.detail === undefined
-                                    ? ''
-                                    : (() => {
-                                        try {
-                                          const raw = typeof entry.detail === 'string' ? entry.detail : JSON.stringify(entry.detail)
-                                          return raw.length > 180 ? `${raw.slice(0, 179)}…` : raw
-                                        } catch {
-                                          return String(entry.detail)
-                                        }
-                                      })()
-                                  return (
-                                    <li key={`${log.id}-t-${index}`} className="break-words">
-                                      <span className="text-foreground">{entry.kind}</span>
-                                      {entry.target ? <span> {entry.target}</span> : null}
-                                      {detailText ? <span className="opacity-80"> — {detailText}</span> : null}
-                                    </li>
-                                  )
-                                })}
-                              </ul>
-                            </details>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )
-              })()}
+              <BehaviorRecentRunsList
+                logs={view.logs}
+                selectedItem={selectedItem}
+                onClear={
+                  api?.clearBehaviorLogs
+                    ? () => void api.clearBehaviorLogs?.(botId, selectedItem.file).then(() => load(true))
+                    : undefined
+                }
+              />
             </div>
           </aside>
         )}

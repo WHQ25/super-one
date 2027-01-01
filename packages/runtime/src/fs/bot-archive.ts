@@ -1,27 +1,76 @@
-/**
- * Moving a bot (docs/features/bots.md §Moving a bot). `BOT_HOME` is the bot:
- * an export is a gzipped tar of it without its checkouts, and an import reads
- * `bot.json` from the archive so the bot can be recreated on another machine.
- */
-
-import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import * as tar from 'tar'
+import {
+  BOT_ACTION_SNAPSHOTS_DIR,
+  BOT_DECLARATION_FILE,
+  BOT_LOCK_FILE,
+  botBehaviorsDir,
+  getBehaviorRefCommit,
+  isBehaviorRepoInitialized,
+  readCommitFiles,
+} from '../bot'
 import { BOT_JSON, BOT_PROJECTS_DIRNAME, botSkillsDir, isBotPathLinked, readBotText } from './bot-home'
 import { parseSimpleFrontmatter } from './skills-discover'
 
-/** Left out of an export: checkouts belong to this machine, and so does what git or the host derive. */
 function exported(path: string): boolean {
   const top = path.replace(/^\.\//, '').split(/[\\/]/)[0]
   const parts = pathParts(path)
-  if (parts.includes('.git') || ['.behaviors-runtime', '.actions-runtime'].includes(parts[0] ?? '')) return false
+  if (parts.includes('.git') || ['.behaviors-runtime', '.actions-runtime', '.behaviors-backups'].includes(parts[0] ?? '')) return false
   if (parts[0] === 'behaviors' && parts[1] === '.action-snapshots' && parts[2] === 'default') return false
   return top !== BOT_PROJECTS_DIRNAME && top !== '.trash'
 }
 
 export async function exportBotHome(botHome: string, file: string): Promise<void> {
-  await tar.c({ gzip: true, file, cwd: botHome, portable: true, filter: (path) => exported(path) }, ['.'])
+  const behaviorsDir = botBehaviorsDir(botHome)
+  let stageDir: string | null = null
+  try {
+    if (isBehaviorRepoInitialized(behaviorsDir)) {
+      const deployedCommit = await getBehaviorRefCommit(behaviorsDir, 'refs/heads/deployed')
+      if (deployedCommit) {
+        const deployedFiles = await readCommitFiles(behaviorsDir, deployedCommit)
+        const portableEntries: Record<string, string> = {}
+        if (deployedFiles[BOT_LOCK_FILE]) {
+          portableEntries[`behaviors/${BOT_LOCK_FILE}`] = deployedFiles[BOT_LOCK_FILE]!
+        }
+        if (deployedFiles[BOT_DECLARATION_FILE]) {
+          portableEntries[`behaviors/${BOT_DECLARATION_FILE}`] = deployedFiles[BOT_DECLARATION_FILE]!
+        }
+        const pinPrefix = `${BOT_ACTION_SNAPSHOTS_DIR}/`
+        for (const [relPath, content] of Object.entries(deployedFiles)) {
+          if (!relPath.startsWith(pinPrefix)) continue
+          const rest = relPath.slice(pinPrefix.length)
+          const key = rest.split('/')[0] ?? ''
+          if (/^[a-f0-9]{64}$/.test(key)) {
+            portableEntries[`behaviors/${relPath}`] = content
+          }
+        }
+        if (Object.keys(portableEntries).length > 0) {
+          stageDir = mkdtempSync(join(tmpdir(), 'superone-bot-export-'))
+          cpSync(botHome, stageDir, {
+            recursive: true,
+            verbatimSymlinks: true,
+            filter: (source) => {
+              const rel = relative(botHome, source)
+              if (!rel) return true
+              return exported(rel)
+            },
+          })
+          for (const [relPath, content] of Object.entries(portableEntries)) {
+            const target = join(stageDir, relPath)
+            if (existsSync(target)) continue
+            mkdirSync(dirname(target), { recursive: true })
+            writeFileSync(target, content, 'utf8')
+          }
+        }
+      }
+    }
+    const cwd = stageDir ?? botHome
+    await tar.c({ gzip: true, file, cwd, portable: true, filter: (path) => exported(path) }, ['.'])
+  } finally {
+    if (stageDir) rmSync(stageDir, { recursive: true, force: true })
+  }
 }
 
 export interface ExtractedBotArchive {
@@ -93,7 +142,7 @@ function pathParts(path: string): string[] {
 
 /** Never copied as it is, whatever is asked for: the checkouts, the definition, and Claude's skills folder (see `installBotArchive`). */
 function carried(parts: readonly string[]): boolean {
-  if (parts.includes('.git') || ['.behaviors-runtime', '.actions-runtime','.trash'].includes(parts[0] ?? '')) return false
+  if (parts.includes('.git') || ['.behaviors-runtime', '.actions-runtime', '.behaviors-backups', '.trash'].includes(parts[0] ?? '')) return false
   if (parts[0] === BOT_PROJECTS_DIRNAME || (parts.length === 1 && parts[0] === BOT_JSON.toLowerCase())) return false
   return !(parts[0] === '.claude' && parts[1] === 'skills')
 }

@@ -84,9 +84,11 @@ export class BotEventDispatcher {
 
     this.activeEventIds.add(record.eventId)
     try {
-      const subscribed = await this.deps.behaviors.hasEventSubscription(record.botId, record.eventType)
+      const sub = typeof this.deps.behaviors.resolveSubscribedRuntimeDir === 'function'
+        ? await this.deps.behaviors.resolveSubscribedRuntimeDir(record.botId, record.eventType)
+        : { subscribed: await this.deps.behaviors.hasEventSubscription(record.botId, record.eventType) }
       if (this.disposed) return
-      if (!subscribed) {
+      if (!sub.subscribed) {
         this.deps.home.markBehaviorEventStatus(record.eventId, 'delivered')
         return
       }
@@ -105,6 +107,7 @@ export class BotEventDispatcher {
 
       const eventSessionId = record.sessionId ?? (typeof record.payload?.sessionId === 'string' ? record.payload.sessionId : undefined)
       const hooks: PipelineExecutionHooks = {
+        ...(sub.runtimeDir ? { runtimeDir: sub.runtimeDir } : {}),
         homePost: (payload) =>
           this.deps.commitHomePost(record.botId, payload, {
             suppressPostedEvent: record.eventType === 'message_posted',

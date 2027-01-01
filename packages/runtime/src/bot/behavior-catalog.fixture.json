@@ -1,0 +1,27 @@
+{
+  "hostApiVersion": "1.0.0",
+  "bases": [
+    {
+      "id": "@superone/default",
+      "version": "1.0.0",
+      "digest": "f14d822db76904807c835a98b4766f6896e8f3fcc9bbca7e3a6e99be6c7306e1"
+    }
+  ],
+  "behaviors": [
+    {
+      "id": "dispatch",
+      "version": "1.0.0",
+      "digest": "5ce1f266c7dbb66b9a78aefa1eb94c09ef5a78e95e9622363b2183e36fb0e770"
+    },
+    {
+      "id": "evolution",
+      "version": "1.0.0",
+      "digest": "459724a796247cecd960e5dec49a7b7eb901fbb9ed3b1ac3c8d3d09ee870625c"
+    },
+    {
+      "id": "session-router",
+      "version": "1.0.0",
+      "digest": "d6382b1771faa2b471e96f0ff2613169c5f05dc9962e56d1925deca19818185d"
+    }
+  ]
+}

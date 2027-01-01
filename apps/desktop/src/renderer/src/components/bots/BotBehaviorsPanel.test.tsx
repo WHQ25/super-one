@@ -589,4 +589,170 @@ describe('BotBehaviorsPanel', () => {
     expect(inspector.querySelector('[data-behavior-log-trace]')?.textContent).toContain('trace (1)')
     expect(inspector.querySelector('[data-behavior-log-trace]')?.textContent).toContain('home.read')
   })
+
+  it('displays active release vs historical/draft state, source/version/policy/fork provenance, constraints, blocked diagnostics, and calls toggleBehaviorNode without flattening', async () => {
+    const user = userEvent.setup()
+    const richView: BotBehaviorsView = {
+      ...VIEW,
+      selectedRef: { kind: 'draft' },
+      repo: {
+        ...VIEW.repo!,
+        baseId: '@superone/default',
+        baseVersion: '1.1.0',
+        baseSelector: 'latest',
+        runningRevision: 'c1',
+        revisions: [
+          {
+            hash: 'c2',
+            shortHash: 'c2',
+            label: 'v2',
+            message: 'Auto-update',
+            createdAt: '2026-12-25T12:00:00.000Z',
+            isDeployed: false,
+            isHead: true,
+            origin: 'auto_update',
+            changedSummary: 'base 1.0.0->1.1.0',
+          },
+          {
+            hash: 'c1',
+            shortHash: 'c1',
+            label: 'v1',
+            message: 'Initial',
+            createdAt: '2026-12-24T12:00:00.000Z',
+            isDeployed: true,
+            isHead: false,
+            origin: 'agent',
+            reason: 'Pin dispatch and fork router',
+          },
+        ],
+      },
+      declaration: {
+        schemaVersion: 2,
+        extends: { id: '@superone/default', version: 'latest' },
+        dependencies: {
+          topic: {
+            source: 'local',
+            provenance: { upstreamId: 'session-router', upstreamVersion: '1.0.0', upstreamDigest: 'a'.repeat(64), forkedAt: '2026-12-25T12:00:00.000Z' },
+          },
+          logger: { source: 'builtin', version: '1.0.0' },
+        },
+      },
+      constraints: [
+        {
+          id: 'uc-1',
+          botId: 'bot-ci',
+          scope: 'event_node',
+          eventType: 'message_received',
+          behaviorId: 'topic',
+          enabled: false,
+          source: 'ui_toggle',
+          createdAt: '2026-12-25T12:00:00.000Z',
+        },
+      ],
+      updateDiagnostic: {
+        id: 'bdiag-1',
+        botId: 'bot-ci',
+        deployedRevision: 'c1',
+        candidateKey: 'cand-1',
+        code: 'missing_anchor',
+        message: 'A very long diagnostic explanation '.repeat(8),
+        blockedUpgrades: [
+          {
+            kind: 'base',
+            id: '@superone/default',
+            selector: 'latest',
+            currentVersion: '1.1.0',
+            candidateVersion: '2.0.0',
+            code: 'missing_anchor',
+            reason: 'Anchor removed in 2.0.0',
+          },
+        ],
+        firstSeenAt: '2026-12-25T12:00:00.000Z',
+        lastSeenAt: '2026-12-25T12:00:00.000Z',
+      },
+      behaviors: [
+        {
+          ...VIEW.behaviors[0]!,
+          sourceKind: 'fork',
+          provenance: { upstreamId: 'session-router', upstreamVersion: '1.0.0', upstreamDigest: 'a'.repeat(64), forkedAt: '2026-12-25T12:00:00.000Z' },
+        },
+        {
+          ...VIEW.behaviors[1]!,
+          sourceKind: 'builtin',
+          version: '1.0.0',
+          selector: '1.0.0',
+        },
+      ],
+    }
+
+    const toggleBehaviorNode = vi.fn(async () => ({
+      ...richView,
+      selectedRef: { kind: 'draft' as const },
+    }))
+    const api = { ...botApiFixture([botFixture()]), toggleBehaviorNode }
+    render(<BotBehaviorsPanel botId="bot-ci" api={api} initialView={richView} />)
+
+    expect(document.querySelector('[data-behavior-active-release]')?.textContent).toContain('Active: v1')
+    expect(document.querySelector('[data-behavior-update-diagnostic]')).not.toBeNull()
+    expect(document.querySelector('[data-behavior-diagnostic-code]')?.textContent).toBe('missing_anchor')
+    expect(document.querySelector('[data-behavior-node-constrained]')).not.toBeNull()
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-version-trigger]')!)
+    expect(document.querySelector('[data-behavior-revision-origin="auto_update"]')?.textContent).toBe('Auto-Update')
+    await user.keyboard('{Escape}')
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-pipeline-btn]')!)
+    expect(document.querySelector('[data-behavior-base-badge]')?.textContent).toContain('@superone/default@1.1.0')
+    expect(document.querySelector('[data-pipeline-constraints]')?.textContent).toContain('message_received/topic')
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-node="topic"]')!)
+    expect(document.querySelector('[data-behavior-source-badge="fork"]')).not.toBeNull()
+    expect(document.querySelector('[data-behavior-fork-provenance]')?.textContent).toContain('session-router@1.0.0')
+    expect(document.querySelector('[data-behavior-constraints-section]')).not.toBeNull()
+
+    const toggleSwitch = document.querySelector<HTMLButtonElement>('[data-behavior-inspector="topic"] [role="switch"]')!
+    await user.click(toggleSwitch)
+    expect(toggleBehaviorNode).toHaveBeenCalledWith('bot-ci', 'message_received', 'topic', false)
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-behavior-node="logger"]')!)
+    expect(document.querySelector('[data-behavior-source-badge="builtin"]')).not.toBeNull()
+    expect(document.querySelector('[data-behavior-version-badge]')?.textContent).toBe('v1.0.0')
+    expect(document.querySelector('[data-behavior-policy-badge]')?.textContent).toContain('Pinned 1.0.0')
+
+    cleanup()
+    render(
+      <BotBehaviorsPanel
+        botId="bot-ci"
+        api={api}
+        initialView={{ ...richView, selectedRef: { kind: 'revision', hash: 'c1' } }}
+        initialSelectedNodeId="logger"
+      />,
+    )
+    expect(document.querySelector('[data-behavior-inspector="logger"]')?.getAttribute('data-behavior-readonly')).toBe('true')
+    expect(document.querySelector('[data-behavior-readonly-badge]')).not.toBeNull()
+    expect(document.querySelector<HTMLButtonElement>('[data-behavior-inspector="logger"] [role="switch"]')?.disabled).toBe(true)
+  })
+
+  it('handles loading, error retry, and empty panel states cleanly', async () => {
+    const user = userEvent.setup()
+    let failOnce = true
+    const behaviors = vi.fn(async () => {
+      if (failOnce) {
+        failOnce = false
+        throw new Error('Failed to load behaviors')
+      }
+      return {
+        ...VIEW,
+        pipeline: { message_received: [], session_settled: [] },
+        behaviors: [],
+        logs: [],
+      }
+    })
+    render(<BotBehaviorsPanel botId="bot-ci" api={{ ...botApiFixture([botFixture()]), behaviors }} />)
+    expect(await screen.findByText('Failed to load behaviors')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => {
+      expect(screen.getAllByText('No behaviors subscribed to this event.').length).toBeGreaterThan(0)
+    })
+  })
 })

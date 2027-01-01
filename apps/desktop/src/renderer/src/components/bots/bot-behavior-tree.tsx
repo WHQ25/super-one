@@ -390,17 +390,29 @@ export function BehaviorNodeCard({
   item,
   selected,
   dimmed,
+  constrained,
   style,
   onSelect,
 }: {
   item: BotBehaviorItemView
   selected: boolean
   dimmed?: boolean
+  constrained?: boolean
   style: { left: number; top: number; width: number }
   onSelect: () => void
 }) {
   const title = behaviorDisplayName(item)
   const summary = item.description || item.file
+  const isPinned = Boolean(item.selector && /^\d+\.\d+\.\d+$/.test(item.selector))
+  const metaTag = item.sourceKind === 'fork'
+    ? 'fork'
+    : item.sourceKind === 'local'
+      ? 'local'
+      : isPinned && item.version
+        ? `=${item.version}`
+        : item.version
+          ? `v${item.version}`
+          : null
   const titleRef = useRef<HTMLSpanElement>(null)
   const descRef = useRef<HTMLParagraphElement>(null)
   const [truncated, setTruncated] = useState(false)
@@ -457,9 +469,25 @@ export function BehaviorNodeCard({
               <span className={cn('size-2 shrink-0 rounded-full', behaviorStatusDotClass(item.lastStatus, item.enabled))} />
               <span ref={titleRef} className="truncate text-xs font-semibold leading-none text-foreground">{title}</span>
             </div>
-            {item.lastDurationMs !== undefined && (
-              <span className="shrink-0 font-mono text-[10px] leading-none text-muted-foreground">{item.lastDurationMs}ms</span>
-            )}
+            <div className="flex shrink-0 items-center gap-1">
+              {metaTag && (
+                <span
+                  className="rounded bg-muted px-1 py-0.5 font-mono text-[9px] leading-none text-muted-foreground"
+                  data-behavior-node-meta=""
+                >
+                  {metaTag}
+                </span>
+              )}
+              {constrained && (
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                  data-behavior-node-constrained=""
+                />
+              )}
+              {item.lastDurationMs !== undefined && (
+                <span className="shrink-0 font-mono text-[10px] leading-none text-muted-foreground">{item.lastDurationMs}ms</span>
+              )}
+            </div>
           </div>
           <p ref={descRef} className="line-clamp-2 pl-3.5 text-[11px] leading-[1.35] text-muted-foreground">
             {summary}

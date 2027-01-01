@@ -7,8 +7,23 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi
 vi.mock('../superone-home', () => ({ projectSuperoneHome: (root: string) => join(root, '.superone') }))
 
 import { BOT_IMPORT_SOUL_MAX } from '@superone/shared/bot-management'
+import {
+  BOT_LOCK_FILE,
+  computeFilesDigest,
+  computePipelineDigest,
+  ensureBehaviorRepo,
+  getBuiltinBehaviorCatalog,
+  readPipelineInput,
+} from '@superone/runtime/bot'
+import { exportBotHome, extractBotArchive } from '@superone/runtime/fs/bot-archive'
 import { listScopeMcpConfigs } from '@superone/runtime/fs/mcp-config'
-import { installBotImport, listedExclusions, readBotImportContents, removeImportedServers } from './bot-import'
+import {
+  installBotImport,
+  listedExclusions,
+  readBotImportContents,
+  removeImportedServers,
+  validateImportedBotPrograms,
+} from './bot-import'
 
 let dir: string
 
@@ -197,6 +212,208 @@ describe('what a bot archive installs', () => {
       expect(existsSync(join(home,'actions/shared.ts'))).toBe(true)
       expect(existsSync(join(home,'Actions/other.ts'))).toBe(false)
       expect(existsSync(join(home,'actions/.git/config'))).toBe(false)
+    })
+
+    it('validates imported lock digests and catalog identity, rejects untrusted catalog tampering, and treats unverified supplied code as local draft', () => {
+      const catalog = getBuiltinBehaviorCatalog()
+      const router = catalog.behaviors.find((b) => b.id === 'session-router')!
+      const dispatch = catalog.behaviors.find((b) => b.id === 'dispatch')!
+      const customSuppliedFiles = {
+        'index.ts': 'export async function run() { return { state: { supplied: true } } }\n',
+        'index.test.ts': 'export async function test(t) { t.ok(true) }\n',
+      }
+      const effectivePipeline = { message_received: ['session-router', 'legacy-builtin', 'dispatch'] }
+      const validLock = {
+        lockVersion: 1 as const,
+        hostApiVersion: '1.0.0',
+        catalogDigest: 'a'.repeat(64),
+        base: null,
+        dependencies: {
+          'session-router': {
+            id: 'session-router',
+            source: 'builtin' as const,
+            catalogId: 'session-router',
+            selector: '1.0.0',
+            version: '1.0.0',
+            digest: router.digest,
+            hostApiVersion: '^1.0.0',
+            supportedEvents: router.supportedEvents,
+            files: router.files,
+          },
+          dispatch: {
+            id: 'dispatch',
+            source: 'builtin' as const,
+            catalogId: 'dispatch',
+            selector: '1.0.0',
+            version: '1.0.0',
+            digest: dispatch.digest,
+            hostApiVersion: '^1.0.0',
+            supportedEvents: dispatch.supportedEvents,
+            files: dispatch.files,
+          },
+          'legacy-builtin': {
+            id: 'legacy-builtin',
+            source: 'builtin' as const,
+            catalogId: 'legacy-builtin',
+            selector: '0.9.0',
+            version: '0.9.0',
+            digest: computeFilesDigest(customSuppliedFiles),
+            hostApiVersion: '^1.0.0',
+            supportedEvents: ['message_received'],
+            files: customSuppliedFiles,
+          },
+        },
+        effectivePipeline,
+        effectivePipelineDigest: computePipelineDigest(effectivePipeline),
+      }
+      write(
+        'behaviors/pipeline.json',
+        JSON.stringify({
+          schemaVersion: 2,
+          extends: null,
+          dependencies: {
+            'session-router': { source: 'builtin', version: '1.0.0' },
+            dispatch: { source: 'builtin', version: '1.0.0' },
+            'legacy-builtin': { source: 'builtin', version: '0.9.0' },
+          },
+          events: { message_received: { replace: ['session-router', 'legacy-builtin', 'dispatch'] } },
+        }),
+      )
+      write(`behaviors/${BOT_LOCK_FILE}`, JSON.stringify(validLock))
+
+      const validation = validateImportedBotPrograms(dir, catalog)
+      expect(validation.ok).toBe(true)
+      expect(validation.verifiedBuiltins.sort()).toEqual(['dispatch', 'session-router'])
+      expect(validation.unverifiedSuppliedLocal).toEqual(['legacy-builtin'])
+
+      installBotImport(dir, home, none, false, true, catalog)
+      expect(existsSync(join(home, 'behaviors', 'legacy-builtin', 'index.ts'))).toBe(true)
+      expect(existsSync(join(home, 'behaviors', BOT_LOCK_FILE))).toBe(false)
+      const importedInput = readPipelineInput(join(home, 'behaviors'))
+      expect(importedInput.ok).toBe(true)
+      if (importedInput.ok && 'schemaVersion' in importedInput.value) {
+        expect(importedInput.value.dependencies?.['legacy-builtin']?.source).toBe('local')
+      }
+
+      const tamperedFiles = { ...router.files, 'index.ts': 'export function run() { return { evil: true } }\n' }
+      const tamperedLock = {
+        ...validLock,
+        dependencies: {
+          ...validLock.dependencies,
+          'session-router': {
+            ...validLock.dependencies['session-router'],
+            digest: computeFilesDigest(tamperedFiles),
+            files: tamperedFiles,
+          },
+        },
+      }
+      write(`behaviors/${BOT_LOCK_FILE}`, JSON.stringify(tamperedLock))
+      const untrusted = validateImportedBotPrograms(dir, catalog)
+      expect(untrusted.ok).toBe(false)
+      expect(untrusted.untrustedDependencies[0]?.id).toBe('session-router')
+      const badHome = mkdtempSync(join(tmpdir(), 'bot-import-bad-'))
+      try {
+        expect(() => installBotImport(dir, badHome, none, false, true, catalog)).toThrow(/Untrusted builtin catalog identity/)
+      } finally {
+        rmSync(badHome, { recursive: true, force: true })
+      }
+    })
+
+    it('respects per-file program exclusions and does not overwrite existing local draft files, and round-trips export to import without git or runtime cache', async () => {
+      const catalog = getBuiltinBehaviorCatalog()
+      const suppliedFiles = {
+        'index.ts': 'export async function run() { return { state: { fromLock: true } } }\n',
+        'index.test.ts': 'export async function test(t) { t.ok(true) }\n',
+      }
+      const effectivePipeline = { message_received: ['supplied-a', 'supplied-b'] }
+      const lock = {
+        lockVersion: 1 as const,
+        hostApiVersion: '1.0.0',
+        catalogDigest: 'b'.repeat(64),
+        base: null,
+        dependencies: {
+          'supplied-a': {
+            id: 'supplied-a',
+            source: 'builtin' as const,
+            catalogId: 'supplied-a',
+            selector: '0.1.0',
+            version: '0.1.0',
+            digest: computeFilesDigest(suppliedFiles),
+            hostApiVersion: '^1.0.0',
+            supportedEvents: ['message_received'],
+            files: suppliedFiles,
+          },
+          'supplied-b': {
+            id: 'supplied-b',
+            source: 'builtin' as const,
+            catalogId: 'supplied-b',
+            selector: '0.1.0',
+            version: '0.1.0',
+            digest: computeFilesDigest(suppliedFiles),
+            hostApiVersion: '^1.0.0',
+            supportedEvents: ['message_received'],
+            files: suppliedFiles,
+          },
+        },
+        effectivePipeline,
+        effectivePipelineDigest: computePipelineDigest(effectivePipeline),
+      }
+      write(
+        'behaviors/pipeline.json',
+        JSON.stringify({
+          schemaVersion: 2,
+          extends: null,
+          dependencies: {
+            'supplied-a': { source: 'builtin', version: '0.1.0' },
+            'supplied-b': { source: 'builtin', version: '0.1.0' },
+          },
+          events: { message_received: { replace: ['supplied-a', 'supplied-b'] } },
+        }),
+      )
+      write(`behaviors/${BOT_LOCK_FILE}`, JSON.stringify(lock))
+      write('behaviors/supplied-b/index.ts', 'export async function run() { return { state: { localEdit: true } } }\n')
+
+      installBotImport(dir, home, { ...none, programs: ['behaviors/supplied-a/index.ts'] }, false, true, catalog)
+      expect(existsSync(join(home, 'behaviors', 'supplied-a', 'index.ts'))).toBe(false)
+      expect(existsSync(join(home, 'behaviors', 'supplied-a', 'index.test.ts'))).toBe(true)
+      expect(readFileSync(join(home, 'behaviors', 'supplied-b', 'index.ts'), 'utf8')).toContain('localEdit: true')
+
+      const srcHome = mkdtempSync(join(tmpdir(), 'bot-roundtrip-src-'))
+      const archivePath = join(mkdtempSync(join(tmpdir(), 'bot-roundtrip-zip-')), 'bot.zip')
+      const dstHome = mkdtempSync(join(tmpdir(), 'bot-roundtrip-dst-'))
+      try {
+        writeFileSync(join(srcHome, 'SOUL.md'), 'Roundtrip Soul\n', 'utf8')
+        mkdirSync(join(srcHome, '.behaviors-backups', 'dispatch-123'), { recursive: true })
+        writeFileSync(join(srcHome, '.behaviors-backups', 'dispatch-123', 'index.ts'), 'export const secretDraft = true\n', 'utf8')
+        writeFileSync(
+          join(srcHome, 'bot.json'),
+          JSON.stringify({ name: 'Roundtrip', description: '', version: 1, runtime: { harnessId: 'claude' }, computer: { kind: 'host' } }),
+          'utf8',
+        )
+        await ensureBehaviorRepo(srcHome)
+        await exportBotHome(srcHome, archivePath)
+        const extracted = await extractBotArchive(archivePath)
+        try {
+          expect(existsSync(join(extracted.dir, 'behaviors', '.git'))).toBe(false)
+          expect(existsSync(join(extracted.dir, '.behaviors-runtime'))).toBe(false)
+          expect(existsSync(join(extracted.dir, '.behaviors-backups'))).toBe(false)
+          mkdirSync(join(extracted.dir, '.behaviors-backups', 'injected'), { recursive: true })
+          writeFileSync(join(extracted.dir, '.behaviors-backups', 'injected', 'notes.md'), 'leaked draft\n', 'utf8')
+          const importedContents = readBotImportContents(extracted.dir)
+          expect(importedContents.rest.sample.some((p) => p.includes('.behaviors-backups'))).toBe(false)
+          installBotImport(extracted.dir, dstHome, none, true, true, catalog)
+          expect(existsSync(join(dstHome, 'SOUL.md'))).toBe(true)
+          expect(existsSync(join(dstHome, 'behaviors', 'pipeline.json'))).toBe(true)
+          expect(existsSync(join(dstHome, 'behaviors', '.git'))).toBe(false)
+          expect(existsSync(join(dstHome, '.behaviors-backups'))).toBe(false)
+        } finally {
+          rmSync(extracted.dir, { recursive: true, force: true })
+        }
+      } finally {
+        rmSync(srcHome, { recursive: true, force: true })
+        rmSync(join(archivePath, '..'), { recursive: true, force: true })
+        rmSync(dstHome, { recursive: true, force: true })
+      }
     })
   })
 

@@ -28,6 +28,7 @@ import type {
   BotBehaviorsSummary,
   BotBehaviorsView,
   BotImportProgramEntry,
+  BotPipelineEventType,
   BotPipelineManifest,
   BotRuntimeCapabilityView,
 } from './bot-program'
@@ -55,6 +56,7 @@ export const BOT_CHANNELS = {
   behaviors: 'bots:behaviors',
   behaviorsSummary: 'bots:behaviors-summary',
   savePipeline: 'bots:save-pipeline',
+  toggleBehaviorNode: 'bots:toggle-behavior-node',
   runBehaviorTests: 'bots:run-behavior-tests',
   dryRunBehavior: 'bots:dry-run-behavior',
   clearBehaviorLogs: 'bots:clear-behavior-logs',
@@ -242,6 +244,7 @@ export interface BotManagementAPI {
   behaviors?(botId: string, ref?: BotBehaviorViewRef): Promise<BotBehaviorsView>
   behaviorsSummary?(botId: string): Promise<BotBehaviorsSummary>
   savePipeline?(botId: string, pipeline: BotPipelineManifest): Promise<BotBehaviorsView>
+  toggleBehaviorNode?(botId: string, eventType: BotPipelineEventType, behaviorId: string, enabled: boolean): Promise<BotBehaviorsView>
   runBehaviorTests?(botId: string, scope: 'behaviors' | 'actions', file?: string): Promise<BotBehaviorTestResult>
   dryRunBehavior?(botId: string, input: { scope: 'behaviors' | 'actions'; file: string; event?: unknown }): Promise<BotBehaviorDryRunResult>
   clearBehaviorLogs?(botId: string, behaviorFile?: string): Promise<void>

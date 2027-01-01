@@ -18,6 +18,7 @@ import {
   resolveBehaviorRuntimeDir,
   rollbackBehaviorRepo,
   setBehaviorGitBackendForTests,
+  setVerifiedDefaultRef,
   type BehaviorGitBackend,
 } from './behavior-repo'
 
@@ -100,6 +101,10 @@ describe.each(['system', 'isomorphic'] as const)('behavior-repo (%s backend)', (
     expect(status.hasUpstreamUpdate).toBe(true)
     expect(status.upstreamBehindCount).toBe(1)
 
+    const beforeVerifyRuntime = await resolveBehaviorRuntimeDir(home, 'default')
+    expect(readFileSync(join(beforeVerifyRuntime, 'a/index.ts'), 'utf8')).toBe('export const v = 1\n')
+
+    await setVerifiedDefaultRef(first.behaviorsDir, second.upstreamCommit)
     const defaultRuntime = await resolveBehaviorRuntimeDir(home, 'default')
     expect(readFileSync(join(defaultRuntime, 'a/index.ts'), 'utf8')).toBe('export const v = 99\n')
 

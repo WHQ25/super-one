@@ -246,6 +246,7 @@ describe('Bot learning and release recovery', () => {
   it('distinguishes draft edits from deployments and redacts the persistent trace', async () => {
     const { control, homePath, host, botId, send, sends, page } = learningFixture()
     control.review = async () => {
+      mkdirSync(join(homePath, 'behaviors/session-router'), { recursive: true })
       writeFileSync(join(homePath, 'behaviors/session-router/index.ts'), 'export function run(){}')
     }
     const run = await send('/learn sk-fakeprivatevalue123456789')
@@ -655,5 +656,48 @@ describe('Bot learning and release recovery', () => {
       .prepare("SELECT COUNT(*) AS n FROM bot_learning_records WHERE bot_id=? AND kind='pending'")
       .get(f.botId) as { n: number }
     expect(remaining.n).toBe(0)
+  }, 15000)
+
+  it('surfaces user constraints and pending update diagnostics once in normal review context and clears on repair', async () => {
+    const f = learningFixture()
+    f.host.behaviors.recordUserConstraint(
+      f.botId,
+      { scope: 'event_node', eventType: 'session_created', behaviorId: 'session-router', enabled: false },
+      { hostAuthorized: true, source: 'ui_toggle', sourceRef: 'ui:1' },
+    )
+    f.host.behaviors.setUpdateDiagnostic(f.botId, {
+      id: 'bdiag-test-1',
+      botId: f.botId,
+      deployedRevision: 'a'.repeat(40),
+      candidateKey: 'cand-1',
+      code: 'missing_anchor',
+      eventType: 'message_received',
+      behaviorId: 'session-router',
+      message: 'Anchor "session-router" not found in base 2.0.0',
+      firstSeenAt: '2027-01-01T00:00:00.000Z',
+      lastSeenAt: '2027-01-01T00:00:00.000Z',
+    })
+
+    await f.batch(5)
+    expect(f.prompts).toHaveLength(1)
+    expect(f.prompts[0]).toContain('<user-behavior-constraints>')
+    expect(f.prompts[0]).toContain('session-router')
+    expect(f.prompts[0]).toContain('<pending-behavior-update-diagnostic>')
+    expect(f.prompts[0]).toContain('missing_anchor')
+
+    await f.batch(10)
+    expect(f.prompts).toHaveLength(2)
+    expect(f.prompts[1]).toContain('<user-behavior-constraints>')
+    expect(f.prompts[1]).not.toContain('<pending-behavior-update-diagnostic>')
+
+    await expect(f.host.behaviors.deploy(f.botId, 'Unrepaired deploy violates constraint')).rejects.toThrow(/constraint/i)
+    expect(f.host.behaviors.getUpdateDiagnostic(f.botId)?.id).toBe('bdiag-test-1')
+
+    await f.host.behaviors.configureDraft(f.botId, {
+      eventType: 'session_created',
+      edits: [{ setEnabled: 'session-router', enabled: false }],
+    })
+    await f.host.behaviors.deploy(f.botId, 'Repair deploy')
+    expect(f.host.behaviors.getUpdateDiagnostic(f.botId)).toBeNull()
   }, 15000)
 })

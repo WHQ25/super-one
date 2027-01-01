@@ -272,7 +272,7 @@ export const Flowchart: Story = {
     await expect(canvasElement.querySelector('[data-pipeline-inspector]')).toHaveTextContent('"dispatch"')
     await userEvent.click(canvasElement.querySelector('[data-behavior-filter-trigger]')!)
     const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('option', { name: /^message/ }))
+    await userEvent.click(await body.findByRole('option', { name: /^message_received/ }))
     await expect(canvas.getByText('Evolution')).toBeVisible()
     await expect(canvas.queryByText('Topic check')).toBeNull()
   },
@@ -371,7 +371,7 @@ export const RuntimeError: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.queryByTestId('behaviors-error-banner')).toBeNull()
     await expect(canvas.getByText('ReferenceError: currentTopic is not defined')).toBeVisible()
-    await expect(canvas.getByTestId('behavior-version-trigger')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-behavior-version-trigger]')).toBeVisible()
   },
 }
 
@@ -581,5 +581,230 @@ export const LargePipeline20Behaviors: Story = {
     await expect(canvas.getByText('PII redaction')).toBeVisible()
     await expect(canvas.getByText('Notify mobile')).toBeVisible()
     await expect(canvas.getByText('Evolution')).toBeVisible()
+  },
+}
+
+const inheritedView: BotBehaviorsView = {
+  ...baseView,
+  repo: {
+    ...sampleRepo,
+    dirty: false,
+    undeployedChanges: false,
+    baseId: '@superone/default',
+    baseVersion: '1.1.0',
+    baseSelector: 'latest',
+    runningRevision: 'c2b4a5d6e7f8',
+    revisions: [
+      {
+        hash: 'c2b4a5d6e7f8',
+        shortHash: 'c2b4a5d',
+        label: 'v2',
+        message: 'Auto-update behaviors',
+        createdAt: '2026-12-26T12:00:00.000Z',
+        isDeployed: true,
+        isHead: true,
+        origin: 'auto_update',
+        changedSummary: 'base 1.0.0->1.1.0, session-router 1.0.0->1.1.0',
+      },
+      {
+        hash: 'c1a0b9c8d7e6',
+        shortHash: 'c1a0b9c',
+        label: 'v1',
+        message: 'Add local message filter',
+        createdAt: '2026-12-24T12:00:00.000Z',
+        isDeployed: false,
+        isHead: false,
+        origin: 'agent',
+        reason: 'Insert local message-filter before session-router and pin dispatch',
+      },
+    ],
+  },
+  selectedRef: { kind: 'revision', hash: 'c2b4a5d6e7f8' },
+  declaration: {
+    schemaVersion: 2,
+    extends: { id: '@superone/default', version: 'latest' },
+    dependencies: {
+      dispatch: { source: 'builtin', version: '1.0.0' },
+      'message-filter': { source: 'local' },
+    },
+    events: {
+      message_received: { edits: [{ before: 'session-router', insert: 'message-filter' }] },
+    },
+  },
+  pipeline: {
+    message_received: ['evolution', 'message-filter', 'session-router', 'dispatch'],
+    session_created: ['session-router'],
+    session_settled: ['evolution'],
+  },
+  behaviors: [
+    {
+      id: 'message-filter',
+      file: 'message-filter/index.ts',
+      name: 'Message filter',
+      description: 'Screen noisy notifications before routing',
+      absPath: '/Users/me/.superone/bots/bot-ci/behaviors/message-filter/index.ts',
+      eventType: 'message_received',
+      enabled: true,
+      sourceKind: 'local',
+    },
+    {
+      id: 'session-router',
+      file: 'session-router/index.ts',
+      name: 'Session router',
+      description: 'Route incoming messages and settle new sessions',
+      absPath: '/Users/me/.superone/bots/bot-ci/behaviors/session-router/index.ts',
+      eventType: 'message_received',
+      enabled: true,
+      sourceKind: 'builtin',
+      version: '1.1.0',
+      selector: 'latest',
+    },
+    {
+      id: 'dispatch',
+      file: 'dispatch/index.ts',
+      name: 'Dispatch',
+      description: 'Dispatch routed messages to sessions',
+      absPath: '/Users/me/.superone/bots/bot-ci/behaviors/dispatch/index.ts',
+      eventType: 'message_received',
+      enabled: true,
+      sourceKind: 'builtin',
+      version: '1.0.0',
+      selector: '1.0.0',
+    },
+    {
+      id: 'session-router',
+      file: 'session-router/index.ts',
+      name: 'Session router',
+      description: 'Handle session creation',
+      absPath: '/Users/me/.superone/bots/bot-ci/behaviors/session-router/index.ts',
+      eventType: 'session_created',
+      enabled: true,
+      sourceKind: 'builtin',
+      version: '1.1.0',
+      selector: 'latest',
+    },
+    {
+      id: 'evolution',
+      file: 'evolution/index.ts',
+      name: 'Evolution',
+      description: 'Self-evolution review trigger',
+      absPath: '/Users/me/.superone/bots/bot-ci/behaviors/evolution/index.ts',
+      eventType: 'session_settled',
+      enabled: true,
+      sourceKind: 'builtin',
+      version: '1.0.0',
+      selector: 'latest',
+    },
+  ],
+}
+
+export const InheritedAndPinned: Story = {
+  args: {
+    initialView: inheritedView,
+    initialSelectedNodeId: 'dispatch',
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-behavior-inspector="dispatch"]')).not.toBeNull()
+    await expect(canvasElement.querySelector('[data-behavior-source-badge="builtin"]')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-behavior-version-badge]')).toHaveTextContent('v1.0.0')
+    await expect(canvasElement.querySelector('[data-behavior-policy-badge]')).toHaveTextContent('Pinned 1.0.0')
+    await expect(canvasElement.querySelector('[data-behavior-readonly-badge]')).toBeVisible()
+  },
+}
+
+export const ForkedAndConstrained: Story = {
+  args: {
+    initialSelectedNodeId: 'session-router',
+    initialView: {
+      ...inheritedView,
+      selectedRef: { kind: 'draft' },
+      repo: { ...inheritedView.repo!, dirty: true, undeployedChanges: true },
+      constraints: [
+        {
+          id: 'uc-1',
+          botId: 'bot-ci',
+          scope: 'event_node',
+          eventType: 'message_received',
+          behaviorId: 'session-router',
+          enabled: false,
+          source: 'ui_toggle',
+          createdAt: '2026-12-26T12:00:00.000Z',
+        },
+      ],
+      behaviors: inheritedView.behaviors.map((item) =>
+        item.id === 'session-router' && item.eventType === 'message_received'
+          ? {
+              ...item,
+              enabled: false,
+              sourceKind: 'fork' as const,
+              provenance: { upstreamId: 'session-router', upstreamVersion: '1.0.0', upstreamDigest: 'a'.repeat(64), forkedAt: '2026-12-26T12:00:00.000Z' },
+            }
+          : item,
+      ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-behavior-active-release]')).toHaveTextContent('Active: v2')
+    await expect(canvasElement.querySelector('[data-behavior-source-badge="fork"]')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-behavior-fork-provenance]')).toHaveTextContent('session-router@1.0.0')
+    await expect(canvasElement.querySelector('[data-behavior-constraints-section]')).toBeVisible()
+  },
+}
+
+export const BlockedUpdateDiagnostic: Story = {
+  args: {
+    initialView: {
+      ...inheritedView,
+      updateDiagnostic: {
+        id: 'bdiag-1',
+        botId: 'bot-ci',
+        deployedRevision: 'c2b4a5d6e7f8',
+        candidateKey: 'cand-1',
+        code: 'missing_anchor',
+        eventType: 'message_received',
+        behaviorId: 'session-router',
+        message:
+          'Anchor "session-router" referenced by local edit on message_received was removed in base @superone/default@2.0.0; retained running release v2 without interrupting traffic.',
+        blockedUpgrades: [
+          {
+            kind: 'base',
+            id: '@superone/default',
+            selector: 'latest',
+            currentVersion: '1.1.0',
+            candidateVersion: '2.0.0',
+            code: 'missing_anchor',
+            eventType: 'message_received',
+            reason: 'Anchor "session-router" is not present in @superone/default@2.0.0',
+          },
+        ],
+        firstSeenAt: '2026-12-26T12:00:00.000Z',
+        lastSeenAt: '2026-12-26T12:00:00.000Z',
+      },
+    },
+  },
+  render: function Render(args) {
+    const api = useMemo(() => makeBehaviorsStoryApi(args.initialView), [args.initialView])
+    return (
+      <div className="dark h-[680px] w-[520px] border border-border bg-card text-foreground">
+        <BotBehaviorsPanel {...args} api={api} />
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-behavior-update-diagnostic]')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-behavior-diagnostic-code]')).toHaveTextContent('missing_anchor')
+  },
+}
+
+export const HistoricalSelection: Story = {
+  args: {
+    initialView: {
+      ...inheritedView,
+      selectedRef: { kind: 'revision', hash: 'c1a0b9c8d7e6' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-behavior-version-trigger]')).toHaveTextContent('v1')
+    await expect(canvasElement.querySelector('[data-behavior-active-release]')).toHaveTextContent('Active: v2')
   },
 }

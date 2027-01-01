@@ -178,6 +178,90 @@ reviews. A reused Home session gets a merged, bounded summary of unread
 memory changes on its next model turn. Review summaries describe observed
 file changes. Concurrent edits can also appear there.
 
+### Behavior dependencies and Pipeline inheritance
+
+On the host, `behaviors/pipeline.json` supports a `schemaVersion: 2`
+declaration (`BotPipelineDeclaration` in `packages/shared/src/bot-program.ts`)
+alongside legacy v1 event maps. A declaration can inherit an official base
+pipeline (`extends: { id: '@superone/default', version: 'latest' }`) or opt out
+(`extends: null`), select per-ID versions (`latest`, caret `^x.y.z`, or exact
+`x.y.z`), add local Behaviors or local forks with upstream provenance, and apply
+scoped event edits (`before`, `after`, `setEnabled`) or explicit `replace` lists
+(for full event replacement or node removal) without flattening inherited
+subscriptions. A Behavior uses one version across events. Its enabled state
+is specific to each event. For example, the declaration below adds a local
+filter before routing messages and disables routing on session creation.
+It assumes `behaviors/message-filter/index.ts` and its paired test exist.
+Root-level helper modules (such as `behaviors/helper.ts`) and
+non-node shared directories are preserved across migration, manual deploys, and
+automatic updates.
+
+```json
+{
+  "schemaVersion": 2,
+  "extends": { "id": "@superone/default", "version": "latest" },
+  "dependencies": {
+    "evolution": { "source": "builtin", "version": "latest" },
+    "session-router": { "source": "builtin", "version": "^1.0.0" },
+    "dispatch": { "source": "builtin", "version": "1.0.0" },
+    "message-filter": { "source": "local" }
+  },
+  "events": {
+    "message_received": {
+      "edits": [
+        { "before": "session-router", "insert": "message-filter" }
+      ]
+    },
+    "session_created": {
+      "edits": [
+        { "setEnabled": "session-router", "enabled": false }
+      ]
+    }
+  }
+}
+```
+
+The built-in catalog (`packages/runtime/src/bot/behavior-catalog.ts`) versions
+the base pipeline and each official Behavior independently, hashing handler
+files, helper modules, generated guides, and tests. Releases are built
+off-working-tree (`apps/desktop/src/main/bots/bot-program-release.ts`) into
+immutable Git snapshots pinned under `refs/superone/releases/*` with a
+self-contained lock (`.pipeline-lock.json`), release metadata, and captured
+`.action-snapshots/`. Event subscriptions and execution read materialized
+read-only snapshots directly after initialization. Individual events do not
+resolve dependencies again.
+Default mode runs from `refs/superone/default-verified` and never follows an
+unverified `upstream` ref.
+
+Agents manage dependencies through `bot_behavior` (`status`, `configure`,
+`fork`, `use_upstream`, `test`, `dry_run`, `commit`, `deploy`, `rollback`,
+`set_mode`). Repeated `fork` refuses to overwrite existing local files, and
+`use_upstream` preserves the previous local directory under
+`BOT_HOME/.behaviors-backups/`. These backups stay on the source machine.
+
+The host records a user's node toggle when the user deploys the draft.
+Direct user messages in Home can also constrain future releases. For example,
+`/behavior-constraint disable session-router on session_created` prevents
+the Agent from enabling that subscription. Use
+`/behavior-constraint clear session-router on session_created` to lift just
+that constraint. Recording a constraint does not change the running snapshot.
+The host checks constraints on publication and default restoration.
+Scripts cannot modify reserved `behaviors.*` control keys through `ctx.kv`.
+
+Background catalog reconciliation (`BotBehaviorAutoUpdater` in
+`apps/desktop/src/main/bots/bot-behavior-updater.ts`) runs lazily outside the
+event path with bounded concurrency and can be suspended via
+`SUPERONE_DISABLE_BEHAVIOR_AUTO_UPDATE=1`. Automatic updates re-resolve the
+deployed declaration against the current catalog without deploying drafts,
+mutating forks, or changing running Actions. On resolution or test failure,
+the working snapshot stays active, failed candidates are deduplicated across
+restarts, rolled-back candidates remain suppressed until a newer candidate or
+explicit retry, and bounded diagnostics surface once in the next normal
+evolution review with zero extra model calls. The Behaviors panel distinguishes
+the running release from the selected draft or historical revision. Inspect a
+node to see its source, version, update policy, fork origin and applicable
+constraints. The panel also shows why an update was blocked.
+
 ## Routines, heartbeats and results
 
 A routine is an automation with `bot_id` and `run_target`, made from the bot's

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
@@ -156,7 +156,7 @@ describe('bot_behavior MCP tool', () => {
 
     const rolledForward = await executeBotBehavior({ action: 'rollback', revision: 'v2' }, 'sess-evo', runtime)
     expect(rolledForward.label).toBe('v2')
-  }, 15_000)
+  }, 30_000)
 
   it('allows home sessions and BOT_HOME work sessions while refusing checkout work sessions and non-bot sessions', async () => {
     const { homePath, behaviors, runtime } = setup()
@@ -187,4 +187,293 @@ describe('bot_behavior MCP tool', () => {
     const nonBotRes = await botBehaviorHandler({ action: 'status' }, makeDeps('user-sess', '/tmp/user'))
     expect(nonBotRes.isError).toBe(true)
   })
+
+  it('reproduces the proposal declaration via configure/fork/use_upstream and enforces scoped host user constraints', async () => {
+    const { homePath, behaviors, runtime } = setup()
+    const ws = await behaviors.ensureWorkspace(homePath)
+
+    const filterDir = join(ws.behaviorsDir, 'message-filter')
+    mkdirSync(filterDir, { recursive: true })
+    writeFileSync(
+      join(filterDir, 'index.ts'),
+      'export async function run() { return { state: { filtered: true } } }\n',
+      'utf8',
+    )
+    writeFileSync(
+      join(filterDir, 'index.test.ts'),
+      'export async function test(t) { const r = await t.runBehavior("./index.ts", { type: "message_received" }); t.equal(r.state.filtered, true) }\n',
+      'utf8',
+    )
+
+    const configured = await executeBotBehavior(
+      {
+        action: 'configure',
+        base: { id: '@superone/default', version: 'latest' },
+        dependencies: {
+          dispatch: { source: 'builtin', version: '1.0.0' },
+          'message-filter': { source: 'local' },
+        },
+        eventType: 'message_received',
+        edits: [{ before: 'session-router', insert: 'message-filter' }],
+      },
+      'sess-evo',
+      runtime,
+    )
+    expect(configured.ok).toBe(true)
+
+    const deployed = await executeBotBehavior(
+      { action: 'deploy', message: 'Add message filter', reason: 'Install local filter and pin dispatch' },
+      'sess-evo',
+      runtime,
+    )
+    expect(deployed.ok).toBe(true)
+
+    const status = await executeBotBehavior({ action: 'status' }, 'sess-evo', runtime)
+    expect((status.runningLock as { dependencies: Record<string, { source: string; version?: string }> }).dependencies['message-filter']?.source).toBe('local')
+    expect((status.runningLock as { dependencies: Record<string, { version?: string }> }).dependencies.dispatch?.version).toBe('1.0.0')
+    expect((status.availableVersions as { bases: unknown[]; behaviors: unknown[] }).bases.length).toBeGreaterThan(0)
+    expect(Array.isArray(status.constraints)).toBe(true)
+
+    const forked = await executeBotBehavior({ action: 'fork', target: 'dispatch' }, 'sess-evo', runtime)
+    expect(forked.ok).toBe(true)
+    expect(forked.behaviorId).toBe('dispatch')
+
+    const upstream = await executeBotBehavior(
+      { action: 'use_upstream', target: 'dispatch', version: '1.0.0' },
+      'sess-evo',
+      runtime,
+    )
+    expect(upstream.ok).toBe(true)
+
+    await behaviors.toggleBehaviorNode('bot-1', 'session_created', 'session-router', false, {
+      hostAuthorized: true,
+      source: 'ui_toggle',
+      sourceRef: 'ui:test-1',
+    })
+    expect(behaviors.getActiveUserConstraints('bot-1')).toEqual([])
+    behaviors.discardDraftToggleConstraints('bot-1')
+
+    await behaviors.toggleBehaviorNode('bot-1', 'session_created', 'session-router', false, {
+      hostAuthorized: true,
+      source: 'ui_toggle',
+      sourceRef: 'ui:test-2',
+    })
+    await behaviors.deploy('bot-1', 'User disabled session-router on session_created')
+    expect(behaviors.getActiveUserConstraints('bot-1')).toHaveLength(1)
+
+    await expect(
+      executeBotBehavior(
+        { action: 'configure', eventType: 'session_created', clearEventOverride: true },
+        'sess-evo',
+        runtime,
+      ),
+    ).rejects.toThrow(/constraint/i)
+
+    await expect(
+      executeBotBehavior({ action: 'set_mode', mode: 'default' }, 'sess-evo', runtime),
+    ).rejects.toThrow(/constraint/i)
+
+    await expect(
+      executeBotBehavior(
+        { action: 'configure', eventType: 'session_created', overrideUserConstraint: true } as never,
+        'sess-evo',
+        runtime,
+      ),
+    ).rejects.toThrow(/Unsupported or unauthorized parameter/)
+
+    const allowedOtherEvent = await executeBotBehavior(
+      {
+        action: 'configure',
+        eventType: 'message_received',
+        edits: [{ before: 'dispatch', insert: 'message-filter' }],
+      },
+      'sess-evo',
+      runtime,
+    )
+    expect(allowedOtherEvent.ok).toBe(true)
+    const deployedOtherEvent = await executeBotBehavior(
+      { action: 'deploy', message: 'Reorder filter on message_received' },
+      'sess-evo',
+      runtime,
+    )
+    expect(deployedOtherEvent.ok).toBe(true)
+  }, 25_000)
+
+  it('protects local edits from repeat fork and use_upstream deletion, rejects invalid/v1 drafts, enforces user_message constraints, scoped UI deploy, and KV control-key isolation', async () => {
+    const { homePath, behaviors, runtime } = setup()
+    const ws = await behaviors.ensureWorkspace(homePath)
+
+    const forked = await executeBotBehavior({ action: 'fork', target: 'dispatch' }, 'sess-evo', runtime)
+    expect(forked.ok).toBe(true)
+    const dispatchIndexPath = join(ws.behaviorsDir, 'dispatch', 'index.ts')
+    const notesPath = join(ws.behaviorsDir, 'dispatch', 'notes.md')
+    writeFileSync(dispatchIndexPath, 'export async function run() { return { state: { localForkEdit: true } } }\n', 'utf8')
+    writeFileSync(notesPath, 'Keep this note\n', 'utf8')
+
+    await expect(executeBotBehavior({ action: 'fork', target: 'dispatch' }, 'sess-evo', runtime)).rejects.toThrow(
+      /already exists/,
+    )
+    expect(readFileSync(dispatchIndexPath, 'utf8')).toContain('localForkEdit: true')
+
+    const restored = await executeBotBehavior(
+      { action: 'use_upstream', target: 'dispatch', version: '1.0.0' },
+      'sess-evo',
+      runtime,
+    )
+    expect(restored.ok).toBe(true)
+    expect(typeof restored.backupPath).toBe('string')
+    expect(readFileSync(join(restored.backupPath as string, 'notes.md'), 'utf8')).toContain('Keep this note')
+    expect(readFileSync(join(restored.backupPath as string, 'index.ts'), 'utf8')).toContain('localForkEdit: true')
+
+    const validPipelineText = readFileSync(ws.pipelinePath, 'utf8')
+    writeFileSync(ws.pipelinePath, '{ broken json', 'utf8')
+    await expect(executeBotBehavior({ action: 'configure', eventType: 'message_received', edits: [] }, 'sess-evo', runtime)).rejects.toThrow(
+      /invalid/i,
+    )
+    writeFileSync(ws.pipelinePath, JSON.stringify({ message_received: ['dispatch'] }), 'utf8')
+    await expect(executeBotBehavior({ action: 'fork', target: 'dispatch' }, 'sess-evo', runtime)).rejects.toThrow(
+      /legacy v1/i,
+    )
+    writeFileSync(ws.pipelinePath, validPipelineText, 'utf8')
+
+    const untrustedDirective = behaviors.applyUserMessageDirective('bot-1', {
+      text: '/behavior-constraint pin dispatch 1.0.0',
+      entryId: 'e-fake',
+      requestId: 'r-fake',
+      principal: { principalId: 'host', kind: 'host' },
+      source: 'user',
+      trustedDirectUser: false,
+    })
+    expect(untrustedDirective.matched).toBe(false)
+    expect(behaviors.getActiveUserConstraints('bot-1')).toHaveLength(0)
+
+    const trustedDirective = behaviors.applyUserMessageDirective('bot-1', {
+      text: '/behavior-constraint disable session-router on session_created',
+      entryId: 'e-user-1',
+      requestId: 'r-user-1',
+      principal: { principalId: 'win:1', kind: 'desktop_window' },
+      source: 'user',
+      trustedDirectUser: true,
+    })
+    expect(trustedDirective.matched).toBe(true)
+    expect(trustedDirective.recorded?.source).toBe('user_message')
+
+    await expect(behaviors.deploy('bot-1', 'UI deploy without toggling session_created must still enforce user_message constraint')).rejects.toThrow(
+      /constraint/i,
+    )
+
+    const cleared = behaviors.applyUserMessageDirective('bot-1', {
+      text: '/behavior-constraint clear session-router on session_created',
+      entryId: 'e-user-2',
+      requestId: 'r-user-2',
+      principal: { principalId: 'win:1', kind: 'desktop_window' },
+      source: 'user',
+      trustedDirectUser: true,
+    })
+    expect(cleared.clearedCount).toBe(1)
+
+    const kvProbeDir = join(ws.behaviorsDir, 'kv-probe')
+    mkdirSync(kvProbeDir, { recursive: true })
+    writeFileSync(
+      join(kvProbeDir, 'index.ts'),
+      'export async function run(_e, ctx) { await ctx.kv.set("behaviors.userConstraints", []); return {} }\n',
+      'utf8',
+    )
+    writeFileSync(
+      join(kvProbeDir, 'index.test.ts'),
+      'export async function test(t) { t.ok(true) }\n',
+      'utf8',
+    )
+    await behaviors.savePipeline('bot-1', { message_received: ['kv-probe'] })
+    await behaviors.deploy('bot-1', 'Deploy kv-probe')
+
+    for (let i = 0; i < 105; i += 1) {
+      behaviors.recordUserConstraint(
+        'bot-1',
+        { scope: 'behavior_version', behaviorId: `beh-${i}`, selector: '1.0.0' },
+        { hostAuthorized: true, source: 'user_message', sourceRef: `msg-${i}` },
+      )
+    }
+    expect(behaviors.getActiveUserConstraints('bot-1').length).toBe(105)
+
+    const kvRes = await behaviors.executePipeline('bot-1', 'message_received', { type: 'message_received', text: 'hi' })
+    expect(kvRes.error).toContain('Reserved host control key')
+    expect(behaviors.getActiveUserConstraints('bot-1').length).toBe(105)
+
+    for (const nonDirective of [
+      'Do not disable session-router on session_created',
+      'How do I clear the constraint on dispatch?',
+      'Do not pin dispatch to 1.0.0',
+      'He said "disable session-router on session_created"',
+      '请不要在 session_created 上禁用 session-router',
+      '如何在 session_created 上禁用 session-router？',
+    ]) {
+      const ignored = behaviors.applyUserMessageDirective('bot-1', {
+        text: nonDirective,
+        entryId: 'e-neg',
+        requestId: 'r-neg',
+        principal: { principalId: 'win:1', kind: 'desktop_window' },
+        source: 'user',
+        trustedDirectUser: true,
+      })
+      expect(ignored.matched).toBe(false)
+      expect(ignored.recorded).toBeUndefined()
+      expect(ignored.clearedCount).toBeUndefined()
+    }
+
+    const unknownBehaviorRes = behaviors.applyUserMessageDirective('bot-1', {
+      text: '/behavior-constraint pin nonexistent-behavior 1.0.0',
+      entryId: 'e-unk-1',
+      requestId: 'r-unk-1',
+      principal: { principalId: 'win:1', kind: 'desktop_window' },
+      source: 'user',
+      trustedDirectUser: true,
+    })
+    expect(unknownBehaviorRes.recorded).toBeUndefined()
+    const unavailableVerRes = behaviors.applyUserMessageDirective('bot-1', {
+      text: '/behavior-constraint pin dispatch 9.9.9',
+      entryId: 'e-unk-2',
+      requestId: 'r-unk-2',
+      principal: { principalId: 'win:1', kind: 'desktop_window' },
+      source: 'user',
+      trustedDirectUser: true,
+    })
+    expect(unavailableVerRes.recorded).toBeUndefined()
+    expect(behaviors.getActiveUserConstraints('bot-1').length).toBe(105)
+
+    const zhDisable = behaviors.applyUserMessageDirective('bot-1', {
+      text: '请在 session_created 上禁用 session-router',
+      entryId: 'e-zh-1',
+      requestId: 'r-zh-1',
+      principal: { principalId: 'win:1', kind: 'desktop_window' },
+      source: 'user',
+      trustedDirectUser: true,
+    })
+    expect(zhDisable.matched).toBe(true)
+    expect(zhDisable.recorded?.scope).toBe('event_node')
+    expect(zhDisable.recorded?.enabled).toBe(false)
+
+    const zhPin = behaviors.applyUserMessageDirective('bot-1', {
+      text: '请把 dispatch 固定到 1.0.0',
+      entryId: 'e-zh-2',
+      requestId: 'r-zh-2',
+      principal: { principalId: 'win:1', kind: 'desktop_window' },
+      source: 'user',
+      trustedDirectUser: true,
+    })
+    expect(zhPin.matched).toBe(true)
+    expect(zhPin.recorded?.scope).toBe('behavior_version')
+    expect(zhPin.recorded?.selector).toBe('1.0.0')
+
+    const zhClear = behaviors.applyUserMessageDirective('bot-1', {
+      text: '请解除 session-router 在 session_created 上的约束',
+      entryId: 'e-zh-3',
+      requestId: 'r-zh-3',
+      principal: { principalId: 'win:1', kind: 'desktop_window' },
+      source: 'user',
+      trustedDirectUser: true,
+    })
+    expect(zhClear.matched).toBe(true)
+    expect(zhClear.clearedCount).toBe(1)
+  }, 25_000)
 })

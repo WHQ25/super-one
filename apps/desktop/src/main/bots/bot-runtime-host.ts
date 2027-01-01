@@ -22,6 +22,7 @@ import { ensureShellPath } from '../shell-path'
 import log from '../logger'
 import { sanitizeAttachmentMetadataForDecision } from './bot-home-attachments'
 import { BotBehaviorsService } from './bot-behaviors-service'
+import { BotBehaviorAutoUpdater } from './bot-behavior-updater'
 import { BotEventDispatcher } from './bot-event-dispatcher'
 import { listPendingContextForSession, migrateLegacyBotHome } from './bot-home-context'
 import { reconcilePriorBootLocalDispatch } from './bot-home-recovery'
@@ -45,6 +46,7 @@ export interface BotRuntimeHost {
   home: BotHomeService
   router: BotHomeRouter
   behaviors: BotBehaviorsService
+  autoUpdater: BotBehaviorAutoUpdater
   events: BotEventDispatcher
   recordEvidence: ReturnType<typeof createBotReviews>['evidence']
   resumeLearning: () => void
@@ -104,6 +106,7 @@ export function initBotRuntimeHost(deps: {
   let eventDispatcherRef: BotEventDispatcher | null = null
   let reviewsRef: ReturnType<typeof createBotReviews> | null = null
   let activityTrackerRef: BotActivityTracker | null = null
+  let autoUpdaterRef: BotBehaviorAutoUpdater | null = null
 
   const home = new BotHomeService({
     db: getDb,
@@ -548,6 +551,20 @@ export function initBotRuntimeHost(deps: {
       if (row.pausedAt && !trustedDirectUser) {
         return { stopped: false, pipelineError: true, error: 'Bot is paused.' }
       }
+      if (trustedDirectUser) {
+        const directive = behaviorsRef.applyUserMessageDirective(bot.botId, {
+          text: event.text,
+          entryId: event.entryId,
+          requestId: event.requestId,
+          principal: event.principal,
+          source: event.source,
+          trustedDirectUser: true,
+        })
+        if (directive.matched && directive.command) {
+          if (directive.summary) await homePost({ text: directive.summary })
+          return { stopped: true }
+        }
+      }
       const quote = event.replyToEntryId
         ? home.resolveQuote(bot.botId, event.replyToEntryId, event.quoteText)
         : null
@@ -768,6 +785,7 @@ export function initBotRuntimeHost(deps: {
         changedFields,
         configRevision,
       })
+      autoUpdaterRef?.scheduleReconcile(0)
     },
     onBotPaused: ({ bot, pausedAt }) => {
       void eventDispatcher.emit({
@@ -792,6 +810,7 @@ export function initBotRuntimeHost(deps: {
         resumedAt,
         pauseDurationMs,
       })
+      autoUpdaterRef?.scheduleReconcile(0)
     },
     onBotArchived: ({ bot, archivedAt }) => {
       void eventDispatcher.emit({
@@ -817,6 +836,7 @@ export function initBotRuntimeHost(deps: {
         archiveDurationMs,
         configRevision,
       })
+      autoUpdaterRef?.scheduleReconcile(0)
     },
     onBotPurged: ({ botId }) => {
       eventDispatcher.onBotPurged(botId)
@@ -875,15 +895,38 @@ export function initBotRuntimeHost(deps: {
   })
   activityTrackerRef = activityTracker
 
+  const autoUpdater = new BotBehaviorAutoUpdater({
+    listBots: () =>
+      deps.bots.list().map((summary) => {
+        const row = getBotRow(summary.id)
+        return {
+          botId: summary.id,
+          computerKind: row?.spec?.computer.kind ?? 'remote',
+          paused: Boolean(row?.pausedAt),
+        }
+      }),
+    applyUpdate: (botId, options) => behaviors.applyAutomaticUpdate(botId, options),
+    maxConcurrency: 2,
+    onError: (botId, err) => {
+      log.warn('[bots] background behavior auto-update for %s failed: %s', botId, String(err))
+    },
+  })
+  autoUpdaterRef = autoUpdater
+
   instance = {
     home,
     router,
     behaviors,
+    autoUpdater,
     events: eventDispatcher,
     notifySessionSettled,
-    resumeLearning: reviews.queue.resume,
+    resumeLearning: () => {
+      reviews.queue.resume()
+      autoUpdater.scheduleReconcile(0)
+    },
     recordEvidence: reviews.evidence,
     dispose: () => {
+      autoUpdater.dispose()
       activityTracker.dispose()
       workTurnTracker.dispose()
       deps.bots.setLifecycleListener?.(null)
@@ -898,6 +941,9 @@ export function initBotRuntimeHost(deps: {
   }
 
   reviews.start()
+  if (deps.bots.isEnabled()) {
+    autoUpdater.scheduleReconcile(0)
+  }
   for (const botId of home.listBotsWithPendingBehaviorEvents()) {
     void eventDispatcher.flushPending(botId).catch((err: unknown) => {
       log.warn('[bots] startup flush of pending behavior events for %s failed: %s', botId, String(err))

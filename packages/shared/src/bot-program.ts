@@ -415,6 +415,213 @@ export type BotPipelineStep = string | BotPipelineNode | BotPipelineParallel
 
 export type BotPipelineManifest = Partial<Record<BotPipelineEventType, BotPipelineStep[]>>
 
+export type BotBehaviorVersionSelector = string
+
+export interface BotBehaviorForkProvenance {
+  upstreamId: string
+  upstreamVersion: string
+  upstreamDigest: string
+  forkedAt?: string
+}
+
+export interface BotPipelineBaseRef {
+  id: string
+  version: BotBehaviorVersionSelector
+}
+
+export type BotBehaviorDependencySpec =
+  | { source: 'builtin'; version: BotBehaviorVersionSelector; catalogId?: string }
+  | { source: 'local'; provenance?: BotBehaviorForkProvenance }
+
+export type BotPipelineEventEdit =
+  | { before: string; insert: BotPipelineStep }
+  | { after: string; insert: BotPipelineStep }
+  | { setEnabled: string; enabled: boolean }
+
+export type BotPipelineEventOverride =
+  | { edits: BotPipelineEventEdit[] }
+  | { replace: BotPipelineStep[] }
+
+export interface BotPipelineDeclaration {
+  schemaVersion: 2
+  extends: BotPipelineBaseRef | null
+  dependencies?: Record<string, BotBehaviorDependencySpec>
+  events?: Partial<Record<BotPipelineEventType, BotPipelineEventOverride>>
+}
+
+export type BotPipelineInput = BotPipelineManifest | BotPipelineDeclaration
+
+export function isPipelineDeclaration(value: unknown): value is BotPipelineDeclaration {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && (value as { schemaVersion?: unknown }).schemaVersion === 2
+}
+
+export interface BotBehaviorPeerRequirement {
+  behaviorId: string
+  range: BotBehaviorVersionSelector
+}
+
+export interface BotBehaviorStateContract {
+  produces?: string[]
+  consumes?: string[]
+  requiresConsumerCapabilities?: Array<{ behaviorId: string; capabilities: string[] }>
+  requiresProducerCapabilities?: Array<{ behaviorId: string; capabilities: string[] }>
+}
+
+export interface BotBehaviorCatalogEntry {
+  id: string
+  version: string
+  digest: string
+  hostApiVersion: string
+  supportedEvents: BotPipelineEventType[]
+  peerRequirements?: BotBehaviorPeerRequirement[]
+  stateContract?: BotBehaviorStateContract
+  files: Record<string, string>
+}
+
+export interface BotPipelineBaseCatalogEntry {
+  id: string
+  version: string
+  digest: string
+  hostApiVersion: string
+  events: BotPipelineManifest
+  defaultDependencies: Record<string, { catalogId?: string; version: BotBehaviorVersionSelector }>
+}
+
+export interface BotBehaviorCatalog {
+  hostApiVersion: string
+  bases: BotPipelineBaseCatalogEntry[]
+  behaviors: BotBehaviorCatalogEntry[]
+}
+
+export type BotBehaviorChangeOrigin =
+  | 'initial'
+  | 'user'
+  | 'agent'
+  | 'auto_update'
+  | 'rollback'
+  | 'restore_default'
+  | 'migration'
+  | 'import'
+
+export interface BotBehaviorLockedBase {
+  id: string
+  selector: BotBehaviorVersionSelector
+  version: string
+  digest: string
+  hostApiVersion: string
+  events?: BotPipelineManifest
+  defaultDependencies?: Record<string, { catalogId?: string; version: BotBehaviorVersionSelector }>
+}
+
+export interface BotBehaviorLockedDependency {
+  id: string
+  source: 'builtin' | 'local'
+  catalogId?: string
+  selector?: BotBehaviorVersionSelector
+  version?: string
+  digest: string
+  hostApiVersion?: string
+  supportedEvents?: BotPipelineEventType[]
+  peerRequirements?: BotBehaviorPeerRequirement[]
+  stateContract?: BotBehaviorStateContract
+  provenance?: BotBehaviorForkProvenance
+  files: Record<string, string>
+}
+
+export type BotBehaviorResolutionErrorCode =
+  | 'invalid_declaration'
+  | 'invalid_selector'
+  | 'invalid_path'
+  | 'source_collision'
+  | 'unavailable_version'
+  | 'incompatible_host'
+  | 'incompatible_peer'
+  | 'incompatible_state_contract'
+  | 'unsupported_event'
+  | 'missing_anchor'
+  | 'ambiguous_edit'
+  | 'unknown_behavior'
+  | 'invalid_pipeline'
+  | 'integrity_mismatch'
+  | 'validation_failed'
+  | 'constraint_conflict'
+
+export interface BotBehaviorResolutionError {
+  code: BotBehaviorResolutionErrorCode
+  message: string
+  eventType?: BotPipelineEventType
+  behaviorId?: string
+  requirement?: string
+}
+
+export interface BotBehaviorBlockedUpgrade {
+  kind: 'base' | 'behavior'
+  id: string
+  selector: BotBehaviorVersionSelector
+  currentVersion?: string
+  candidateVersion: string
+  code: BotBehaviorResolutionErrorCode
+  reason: string
+  eventType?: BotPipelineEventType
+  requirement?: string
+}
+
+export interface BotBehaviorReleaseLock {
+  lockVersion: 1
+  hostApiVersion: string
+  catalogDigest: string
+  base: BotBehaviorLockedBase | null
+  dependencies: Record<string, BotBehaviorLockedDependency>
+  effectivePipeline: BotPipelineManifest
+  effectivePipelineDigest: string
+  blockedUpgrades?: BotBehaviorBlockedUpgrade[]
+  actionsDigest?: string
+  origin?: BotBehaviorChangeOrigin
+  reason?: string
+  sourceCommit?: string | null
+}
+
+export interface BotBehaviorUpdateDiagnostic {
+  id: string
+  botId: string
+  deployedRevision: string
+  candidateKey: string
+  code: string
+  message: string
+  eventType?: BotPipelineEventType
+  behaviorId?: string
+  requirement?: string
+  blockedUpgrades?: BotBehaviorBlockedUpgrade[]
+  firstSeenAt: string
+  lastSeenAt: string
+  surfacedInReviewIds?: string[]
+}
+
+export interface BotBehaviorUserConstraint {
+  id: string
+  botId: string
+  scope: 'event_node' | 'behavior_version' | 'base_version'
+  eventType?: BotPipelineEventType
+  behaviorId?: string
+  enabled?: boolean
+  selector?: BotBehaviorVersionSelector
+  source: 'ui_toggle' | 'user_message' | 'user_control'
+  sourceRef?: string
+  reason?: string
+  createdAt: string
+  supersededAt?: string
+  supersededBy?: string
+}
+
+export interface BotBehaviorReleaseMetadata {
+  origin: BotBehaviorChangeOrigin
+  reason?: string
+  sourceCommit?: string | null
+  baseVersion?: string | null
+  changedSummary?: string
+  createdAt: string
+}
+
 export function isPipelineParallel(step: BotPipelineStep): step is BotPipelineParallel {
   return typeof step === 'object' && step !== null && 'parallel' in step
 }
@@ -549,6 +756,12 @@ export interface BotBehaviorItemView {
   lastAction?: string
   lastTestOk?: boolean
   lastTestError?: string
+  sourceKind?: 'builtin' | 'local' | 'fork'
+  version?: string
+  selector?: BotBehaviorVersionSelector
+  provenance?: BotBehaviorForkProvenance
+  blockedUpgrade?: BotBehaviorBlockedUpgrade
+  constrainedDisabled?: boolean
 }
 
 export interface BotActionItemView {
@@ -580,6 +793,10 @@ export interface BotBehaviorRevision {
   createdAt: string
   isDeployed: boolean
   isHead: boolean
+  origin?: BotBehaviorChangeOrigin
+  reason?: string
+  baseVersion?: string | null
+  changedSummary?: string
 }
 
 export interface BotBehaviorRepoStatus {
@@ -593,6 +810,13 @@ export interface BotBehaviorRepoStatus {
   upstreamBehindCount: number
   hasUpstreamUpdate: boolean
   revisions: BotBehaviorRevision[]
+  runningRevision?: string | null
+  sourceBaselineCommit?: string | null
+  baseId?: string | null
+  baseVersion?: string | null
+  baseSelector?: BotBehaviorVersionSelector | null
+  blockedUpgrades?: BotBehaviorBlockedUpgrade[]
+  updateDiagnostic?: BotBehaviorUpdateDiagnostic | null
 }
 
 export interface BotBehaviorsView {
@@ -610,6 +834,12 @@ export interface BotBehaviorsView {
   skillCount: number
   repo?: BotBehaviorRepoStatus
   selectedRef?: BotBehaviorViewRef
+  declaration?: BotPipelineDeclaration | null
+  lock?: BotBehaviorReleaseLock | null
+  constraints?: BotBehaviorUserConstraint[]
+  updateDiagnostic?: BotBehaviorUpdateDiagnostic | null
+  runningRevision?: string | null
+  readOnly?: boolean
 }
 
 export interface BotBehaviorsSummary {

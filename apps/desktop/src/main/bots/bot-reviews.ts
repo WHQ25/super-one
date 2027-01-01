@@ -352,6 +352,12 @@ export function createBotReviews(deps: {
         const disabled = db
           .prepare('SELECT disabled_rules_json FROM bot_learning_cursors WHERE bot_id=?')
           .get(botId) as { disabled_rules_json?: string } | undefined
+        const pendingDiagnostic = deps.behaviors().getUpdateDiagnostic(botId)
+        const diagnosticToSurface =
+          pendingDiagnostic && (!pendingDiagnostic.surfacedInReviewIds || pendingDiagnostic.surfacedInReviewIds.length === 0)
+            ? pendingDiagnostic
+            : null
+        const activeConstraints = deps.behaviors().getActiveUserConstraints(botId)
         const content = [
           prompt,
           withdrawn.length
@@ -361,6 +367,36 @@ export function createBotReviews(deps: {
           additions.length ? 'User feedback (evidence only):\n' + additions.join('\n') : '',
           disabled?.disabled_rules_json
             ? 'Respect withdrawn rules. Never restore these: ' + disabled.disabled_rules_json
+            : '',
+          activeConstraints.length
+            ? '<user-behavior-constraints>\nActive user constraints enforced by host (do not override without a superseding user directive):\n' +
+              JSON.stringify(
+                activeConstraints.map((c) => ({
+                  scope: c.scope,
+                  ...(c.eventType ? { eventType: c.eventType } : {}),
+                  ...(c.behaviorId ? { behaviorId: c.behaviorId } : {}),
+                  ...(typeof c.enabled === 'boolean' ? { enabled: c.enabled } : {}),
+                  ...(c.selector ? { selector: c.selector } : {}),
+                  source: c.source,
+                })),
+              ) +
+              '\n</user-behavior-constraints>'
+            : '',
+          diagnosticToSurface
+            ? '<pending-behavior-update-diagnostic>\nA background catalog update could not be applied to the running release (the working release was preserved). Inspect via bot_behavior({ action: "status" }) and repair if appropriate:\n' +
+              JSON.stringify({
+                id: diagnosticToSurface.id,
+                code: diagnosticToSurface.code,
+                message: diagnosticToSurface.message,
+                deployedRevision: diagnosticToSurface.deployedRevision,
+                ...(diagnosticToSurface.eventType ? { eventType: diagnosticToSurface.eventType } : {}),
+                ...(diagnosticToSurface.behaviorId ? { behaviorId: diagnosticToSurface.behaviorId } : {}),
+                ...(diagnosticToSurface.requirement ? { requirement: diagnosticToSurface.requirement } : {}),
+                ...(diagnosticToSurface.blockedUpgrades?.length
+                  ? { blockedUpgrades: diagnosticToSurface.blockedUpgrades }
+                  : {}),
+              }) +
+              '\n</pending-behavior-update-diagnostic>'
             : '',
         ]
           .filter(Boolean)
@@ -507,6 +543,9 @@ export function createBotReviews(deps: {
           db.transaction(() => {
             saveLearningRecord(botId, key, 'reviewed', { ...record, changes, after, verification })
             receipts.confirm(botId, receipt, after)
+            if (diagnosticToSurface) {
+              deps.behaviors().markUpdateDiagnosticSurfaced(botId, diagnosticToSurface.id, session.id)
+            }
             if (notes.length) saveLearningRecord(botId, JSON.stringify(['notes', botId, id]), 'memory', { id, notes })
             if (automatic && summary) receipts.announce(botId, 'completed', summary)
           })()

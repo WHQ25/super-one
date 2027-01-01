@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BOT_LOCK_FILE, ensureBehaviorRepo } from '../bot'
 import { botSkillsDir, createBotHome } from './bot-home'
 import { discardBotArchive, exportBotHome, extractBotArchive, installBotArchive, listBotArchiveRest, listBotArchiveSkills } from './bot-archive'
 
@@ -149,5 +150,21 @@ describe('moving a bot by its folder', () => {
     const relative = join(root, 'relative.tar.gz')
     await exportBotHome(home, relative)
     await expect(extractBotArchive(relative)).rejects.toThrow()
+  })
+
+  it('exports deployed lock portability metadata without .git or runtime caches and leaves source home clean', async () => {
+    const home = createBotHome(root, 'b-portable', { definition: { name: 'Portable' }, soul: 'Safe.' })
+    await ensureBehaviorRepo(home)
+    const file = join(root, 'portable.tar.gz')
+    await exportBotHome(home, file)
+
+    const extracted = await extractBotArchive(file)
+    expect(existsSync(join(extracted.dir, 'behaviors', '.git'))).toBe(false)
+    expect(existsSync(join(extracted.dir, '.behaviors-runtime'))).toBe(false)
+    expect(existsSync(join(extracted.dir, 'behaviors', BOT_LOCK_FILE))).toBe(true)
+    const lock = JSON.parse(readFileSync(join(extracted.dir, 'behaviors', BOT_LOCK_FILE), 'utf8'))
+    expect(lock.lockVersion).toBe(1)
+    expect(lock.base.id).toBe('@superone/default')
+    discardBotArchive(extracted.dir)
   })
 })

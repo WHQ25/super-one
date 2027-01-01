@@ -378,10 +378,12 @@ export const BOT_ACTION_DESCRIPTION =
   'Use action="list" to see available actions, or action="call" with name and optional JSON input to invoke actions/<name>.ts.'
 
 export const BOT_BEHAVIOR_DESCRIPTION =
-  'Inspect, debug, test, and version-manage your own event pipeline under BOT_HOME/behaviors/ (and paired actions tests). ' +
-  'Actions: "status" (pipeline, git draft/deployed state, revisions), "logs" (recent runtime runs, errors, traces), ' +
+  'Inspect, configure, debug, test, and version-manage your own event pipeline under BOT_HOME/behaviors/ (and paired actions tests). ' +
+  'Actions: "status" (running lock, draft preview, available catalog versions, constraints, blocked updates, git revisions), "logs" (recent runtime runs, errors, traces), ' +
+  '"configure" (update schemaVersion 2 base, dependency selectors latest/^x.y.z/x.y.z/local, or event edits/replace in draft), ' +
+  '"fork" (copy a locked built-in into behaviors/<id>/ with provenance), "use_upstream" (return a forked/local behavior to an upstream reference), ' +
   '"test" (run behavior/action tests), "dry_run" (mock-run one behavior/action or the full draft pipeline), ' +
-  '"commit" (save draft to main), "deploy" (verify and publish Behaviors and Actions together), "rollback" (verify and restore a committed snapshot), ' +
+  '"commit" (save draft to main), "deploy" (verify and publish Behaviors and Actions together), "rollback" (verify and restore a recorded snapshot), ' +
   'and "set_mode" ("default" or "custom").'
 
 export const BOT_HOME_READ_DESCRIPTION =

@@ -189,7 +189,7 @@ export const BOT_BEHAVIOR_INPUT_SCHEMA = {
   properties: {
     action: {
       type: 'string',
-      enum: ['status', 'logs', 'test', 'dry_run', 'commit', 'deploy', 'rollback', 'set_mode'],
+      enum: ['status', 'logs', 'configure', 'fork', 'use_upstream', 'test', 'dry_run', 'commit', 'deploy', 'rollback', 'set_mode'],
       description: 'Operation to perform on your bot behaviors and pipeline.',
     },
     scope: {
@@ -199,12 +199,12 @@ export const BOT_BEHAVIOR_INPUT_SCHEMA = {
     },
     target: {
       type: 'string',
-      description: 'Behavior id/relative script (e.g. "session-router", "evolution/message_received.ts", "dispatch/index.test.ts") or action name for test, dry_run, or logs.',
+      description: 'Behavior id/relative script (e.g. "session-router", "evolution/message_received.ts") or action name for test, dry_run, logs, fork, or use_upstream.',
     },
     eventType: {
       type: 'string',
       enum: [...BOT_PIPELINE_EVENT_TYPES],
-      description: 'Pipeline event type for logs filtering or full-pipeline dry_run.',
+      description: 'Pipeline event type for logs filtering, full-pipeline dry_run, or action="configure" event overrides.',
     },
     event: {
       description: 'Optional event or action input payload for dry_run.',
@@ -232,6 +232,10 @@ export const BOT_BEHAVIOR_INPUT_SCHEMA = {
       type: 'string',
       description: 'Commit or deploy message for action="commit" or action="deploy".',
     },
+    reason: {
+      type: 'string',
+      description: 'Short explanation recorded with configure, fork, use_upstream, deploy, or rollback.',
+    },
     revision: {
       type: 'string',
       description: 'Target commit hash or revision label (e.g. "v1") for action="rollback". Omit to roll back to the previous revision.',
@@ -240,6 +244,42 @@ export const BOT_BEHAVIOR_INPUT_SCHEMA = {
       type: 'string',
       enum: ['default', 'custom'],
       description: 'Runtime behavior mode for action="set_mode".',
+    },
+    version: {
+      type: 'string',
+      description: 'Version selector ("latest", "^x.y.z", or "x.y.z") for action="use_upstream".',
+    },
+    base: {
+      description: 'For action="configure": base pipeline reference { id, version } or null to own the full event map.',
+      oneOf: [
+        { type: 'null' },
+        {
+          type: 'object',
+          properties: {
+            id: { type: 'string', minLength: 1 },
+            version: { type: 'string', minLength: 1 },
+          },
+          required: ['id', 'version'],
+          additionalProperties: false,
+        },
+      ],
+    },
+    dependencies: {
+      type: 'object',
+      description: 'For action="configure": map of behaviorId to { source: "builtin", version, catalogId? }, { source: "local" }, or null to inherit from base.',
+    },
+    edits: {
+      type: 'array',
+      description: 'For action="configure" with eventType: ordered edits ({ before, insert }, { after, insert }, or { setEnabled, enabled }).',
+      items: { type: 'object' },
+    },
+    replace: {
+      type: 'array',
+      description: 'For action="configure" with eventType: complete replacement step array (may be empty for non-message_received events).',
+    },
+    clearEventOverride: {
+      type: 'boolean',
+      description: 'For action="configure" with eventType: remove the local override and inherit the event from base.',
     },
   },
   required: ['action'],

@@ -1477,6 +1477,33 @@ export type Messages = {
         rebase: string
         rebaseStarted: string
         rebaseUnavailable: string
+        activeRelease: string
+        sourceBuiltin: string
+        sourceLocal: string
+        sourceFork: string
+        pinnedBadge: string
+        forkedFrom: string
+        updateBlockedTitle: string
+        updateFailedTitle: string
+        updateDiagnosticDetails: string
+        userConstraintLabel: string
+        userConstraintDisabled: string
+        userConstraintEnabled: string
+        userConstraintVersion: string
+        baseLabel: string
+        policyLabel: string
+        declarationLabel: string
+        effectivePipelineLabel: string
+        readOnlyPreview: string
+        origins: {
+          initial: string
+          user: string
+          agent: string
+          auto_update: string
+          rollback: string
+          restore_default: string
+          migration: string
+        }
         events: Record<BotBehaviorEvent['type'], string>
         eventDoc: {
           triggerLabel: string
@@ -8732,6 +8759,33 @@ export const en: Messages = {
         rebase: 'Rebase',
         rebaseStarted: 'Started rebase session in bot workspace',
         rebaseUnavailable: 'Rebase session is not available',
+        activeRelease: 'Active: {{label}}',
+        sourceBuiltin: 'Built-In',
+        sourceLocal: 'Local',
+        sourceFork: 'Fork',
+        pinnedBadge: 'Pinned',
+        forkedFrom: 'Forked from {{id}}@{{version}}',
+        updateBlockedTitle: 'Automatic Update Blocked',
+        updateFailedTitle: 'Automatic Update Failed',
+        updateDiagnosticDetails: 'Details',
+        userConstraintLabel: 'User Constraint',
+        userConstraintDisabled: 'Disabled by user on {{event}}',
+        userConstraintEnabled: 'Enabled by user on {{event}}',
+        userConstraintVersion: 'Pinned by user to {{selector}}',
+        baseLabel: 'Base',
+        policyLabel: 'Policy',
+        declarationLabel: 'Declaration',
+        effectivePipelineLabel: 'Effective Pipeline',
+        readOnlyPreview: 'Read-Only Snapshot',
+        origins: {
+          initial: 'Initial',
+          user: 'User',
+          agent: 'Agent',
+          auto_update: 'Auto-Update',
+          rollback: 'Rollback',
+          restore_default: 'Default',
+          migration: 'Migration',
+        },
         events: {
           bot_created: 'Bot created',
           bot_updated: 'Bot updated',

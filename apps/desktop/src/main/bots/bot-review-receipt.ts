@@ -96,7 +96,13 @@ export function snapshotEvolutionArtifacts(
   })
   walkEvolutionDir(join(homePath, '.agents', 'skills'), '.agents/skills', out)
   walkEvolutionDir(join(homePath, 'behaviors'), 'behaviors', out, {
-    excludeNames: new Set(['.behaviors-runtime', '.action-snapshots']),
+    excludeNames: new Set([
+      '.behaviors-runtime',
+      '.action-snapshots',
+      '.pipeline-lock.json',
+      '.pipeline-declaration.json',
+      '.pipeline-release.json',
+    ]),
   })
   walkEvolutionDir(join(homePath, 'actions'), 'actions', out, {
     excludeNames: new Set(['.actions-runtime']),

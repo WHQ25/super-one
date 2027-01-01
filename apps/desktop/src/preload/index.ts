@@ -1770,6 +1770,7 @@ const appAPI = {
     behaviors: (botId, ref) => ipcRenderer.invoke(BOT_CHANNELS.behaviors, botId, ref),
     behaviorsSummary: (botId) => ipcRenderer.invoke(BOT_CHANNELS.behaviorsSummary, botId),
     savePipeline: (botId, pipeline) => ipcRenderer.invoke(BOT_CHANNELS.savePipeline, botId, pipeline),
+    toggleBehaviorNode: (botId, eventType, behaviorId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.toggleBehaviorNode, botId, eventType, behaviorId, enabled),
     runBehaviorTests: (botId, scope, file) => ipcRenderer.invoke(BOT_CHANNELS.runBehaviorTests, botId, scope, file),
     dryRunBehavior: (botId, input) => ipcRenderer.invoke(BOT_CHANNELS.dryRunBehavior, botId, input),
     clearBehaviorLogs: (botId, behaviorFile) => ipcRenderer.invoke(BOT_CHANNELS.clearBehaviorLogs, botId, behaviorFile),

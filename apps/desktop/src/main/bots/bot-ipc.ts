@@ -263,6 +263,18 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterB
     if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
     return host.behaviors.savePipeline(botId, pipeline as Parameters<typeof host.behaviors.savePipeline>[1])
   })
+  ipc.handle(BOT_CHANNELS.toggleBehaviorNode, (event, botId: string, eventType: string, behaviorId: string, enabled: boolean) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.toggleBehaviorNode(
+      botId,
+      eventType as Parameters<typeof host.behaviors.toggleBehaviorNode>[1],
+      behaviorId,
+      Boolean(enabled),
+      { hostAuthorized: true, source: 'ui_toggle', sourceRef: `window:${event.sender.id}` },
+    )
+  })
   ipc.handle(BOT_CHANNELS.runBehaviorTests, (_event, botId: string, scope: 'behaviors' | 'actions', file?: string) => {
     service()
     const host = getBotRuntimeHost()

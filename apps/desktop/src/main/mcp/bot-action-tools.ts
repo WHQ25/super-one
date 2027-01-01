@@ -1,3 +1,4 @@
+import { isReservedHostBotKvKey } from '../bots/bot-behavior-ops'
 import { releasedActions, resolveActionPath } from '../bots/bot-program-release'
 import { canUseBotHomeTools } from './bot-tool-registration'
 import type Database from 'better-sqlite3'
@@ -79,16 +80,29 @@ export async function executeBotAction(
       context: (_, lifetime) => ({
         bot: { info: async () => ({ botId: owner.botId }) },
         kv: {
-          get: async (key: string) => getBotKv(db, owner.botId, key),
+          get: async (key: string) => (isReservedHostBotKvKey(key) ? undefined : getBotKv(db, owner.botId, key)),
           set: async (key: string, value: unknown) => {
             lifetime.throwIfAborted()
+            if (isReservedHostBotKvKey(key)) {
+              throw new Error(`Reserved host control key "${key}" cannot be modified by scripts.`)
+            }
             setBotKv(db, owner.botId, key, value)
           },
           delete: async (key: string) => {
             lifetime.throwIfAborted()
+            if (isReservedHostBotKvKey(key)) {
+              throw new Error(`Reserved host control key "${key}" cannot be deleted by scripts.`)
+            }
             deleteBotKv(db, owner.botId, key)
           },
-          list: async (prefix?: string) => listBotKv(db, owner.botId, prefix),
+          list: async (prefix?: string) => {
+            const entries = listBotKv(db, owner.botId, prefix)
+            const filtered: Record<string, unknown> = {}
+            for (const [k, v] of Object.entries(entries)) {
+              if (!isReservedHostBotKvKey(k)) filtered[k] = v
+            }
+            return filtered
+          },
         },
         actions: {
           list: async () => listNames(),

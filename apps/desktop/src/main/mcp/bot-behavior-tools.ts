@@ -2,10 +2,15 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   BOT_BEHAVIOR_EVENT_BY_TYPE,
+  type BotBehaviorDependencySpec,
   type BotBehaviorMode,
+  type BotBehaviorReleaseLock,
   type BotBehaviorRunLog,
   type BotBehaviorTestResult,
+  type BotPipelineBaseRef,
+  type BotPipelineEventEdit,
   type BotPipelineEventType,
+  type BotPipelineStep,
 } from '@superone/shared/bot-program'
 import { botActionsDir, botBehaviorsDir, listTestFiles } from '@superone/runtime/bot'
 import type { BotBehaviorsService } from '../bots/bot-behaviors-service'
@@ -13,7 +18,7 @@ import { canUseBotHomeTools } from './bot-tool-registration'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 
 export interface BotBehaviorToolInput {
-  action: 'status' | 'logs' | 'test' | 'dry_run' | 'commit' | 'deploy' | 'rollback' | 'set_mode'
+  action: 'status' | 'logs' | 'configure' | 'fork' | 'use_upstream' | 'test' | 'dry_run' | 'commit' | 'deploy' | 'rollback' | 'set_mode'
   scope?: 'behaviors' | 'actions' | 'pipeline' | 'all'
   target?: string
   eventType?: BotPipelineEventType
@@ -23,8 +28,15 @@ export interface BotBehaviorToolInput {
   status?: BotBehaviorRunLog['status']
   limit?: number
   message?: string
+  reason?: string
   revision?: string
   mode?: BotBehaviorMode
+  version?: string
+  base?: BotPipelineBaseRef | null
+  dependencies?: Record<string, BotBehaviorDependencySpec | null>
+  edits?: BotPipelineEventEdit[]
+  replace?: BotPipelineStep[]
+  clearEventOverride?: boolean
 }
 
 export interface BotBehaviorToolRuntime {
@@ -110,6 +122,49 @@ function resolveRollbackRevision(
   return { hash: fallback.hash, label: fallback.label }
 }
 
+function summarizeLock(lock: BotBehaviorReleaseLock | null | undefined) {
+  if (!lock) return null
+  const dependencies: Record<string, { source: string; version?: string; selector?: string; provenance?: unknown }> = {}
+  for (const [id, dep] of Object.entries(lock.dependencies)) {
+    dependencies[id] = {
+      source: dep.source,
+      ...(dep.version ? { version: dep.version } : {}),
+      ...(dep.selector ? { selector: dep.selector } : {}),
+      ...(dep.provenance ? { provenance: dep.provenance } : {}),
+    }
+  }
+  return {
+    base: lock.base ? { id: lock.base.id, version: lock.base.version, selector: lock.base.selector } : null,
+    dependencies,
+    effectivePipelineDigest: lock.effectivePipelineDigest,
+    ...(lock.origin ? { origin: lock.origin } : {}),
+    ...(lock.reason ? { reason: lock.reason } : {}),
+    ...(lock.blockedUpgrades?.length ? { blockedUpgrades: lock.blockedUpgrades } : {}),
+  }
+}
+
+const ALLOWED_TOOL_KEYS = new Set([
+  'action',
+  'scope',
+  'target',
+  'eventType',
+  'event',
+  'state',
+  'kv',
+  'status',
+  'limit',
+  'message',
+  'reason',
+  'revision',
+  'mode',
+  'version',
+  'base',
+  'dependencies',
+  'edits',
+  'replace',
+  'clearEventOverride',
+])
+
 export async function executeBotBehavior(
   args: BotBehaviorToolInput,
   sessionId: string,
@@ -122,12 +177,24 @@ export async function executeBotBehavior(
   if (!owner) {
     throw Object.assign(new Error('bot_behavior is only available to a bot session in its own home.'), { code: 'permission_denied' })
   }
+  for (const key of Object.keys(args as unknown as Record<string, unknown>)) {
+    if (!ALLOWED_TOOL_KEYS.has(key)) {
+      throw Object.assign(new Error(`Unsupported or unauthorized parameter "${key}". User constraints cannot be overridden via bot_behavior.`), { code: 'permission_denied' })
+    }
+  }
   const { behaviors } = activeRuntime
   const { botId, homePath } = owner
 
   switch (args.action) {
     case 'status': {
       const view = await behaviors.getView(botId)
+      const draftView = view.selectedRef?.kind === 'draft' ? view : await behaviors.getView(botId, { kind: 'draft' })
+      const runningView =
+        view.repo?.mode === 'default'
+          ? await behaviors.getView(botId, { kind: 'default' })
+          : view.repo?.deployedCommit
+            ? await behaviors.getView(botId, { kind: 'revision', hash: view.repo.deployedCommit })
+            : view
       return {
         action: 'status',
         botId,
@@ -137,6 +204,17 @@ export async function executeBotBehavior(
         pipeline: view.pipeline,
         ...(view.pipelineError ? { pipelineError: view.pipelineError } : {}),
         ...(view.activeError ? { activeError: view.activeError } : {}),
+        runningLock: summarizeLock(runningView.lock),
+        draftPreview: {
+          declaration: draftView.declaration ?? null,
+          effectivePipeline: draftView.pipeline,
+          ...(draftView.pipelineError ? { error: draftView.pipelineError } : {}),
+          lock: summarizeLock(draftView.lock),
+        },
+        availableVersions: behaviors.getAvailableVersions(),
+        constraints: behaviors.getActiveUserConstraints(botId),
+        blockedUpgrades: runningView.lock?.blockedUpgrades ?? [],
+        updateDiagnostic: behaviors.getUpdateDiagnostic(botId),
         repo: view.repo
           ? {
               mode: view.repo.mode,
@@ -144,6 +222,7 @@ export async function executeBotBehavior(
               undeployedChanges: view.repo.undeployedChanges,
               mainCommit: view.repo.mainCommit,
               deployedCommit: view.repo.deployedCommit,
+              runningRevision: view.repo.runningRevision ?? null,
               hasUpstreamUpdate: view.repo.hasUpstreamUpdate,
               upstreamBehindCount: view.repo.upstreamBehindCount,
               revisions: view.repo.revisions.slice(0, 15).map((rev) => ({
@@ -153,6 +232,10 @@ export async function executeBotBehavior(
                 message: rev.message,
                 isDeployed: rev.isDeployed,
                 isHead: rev.isHead,
+                ...(rev.origin ? { origin: rev.origin } : {}),
+                ...(rev.reason ? { reason: rev.reason } : {}),
+                ...(rev.baseVersion !== undefined ? { baseVersion: rev.baseVersion } : {}),
+                ...(rev.changedSummary ? { changedSummary: rev.changedSummary } : {}),
                 createdAt: rev.createdAt,
               })),
             }
@@ -162,6 +245,9 @@ export async function executeBotBehavior(
           eventType: item.eventType,
           enabled: item.enabled,
           handlerFile: item.handlerFile ?? item.file,
+          ...(item.sourceKind ? { sourceKind: item.sourceKind } : {}),
+          ...(item.version ? { version: item.version } : {}),
+          ...(item.selector ? { selector: item.selector } : {}),
           ...(item.actionsRevision ? { actionsRevision: item.actionsRevision } : {}),
           ...(item.timeoutMs !== undefined ? { timeoutMs: item.timeoutMs } : {}),
           ...(item.testFile ? { testFile: item.testFile } : {}),
@@ -178,6 +264,53 @@ export async function executeBotBehavior(
           ...(item.lastTestOk !== undefined ? { lastTestOk: item.lastTestOk } : {}),
           ...(item.lastTestError ? { lastTestError: item.lastTestError } : {}),
         })),
+      }
+    }
+
+    case 'configure': {
+      const result = await behaviors.configureDraft(botId, {
+        ...(args.base !== undefined ? { base: args.base } : {}),
+        ...(args.dependencies !== undefined ? { dependencies: args.dependencies } : {}),
+        ...(args.eventType ? { eventType: args.eventType } : {}),
+        ...(args.edits !== undefined ? { edits: args.edits } : {}),
+        ...(args.replace !== undefined ? { replace: args.replace } : {}),
+        ...(args.clearEventOverride !== undefined ? { clearEventOverride: args.clearEventOverride } : {}),
+      })
+      return {
+        action: 'configure',
+        ok: true,
+        ...(args.reason ? { reason: args.reason } : {}),
+        declaration: result.declaration,
+        effectivePipeline: result.effectivePipeline,
+        lock: summarizeLock(result.lock),
+      }
+    }
+
+    case 'fork': {
+      if (!args.target?.trim()) {
+        throw Object.assign(new Error('target behavior id is required for action="fork".'), { code: 'invalid_argument' })
+      }
+      const res = await behaviors.forkBehavior(botId, args.target.trim())
+      return {
+        action: 'fork',
+        ok: true,
+        ...(args.reason ? { reason: args.reason } : {}),
+        ...res,
+      }
+    }
+
+    case 'use_upstream': {
+      if (!args.target?.trim()) {
+        throw Object.assign(new Error('target behavior id is required for action="use_upstream".'), { code: 'invalid_argument' })
+      }
+      const res = await behaviors.useUpstreamBehavior(botId, args.target.trim(), args.version?.trim() || 'latest')
+      return {
+        action: 'use_upstream',
+        ok: true,
+        ...(args.reason ? { reason: args.reason } : {}),
+        declaration: res.declaration,
+        lock: summarizeLock(res.lock),
+        ...(res.backupPath ? { backupPath: res.backupPath } : {}),
       }
     }
 
@@ -237,11 +370,7 @@ export async function executeBotBehavior(
           state: args.state,
           initialKv: args.kv,
         })
-        return {
-          action: 'dry_run',
-          scope: 'pipeline',
-          ...result,
-        }
+        return { action: 'dry_run', scope: 'pipeline', ...result }
       }
       if (!args.target?.trim()) {
         throw Object.assign(
@@ -250,23 +379,10 @@ export async function executeBotBehavior(
         )
       }
       const scope = args.scope === 'actions' ? 'actions' : 'behaviors'
-      const file = scope === 'actions'
-        ? resolveActionDryRunTarget(homePath, args.target)
-        : args.target.trim().replace(/\\/g, '/')
-      const event = args.event ?? (scope === 'behaviors' && args.eventType
-        ? BOT_BEHAVIOR_EVENT_BY_TYPE[args.eventType].examplePayload
-        : undefined)
-      const result = await behaviors.dryRun(botId, {
-        scope,
-        file,
-        event,
-        state: args.state,
-        initialKv: args.kv,
-      })
-      return {
-        action: 'dry_run',
-        ...result,
-      }
+      const file = scope === 'actions' ? resolveActionDryRunTarget(homePath, args.target) : args.target.trim().replace(/\\/g, '/')
+      const event = args.event ?? (scope === 'behaviors' && args.eventType ? BOT_BEHAVIOR_EVENT_BY_TYPE[args.eventType].examplePayload : undefined)
+      const result = await behaviors.dryRun(botId, { scope, file, event, state: args.state, initialKv: args.kv })
+      return { action: 'dry_run', ...result }
     }
 
     case 'commit': {
@@ -283,7 +399,10 @@ export async function executeBotBehavior(
     }
 
     case 'deploy': {
-      let view = await behaviors.deploy(botId, args.message, sessionId)
+      let view = await behaviors.deploy(botId, args.message, sessionId, {
+        origin: 'agent',
+        reason: args.reason ?? args.message,
+      })
       if (view.repo?.mode === 'default') {
         view = await behaviors.setMode(botId, 'custom', sessionId)
       }
@@ -302,7 +421,9 @@ export async function executeBotBehavior(
       const currentView = await behaviors.getView(botId)
       const revisions = currentView.repo?.revisions ?? []
       const target = resolveRollbackRevision(revisions, args.revision)
-      let view = await behaviors.rollback(botId, target.hash, sessionId)
+      let view = await behaviors.rollback(botId, target.hash, sessionId, {
+        reason: args.reason ?? `Rollback to ${target.label}`,
+      })
       if (view.repo?.mode === 'default') {
         view = await behaviors.setMode(botId, 'custom', sessionId)
       }
@@ -320,10 +441,7 @@ export async function executeBotBehavior(
         throw Object.assign(new Error('mode must be "default" or "custom" for action="set_mode".'), { code: 'invalid_argument' })
       }
       const view = await behaviors.setMode(botId, args.mode, sessionId)
-      return {
-        action: 'set_mode',
-        mode: view.repo?.mode ?? args.mode,
-      }
+      return { action: 'set_mode', mode: view.repo?.mode ?? args.mode }
     }
   }
 }

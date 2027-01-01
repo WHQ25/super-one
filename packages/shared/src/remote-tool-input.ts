@@ -329,7 +329,7 @@ const SUPERONE_TOOL_SUMMARY_FIELDS: Record<string, readonly string[]> = {
   miniapp_open: ['appId'],
   bot_tools_reload: ['scope'],
   bot_action: ['action', 'name'],
-  bot_behavior: ['action', 'scope', 'target', 'eventType', 'revision', 'mode'],
+  bot_behavior: ['action', 'scope', 'target', 'eventType', 'revision', 'mode', 'version', 'reason'],
   bot_request_secret: ['name', 'label'],
   speech_list_providers: ['category'],
   speech_generate: ['text', 'voice'],

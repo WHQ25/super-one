@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Computer, Cpu, Folder, Laptop, Loader2, MemoryStick, Monitor, Pencil, Server } from 'lucide-react'
+import { Computer, Cpu, Folder, Laptop, Loader2, MemoryStick, Monitor, Pencil, Server, Share2 } from 'lucide-react'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { EnvironmentConnection, EnvironmentKind } from '@/lib/multi-host/types'
@@ -17,6 +17,8 @@ import { EnvironmentSettingsDialog } from './EnvironmentSettingsDialog'
 
 /** Facts read when the card opens. Absent lines stay off the card. */
 export interface EnvironmentHoverDetails {
+  /** Name of the mesh member that passes this environment on. */
+  sharedBy?: string
   platform?: { os: string; arch: string }
   /** `EnvironmentMachine.os`, for example `macOS 26.0`. Preferred over `platform`. */
   machineOs?: string
@@ -129,6 +131,7 @@ export function useEnvironmentHoverDetails(
         id: connectionId,
         details: item || memory || hasCpu
           ? {
+              sharedBy: item?.sharedBy,
               platform: item?.platform,
               machineOs: item?.machine?.os,
               memory,
@@ -284,6 +287,11 @@ export function EnvironmentHoverBody({
         <HoverLine icon={<KindLineIcon kind={kind} connection={connection} path={path} unreachable={unreachable} />}>
           <span className="block truncate">{kindLine}</span>
         </HoverLine>
+        {details?.sharedBy && (
+          <HoverLine icon={<Share2 className="size-3" />}>
+            <span className="block truncate">{t('sidebar.environmentHover.sharedBy', { name: details.sharedBy })}</span>
+          </HoverLine>
+        )}
         {projectCount != null && (
           <HoverLine icon={<Folder className="size-3" />}>
             <span className="block truncate">{t('sidebar.environmentHover.projects', { count: projectCount })}</span>

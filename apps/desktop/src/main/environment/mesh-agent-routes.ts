@@ -8,6 +8,8 @@ export interface MeshAgentRoute {
   connection: MeshMemberConnection
   descriptor: ExecutionEnvironmentDescriptor
   label: string
+  /** Name of the member that passes it on; absent over a direct link. */
+  sharedBy?: string
   kind: 'desktop' | 'node'
   /** The member in between carries this desktop's own connection to the provider; without it, it sends each call on. */
   tunnel?: { nodeHome: string; member: { key: string; publicKey: string; environmentId: string } }
@@ -123,7 +125,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
           if (result?.environmentId !== target.environmentId || result.nodePublicKeyFingerprint !== target.key || skip(target)) {
             routes.delete(target.key)
           } else routes.set(target.key, {
-            connection, descriptor: meshDescriptor(result, true), label: `${target.name} ← ${peer.name}`, kind,
+            connection, descriptor: meshDescriptor(result, true), label: target.name, sharedBy: peer.name, kind,
             ...(report.carried?.includes(target.key) ? { tunnel: { nodeHome, member: { key: target.key, publicKey: target.publicKey, environmentId: target.environmentId } } } : {}),
             manageable: managed.has(target.key),
           })

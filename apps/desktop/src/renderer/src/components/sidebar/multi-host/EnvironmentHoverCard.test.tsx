@@ -56,6 +56,19 @@ describe('environment hover details', () => {
     expect(screen.queryByRole('button', { name: 'Environment Settings' })).toBeNull()
   })
 
+  it.each([['en', 'Shared by Mac-mini'], ['zh', '来自 Mac-mini 的分享']])('names the member that shares the host (%s)', async (language, text) => {
+    await i18n.changeLanguage(language)
+    window.environment.listItems = vi.fn(async () => [{ ...item, sharedBy: 'Mac-mini' }])
+    window.environment.memory = vi.fn(async () => { throw new Error('offline') })
+    render(
+      <EnvironmentHoverCard open connectionId="node-1" label="nuc8-nas" kind="cli-node" connection="offline">
+        <div>row</div>
+      </EnvironmentHoverCard>,
+    )
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.getByText('nuc8-nas')).toBeInTheDocument()
+  })
+
   it('shows the chip and installed memory saved while the host was connected', async () => {
     window.environment.listItems = vi.fn(async () => [item])
     window.environment.memory = vi.fn(async () => ({ totalBytes: null, freeBytes: null, cpuPercent: null }))

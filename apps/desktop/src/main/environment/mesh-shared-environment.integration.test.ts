@@ -95,11 +95,15 @@ it('prefers a direct Agent link, falls back once, and ignores a late reply after
   const via = { memberKey: mac.publicKeyFingerprint, environmentId: mac.environmentId, rpc } as MeshMemberConnection
   const direct = { memberKey: server.key, environmentId: server.environmentId } as MeshMemberConnection
   update(via, relay)
-  await vi.waitFor(() => expect(environments.records()).toMatchObject([{ label: 'Build ← Mac' }]))
+  await vi.waitFor(() => expect(environments.records()).toMatchObject([{ label: 'Build' }]))
+  const sharedBy = () => environments.get(`mesh-${server.key}`)?.sharedBy
+  expect(sharedBy()).toBe('Mac')
   update(direct, origin)
+  expect(sharedBy()).toBeUndefined()
   expect(environments.records()).toMatchObject([{ label: 'Build' }])
   update(direct, null)
-  expect(environments.records()).toMatchObject([{ label: 'Build ← Mac' }])
+  expect(sharedBy()).toBe('Mac')
+  expect(environments.records()).toMatchObject([{ label: 'Build' }])
   const late = Promise.withResolvers<ExecutionEnvironmentDescriptor>()
   rpc.mockReturnValueOnce(late.promise)
   update(via, relay)
@@ -154,7 +158,8 @@ it('lists a shared node saved by an earlier run until the desktop passing it on 
   expect(saved).toMatchObject([{ meshId: 'mesh', via: mac.publicKeyFingerprint, record: { connectionId } }])
 
   const second = start()
-  expect(second.environments.records()).toMatchObject([{ connectionId, label: 'Build ← Mac' }])
+  expect(second.environments.records()).toMatchObject([{ connectionId, label: 'Build' }])
+  expect(second.environments.get(connectionId)?.sharedBy).toBe('Mac')
   expect(second.environments.connected(connectionId)).toBe(false)
   second.routes.link(link(), relay)
   await vi.waitFor(() => expect(second.environments.connected(connectionId)).toBe(true))
@@ -219,7 +224,7 @@ it.each([true, false])('routes server projects, sessions and terminals independe
   const remotes = async () => (await host.listEnvironments()).filter(item => item.kind === 'remote')
   const shared = async () => (await remotes()).filter(item => item.environmentId === server.environmentId)
   await vi.waitFor(async () => expect(await shared()).toMatchObject([{
-    environmentId: server.environmentId, label: expect.stringMatching(/Build.*Mac/), meshOnly: true, state: 'connected',
+    environmentId: server.environmentId, label: 'Build', sharedBy: 'Mac', meshOnly: true, state: 'connected',
   }]), { timeout: 5000 })
   expect(await remotes()).toHaveLength(direct ? 2 : 1)
   const { connectionId } = (await shared())[0]!

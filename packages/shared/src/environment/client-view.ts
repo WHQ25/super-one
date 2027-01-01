@@ -25,6 +25,8 @@ export interface EnvironmentListItem {
   meshOnly?: boolean
   /** `false` when the Mesh grant that reaches it leaves out `access`: its settings cannot be read or changed. */
   manageable?: boolean
+  /** Name of the mesh member that passes this environment on; absent when it is reached directly. */
+  sharedBy?: string
   /** Local is always `connected`; remote reflects its supervisor. */
   state: SupervisorState
   /**

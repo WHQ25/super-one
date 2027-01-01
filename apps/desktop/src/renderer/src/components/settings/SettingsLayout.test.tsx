@@ -25,8 +25,8 @@ vi.mock('@/lib/environment-list', () => ({
     { connectionId: 'local', environmentId: 'local', label: 'This Mac', kind: 'local', state: 'connected' },
     { connectionId: 'node-1', environmentId: 'env-1', label: 'Build Box', kind: 'remote', state: 'connected' },
     { connectionId: 'desk-2', environmentId: 'env-2', label: 'Studio', kind: 'remote', state: 'connected', installationProfile: 'local-electron' },
-    { connectionId: 'mesh-a', environmentId: 'env-3', label: 'Shared ← Studio', kind: 'remote', state: 'connected', meshOnly: true, manageable: false },
-    { connectionId: 'mesh-b', environmentId: 'env-4', label: 'Managed ← Studio', kind: 'remote', state: 'connected', meshOnly: true, manageable: true },
+    { connectionId: 'mesh-a', environmentId: 'env-3', label: 'Shared', kind: 'remote', state: 'connected', meshOnly: true, manageable: false },
+    { connectionId: 'mesh-b', environmentId: 'env-4', label: 'Managed', kind: 'remote', state: 'connected', meshOnly: true, manageable: true },
   ]),
   subscribeEnvironmentList: () => () => {},
 }))
@@ -116,7 +116,7 @@ describe('settings target', () => {
   it('says why a machine shared without admin access shows no settings, and opens one shared with it', async () => {
     useAppStore.setState({ experimentalMeshEnabled: true, settingsTab: 'harnesses', settingsTarget: { connectionId: 'mesh-a', projectPath: null } })
     render(<SettingsLayout />)
-    expect(await screen.findByText('This computer cannot manage the settings of Shared ← Studio')).toBeInTheDocument()
+    expect(await screen.findByText('This computer cannot manage the settings of Shared')).toBeInTheDocument()
     expect(screen.getByText(/Device & Access Admin/)).toBeInTheDocument()
     expect(screen.queryByText('Harness Content')).not.toBeInTheDocument()
 

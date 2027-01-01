@@ -986,6 +986,7 @@ export const zh: Messages = {
       kindLocal: '本机',
       kindDesktop: '远程桌面',
       kindNode: '节点',
+      sharedBy: '来自 {{name}} 的分享',
       projects_one: '{{count}} 个项目',
       projects_other: '{{count}} 个项目',
       memoryFree: '{{amount}} 可用',

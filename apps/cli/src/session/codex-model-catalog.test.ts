@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import type { HarnessCatalogReader } from '@superone/runtime/harness'
 import {
   getNodeCodexModelCatalog,
   listCodexAppServerModels,
@@ -13,6 +14,7 @@ const dirs: string[] = []
 
 afterEach(() => {
   resetNodeCodexModelCatalogForTests()
+  vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -119,6 +121,35 @@ describe('getNodeCodexModelCatalog', () => {
     now += 24 * 60 * 60 * 1000
     await getNodeCodexModelCatalog({ request, now: () => now })
     expect(calls).toBe(3)
+  })
+
+  it('probes again when the harness switches to another Codex binary', async () => {
+    vi.stubEnv('SUPERONE_CODEX_BINARY', '')
+    const older = tempBinary()
+    const newer = tempBinary()
+    let command = older
+    const harnesses = {
+      get: () => ({ enabled: true, state: 'ready', command }),
+    } as unknown as HarnessCatalogReader
+    const open = vi.fn(async ({ binaryPath }: { binaryPath: string }) => ({
+      request: (async () => ({
+        data: [{ model: binaryPath === older ? 'gpt-old' : 'gpt-new' }],
+      })) as <T>() => Promise<T>,
+      close: async () => {},
+    }))
+    const accounts: CodexCatalogAccounts = {
+      defaultProviderId: () => null,
+      environment: (_id, base) => base,
+      cliOverrides: () => [],
+    }
+    const list = async () =>
+      (await getNodeCodexModelCatalog({ harnesses, open, accounts })).map((model) => model.id)
+
+    expect(await list()).toEqual(['gpt-old'])
+    command = newer
+    expect(await list()).toEqual(['gpt-new'])
+    expect(await list()).toEqual(['gpt-new'])
+    expect(open).toHaveBeenCalledTimes(2)
   })
 
   it('does not ask model/list for a custom credential', async () => {

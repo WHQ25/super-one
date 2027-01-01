@@ -7,12 +7,13 @@
  * built-in slug table is only a stale fallback when that probe cannot be
  * reached. Empty results are never cached — a failed probe must be retried,
  * not remembered as "no models". A model-list refresh passes `force` and
- * probes again.
+ * probes again, and so does a changed Codex binary: the list depends on its
+ * version.
  */
 
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
 import { readCodexReasoningEffort, type ModelOption, type ReasoningEffortOption } from '@superone/shared/agent-types'
-import type { HarnessCatalogReader } from '@superone/runtime/harness'
+import { executableIdentity, type HarnessCatalogReader } from '@superone/runtime/harness'
 import { openCodexAppServer, type CodexAppServerHandle } from '@superone/codex'
 import { resolveCodexBinaryPath } from './codex-turn-runner'
 import { nodeCodexAccountStore } from './codex-accounts'
@@ -25,6 +26,8 @@ const MAX_PAGES = 20
 interface CacheEntry {
   fetchedAt: number
   models: ModelOption[]
+  /** Identity of the Codex binary that reported `models`. */
+  runtime: string | null
 }
 
 const cache = new Map<string, CacheEntry>()
@@ -152,11 +155,10 @@ export async function listCodexAppServerModels(
   return models
 }
 
-async function probeLive(opts: NodeCodexModelCatalogOptions): Promise<ModelOption[]> {
-  const binaryPath = resolveCodexBinaryPath({
-    binaryPath: opts.binaryPath,
-    harnesses: opts.harnesses,
-  })
+async function probeLive(
+  opts: NodeCodexModelCatalogOptions,
+  binaryPath: string | null,
+): Promise<ModelOption[]> {
   if (!binaryPath) {
     console.warn(
       '[codex] model probe skipped: no Codex binary on this node ' +
@@ -208,9 +210,14 @@ export async function getNodeCodexModelCatalog(
 ): Promise<ModelOption[]> {
   const now = opts.now ?? Date.now
   const key = `${opts.binaryPath ?? ''}\0${opts.apiProviderId ?? ''}`
+  const binaryPath = resolveCodexBinaryPath({
+    binaryPath: opts.binaryPath,
+    harnesses: opts.harnesses,
+  })
+  const runtime = binaryPath ? executableIdentity(binaryPath) : null
   if (!opts.force) {
     const hit = cache.get(key)
-    if (hit && now() - hit.fetchedAt < CATALOG_TTL_MS) return hit.models
+    if (hit && hit.runtime === runtime && now() - hit.fetchedAt < CATALOG_TTL_MS) return hit.models
   }
 
   let models: ModelOption[] = []
@@ -220,7 +227,7 @@ export async function getNodeCodexModelCatalog(
     } else if (opts.request) {
       models = await listCodexAppServerModels(opts.request)
     } else {
-      models = await probeLive(opts)
+      models = await probeLive(opts, binaryPath)
     }
   } catch (err) {
     console.warn(
@@ -229,7 +236,7 @@ export async function getNodeCodexModelCatalog(
     )
     models = []
   }
-  if (models.length > 0) cache.set(key, { fetchedAt: now(), models })
+  if (models.length > 0) cache.set(key, { fetchedAt: now(), models, runtime })
   else cache.delete(key)
   return models
 }

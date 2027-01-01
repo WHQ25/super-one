@@ -18,7 +18,8 @@ export interface ExternalCliCompatibilityResult {
 
 const versionCache = new Map<string, string | undefined>()
 
-function cacheKeyForCommand(command: string): string | null {
+/** Changes when the executable behind `command` is replaced, also through a symlink. */
+export function executableIdentity(command: string): string | null {
   try {
     const resolved = realpathSync(command)
     const st = statSync(resolved)
@@ -36,7 +37,7 @@ export function probeExternalCliVersion(
   command: string,
   opts?: { timeoutMs?: number },
 ): string | undefined {
-  const key = cacheKeyForCommand(command)
+  const key = executableIdentity(command)
   if (key && versionCache.has(key)) return versionCache.get(key)
   let version: string | undefined
   try {

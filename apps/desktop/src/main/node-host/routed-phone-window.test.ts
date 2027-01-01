@@ -37,6 +37,23 @@ describe('routed transcript windows', () => {
     expect(events[2]).not.toHaveProperty('holder')
   })
 
+  it('puts back the holder a desktop named, for every session it shows', () => {
+    const views = new RoutedDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('lan', 'desktop'))
+    views.window('source', result(), delivery, 'viewer:a', 'desktop:s')
+    views.window('source', { ...result(), sessionId: 't' }, delivery, 'viewer:b', 'desktop:t')
+    const patch = { messages: [], total: 1 }
+    const out = views.frame('source', frame(
+      envelope({ type: 'transcript_window', holder: 'viewer:a', patch }, 2),
+      // The window the desktop in between holds for itself.
+      envelope({ type: 'transcript_window', holder: 'desktop:s', patch }, 2),
+      { ...envelope({ type: 'transcript_window', holder: 'viewer:b', patch }, 2), aggregateId: 't' },
+    ), delivery, () => {})
+    expect(types(out)).toEqual([
+      expect.objectContaining({ type: 'transcript_window', sessionId: 's', holder: 'desktop:s', patch }),
+      expect.objectContaining({ type: 'transcript_window', sessionId: 't', holder: 'desktop:t', patch }),
+    ])
+  })
+
   it('keeps content events for a session loaded the legacy way', () => {
     const views = new RoutedDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
     views.window('source', result(), delivery, 'phone-a')

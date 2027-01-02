@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveMiniAppSuperoneHome } from '../miniapp-paths'
 import { startNodeRuntime, type NodeRuntime } from '../runtime'
 import { connectAuthedRpc } from '../test/ws-rpc'
@@ -93,14 +93,21 @@ describe('node-local miniapp agent tools and durable intercept', () => {
     const listReply = await tools.call(session.sessionId, 'miniapp_list', {})
     expect(JSON.parse(listReply.content[0]!.text).apps.map((a: { appId: string }) => a.appId)).toEqual(['agent-app'])
 
+    const waitForPendingIntercept = async () => {
+      let items = rt.sessions.listPendingMiniAppToolIntercepts(session.sessionId)
+      await vi.waitFor(() => {
+        items = rt.sessions.listPendingMiniAppToolIntercepts(session.sessionId)
+        expect(items).toHaveLength(1)
+      })
+      return items
+    }
+
     const callPromise = tools.call(session.sessionId, 'miniapp_call', {
       appId: 'agent-app',
       tool: 'review',
       input: { text: 'draft' },
     })
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    const pending = rt.sessions.listPendingMiniAppToolIntercepts(session.sessionId)
-    expect(pending).toHaveLength(1)
+    const pending = await waitForPendingIntercept()
 
     await client.rpc('miniapp.toolInterceptSubmit', {
       sessionId: session.sessionId,
@@ -118,9 +125,7 @@ describe('node-local miniapp agent tools and durable intercept', () => {
       tool: 'review',
       input: { text: 'drop' },
     })
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    const pending2 = rt.sessions.listPendingMiniAppToolIntercepts(session.sessionId)
-    expect(pending2).toHaveLength(1)
+    const pending2 = await waitForPendingIntercept()
     await client.rpc('miniapp.toolInterceptCancel', {
       sessionId: session.sessionId,
       callId: pending2[0]!.callId,
@@ -136,8 +141,7 @@ describe('node-local miniapp agent tools and durable intercept', () => {
       tool: 'review',
       input: { text: 'int' },
     })
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    expect(rt.sessions.listPendingMiniAppToolIntercepts(session.sessionId)).toHaveLength(1)
+    await waitForPendingIntercept()
     await client.rpc('session.interrupt', {
       sessionId: session.sessionId,
       leaseId: lease.leaseId,

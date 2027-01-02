@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react'
 import { PermissionActionButton, PermissionFeedbackInput } from './PermissionActionBar'
 import { PermissionActionsLayout } from './PermissionActionsLayout'
 import type { ConfigConfirmPayload } from '@superone/shared/agent-types'
+import { blankSecretEffect, isBlankSecret } from '@superone/shared/config-secret'
 import { SettingField, type SettingFieldValue } from '../../settings/SettingField'
 import { isStructuredFieldType, StructuredSettingField } from '../../settings/StructuredSettingField'
 import {
@@ -62,6 +63,7 @@ export function ConfigConfirmPrompt({ payload, pending = null, onConfirm, onReje
   const [feedback, setFeedback] = useState('')
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [isFeedbackFocused, setIsFeedbackFocused] = useState(false)
+  const fieldsRef = useRef<HTMLDivElement>(null)
   const confirmBtnRef = useRef<HTMLButtonElement>(null)
   const feedbackRef = useRef<HTMLTextAreaElement>(null)
   const chatRootRef = useChatRootRef()
@@ -93,7 +95,10 @@ export function ConfigConfirmPrompt({ payload, pending = null, onConfirm, onReje
     if (isCollapsed) return
     requestAnimationFrame(() => {
       if (!canAutofocusInChatRoot(chatRootRef?.current) || wasChatInputFocusedRecently(chatRootRef?.current)) return
-      confirmBtnRef.current?.focus()
+      // A key still to be entered comes first: Enter on the confirm button would save without it.
+      const secretInputs = fieldsRef.current?.querySelectorAll<HTMLInputElement>('input[type="password"]') ?? []
+      const blankSecret = [...secretInputs].find((input) => !input.value)
+      ;(blankSecret ?? confirmBtnRef.current)?.focus()
     })
   }, [isCollapsed, chatRootRef])
 
@@ -168,10 +173,10 @@ export function ConfigConfirmPrompt({ payload, pending = null, onConfirm, onReje
         )}
 
         {!isDelete && (
-          <div className="mb-3 flex flex-col divide-y divide-border/60 rounded border border-border/60 bg-muted/20">
+          <div ref={fieldsRef} className="mb-3 flex flex-col divide-y divide-border/60 rounded border border-border/60 bg-muted/20">
             {fields.map((field) => {
               const structured = isStructuredFieldType(field.type)
-              const multiline = field.type === 'string' && !field.secret && (field.key === 'notes' || field.key === 'description')
+              const multiline = field.type === 'string' && (field.key === 'notes' || field.key === 'description')
               const terminalScheme = terminalPaletteSchemeForKey(field.key)
               const mermaidScheme = mermaidThemeSchemeForKey(field.key)
               const themePreview = terminalScheme !== null || mermaidScheme !== null
@@ -189,6 +194,33 @@ export function ConfigConfirmPrompt({ payload, pending = null, onConfirm, onReje
                   )}
                 </div>
               )
+              if (field.secret) {
+                const blankEffect = blankSecretEffect(resource?.operation, values[field.key])
+                return (
+                  <div
+                    key={field.key}
+                    className="flex flex-col gap-2 px-2.5 py-2"
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' || e.nativeEvent.isComposing || pending != null || isBlankSecret(values[field.key])) return
+                      e.preventDefault()
+                      onConfirm(values)
+                    }}
+                  >
+                    {meta}
+                    <SettingField
+                      field={field}
+                      value={values[field.key] as SettingFieldValue}
+                      onChange={(v) => setValue(field.key, v)}
+                      size="compact"
+                    />
+                    <div className="flex flex-col gap-0.5 text-xs">
+                      <span className="text-muted-foreground">{t('chat.configConfirm.secretPrivate')}</span>
+                      {blankEffect === 'saved-without' && <span className="text-warning">{t('chat.configConfirm.secretBlankCreate')}</span>}
+                      {blankEffect === 'kept' && <span className="text-muted-foreground">{t('chat.configConfirm.secretBlankUpdate')}</span>}
+                    </div>
+                  </div>
+                )
+              }
               if (terminalScheme) {
                 return (
                   <div key={field.key} className="flex flex-col gap-2 px-2.5 py-2">

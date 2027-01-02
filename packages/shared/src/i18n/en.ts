@@ -4347,6 +4347,9 @@ export type Messages = {
       clearedValue: string
       emptyValue: string
       modelCount: string
+      secretPrivate: string
+      secretBlankCreate: string
+      secretBlankUpdate: string
     }
     sessionAgentsConfirm: {
       title: string
@@ -11642,6 +11645,9 @@ export const en: Messages = {
       clearedValue: 'Default',
       emptyValue: 'Not set',
       modelCount: '{{count}} model(s)',
+      secretPrivate: 'The agent never sees the full value you enter here.',
+      secretBlankCreate: 'Empty: this will be saved without a key.',
+      secretBlankUpdate: 'Leave empty to keep the current key.',
     },
     sessionAgentsConfirm: {
       title: 'Request Agents Collaboration',

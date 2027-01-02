@@ -5,6 +5,7 @@ import {
   type ConfigFieldContext,
   type ConfigFieldType,
 } from '@superone/shared/agent-types'
+import { isBlankSecret } from '@superone/shared/config-secret'
 import log from '../logger'
 import { readAppSettings } from '../app-settings-service'
 import { HostConfirmRegistry } from '../session/host-confirm-registry'
@@ -139,8 +140,21 @@ function toResourceConfirmField(
     ...(def.note ? { note: def.note } : {}),
     context: ctx,
     currentValue: toFieldValue(def.type, currentRaw),
-    proposedValue: toFieldValue(def.type, proposedRaw),
+    // A secret the agent left out is an empty input for the user to fill in.
+    proposedValue: def.secret && typeof proposedRaw !== 'string' ? '' : toFieldValue(def.type, proposedRaw),
   }
+}
+
+/** A create always offers its credential input, so the key is typed into the dialog and not into the chat. */
+function asksForSecret(def: ResourceFieldDef, operation: 'create' | 'update', values: Record<string, unknown>): boolean {
+  if (operation !== 'create' || !def.secret) return false
+  return !def.secretAlternative || isBlankSecret(values[def.secretAlternative])
+}
+
+function blankSecretHint(operation: 'create' | 'update', fields: ConfigConfirmField[]): string {
+  const labels = fields.map((f) => f.label).join(', ')
+  if (operation === 'update') return `The user left ${labels} empty, so the stored value was kept. Do NOT ask for it in chat.`
+  return `The user left ${labels} empty, so no key was saved. Do NOT ask for it in chat. If a key is needed, tell the user, then propose it again through the ai-provider resource: the dialog asks for it.`
 }
 
 function findRecordById(resourceDef: ResourceDef, projectPath: string, recordId: string): unknown | null {
@@ -223,10 +237,11 @@ async function applyResourceChange(req: NonNullable<ConfigApplyArgs['resource']>
   const subtitle = identity?.subtitle
 
   let confirmFields: ConfigConfirmField[] = []
-  if (req.operation !== 'delete') {
+  const { operation } = req
+  if (operation !== 'delete') {
     try {
-      confirmFields = editableFields(resourceDef, req.operation)
-        .filter((f) => f.key in values)
+      confirmFields = editableFields(resourceDef, operation)
+        .filter((f) => f.key in values || asksForSecret(f, operation, values))
         .map((f) =>
           toResourceConfirmField(
             req.resource,
@@ -240,7 +255,7 @@ async function applyResourceChange(req: NonNullable<ConfigApplyArgs['resource']>
       return toolResult({ status: 'error', message: `Cannot read current ${req.resource} values: ${error instanceof Error ? error.message : String(error)}` })
     }
     if (confirmFields.length === 0) {
-      return toolResult({ status: 'error', message: `No known ${req.resource} fields were provided in \`values\`.`, availableFields: editableFields(resourceDef, req.operation).map((f) => f.key) })
+      return toolResult({ status: 'error', message: `No known ${req.resource} fields were provided in \`values\`.`, availableFields: editableFields(resourceDef, operation).map((f) => f.key) })
     }
   }
 
@@ -297,13 +312,25 @@ async function applyResourceChange(req: NonNullable<ConfigApplyArgs['resource']>
     }
   }
 
-  const resourceChanges = confirmFields.map((f) => ({
-    key: f.key,
-    label: f.label,
-    type: f.type,
-    oldValue: f.secret ? '***' : f.currentValue,
-    newValue: f.secret ? '***' : f.key in finalValues ? finalValues[f.key] : f.proposedValue,
-  }))
+  // A secret left blank is never written: a create has none, an update keeps the stored one.
+  const blankSecrets = confirmFields.filter((f) => f.secret && isBlankSecret(finalValues[f.key]))
+  for (const field of blankSecrets) delete finalValues[field.key]
+  const secretHint = operation !== 'delete' && blankSecrets.length ? blankSecretHint(operation, blankSecrets) : undefined
+  if (operation === 'update' && secretHint && Object.keys(finalValues).length === 0) {
+    return toolResult({ status: 'cancelled', hint: `Nothing was changed. ${secretHint}` })
+  }
+
+  const maskSecret = (value: unknown) => (isBlankSecret(value) ? '' : '***')
+  const resourceChanges = confirmFields
+    .filter((f) => operation !== 'update' || !blankSecrets.includes(f))
+    .map((f) => ({
+      key: f.key,
+      label: f.label,
+      type: f.type,
+      oldValue: f.secret ? maskSecret(f.currentValue) : f.currentValue,
+      newValue: f.secret ? maskSecret(finalValues[f.key]) : f.key in finalValues ? finalValues[f.key] : f.proposedValue,
+    }))
+  const hint = secretHint ? { hint: secretHint } : {}
 
   if (deps.signal?.aborted) return toolResult({ status: 'cancelled', hint: 'The turn was interrupted. Nothing was changed.' })
   try {
@@ -319,10 +346,10 @@ async function applyResourceChange(req: NonNullable<ConfigApplyArgs['resource']>
     if (req.operation === 'update') {
       const updated = await resourceDef.update(req.recordId!, finalValues, finalCtx)
       if (!updated) return toolResult({ status: 'error', message: `Failed to update ${req.resource} "${req.recordId}" — it may have been removed.` })
-      return toolResult({ status: 'applied', operation: 'update', resource: req.resource, resourceLabel: resourceDef.label, title, applied: resourceChanges, record: resourceDef.toRecordSummary(updated) })
+      return toolResult({ status: 'applied', operation: 'update', resource: req.resource, resourceLabel: resourceDef.label, title, applied: resourceChanges, record: resourceDef.toRecordSummary(updated), ...hint })
     }
     const created = resourceDef.create(projectPath, finalValues, finalCtx)
-    return toolResult({ status: 'applied', operation: 'create', resource: req.resource, resourceLabel: resourceDef.label, title, applied: resourceChanges, record: resourceDef.toRecordSummary(created) })
+    return toolResult({ status: 'applied', operation: 'create', resource: req.resource, resourceLabel: resourceDef.label, title, applied: resourceChanges, record: resourceDef.toRecordSummary(created), ...hint })
   } catch (error) {
     return toolResult({ status: 'error', message: `Failed to ${req.operation} ${req.resource}: ${error instanceof Error ? error.message : String(error)}` })
   }

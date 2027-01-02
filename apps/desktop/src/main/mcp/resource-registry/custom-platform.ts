@@ -90,7 +90,7 @@ export const customPlatformResourceDef: ResourceDef<Platform> = {
   resource: 'custom-platform',
   label: 'Custom Provider',
   description:
-    'User-defined AI provider platforms (Settings → AI Provider → +). Described the same way the settings form does: one shared base URL plus the wire protocols the provider speaks — endpoints are derived, never written by hand. Every field is independent: send only the one you are changing.',
+    'User-defined AI provider platforms (Settings → AI Provider → +). Described the same way the settings form does: one shared base URL plus the wire protocols the provider speaks — endpoints are derived, never written by hand. Every field is independent: send only the one you are changing. Never ask for `apiKey` in chat: omit it on create and the confirmation dialog asks the user for it.',
   projectScoped: false,
   fields: [
     { key: 'name', label: 'Name', type: 'string', required: true },

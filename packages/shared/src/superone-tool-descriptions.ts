@@ -141,6 +141,7 @@ export const CONFIG_READ_DESCRIPTION =
 export const CONFIG_APPLY_DESCRIPTION =
   'Propose a settings change or resource create/update/delete using keys returned by config_read. ' +
   'Pass exactly one of changes or resource. Every call opens an editable confirmation dialog and applies nothing without user approval. ' +
+  'Never ask the user for an API key in chat: omit it on create, or pass "" on update, and the user enters it in the dialog. ' +
   'For updates, send only changed fields. Stop on cancelled or error; on rejected, use the returned feedback before retrying.'
 
 export const MEDIA_GUIDE_TOPIC_DESCRIPTION =

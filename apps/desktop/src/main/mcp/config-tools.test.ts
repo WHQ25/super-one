@@ -281,6 +281,98 @@ describe('config_apply — ai-provider / custom-platform resources (global, not 
   })
 })
 
+describe('config_apply — keys entered in the dialog', () => {
+  const ROW = {
+    id: 'cred-1', platform_id: 'zhipu-cn', plan_id: 'coding', name: 'My Key',
+    secret: 'sk-abcdef123456', secret_env: '', overrides_json: '{}', notes: '', sort_order: 0,
+  }
+  const CREATE = { platformId: 'zhipu-cn', planId: 'coding', name: 'My Key' }
+  const encrypted = (key: string) => `enc:v1:${Buffer.from(key).toString('base64')}`
+
+  beforeEach(() => {
+    getDbMock.mockReset()
+  })
+
+  function propose(
+    resource: string,
+    operation: 'create' | 'update',
+    values: Record<string, unknown>,
+  ) {
+    const db = createMockDb()
+    db.allMock.mockReturnValue([ROW])
+    db.getMock.mockReturnValue(ROW)
+    const emitHostEvent = vi.fn()
+    const pending = configApplyHandler(
+      { resource: { resource, operation, values, ...(operation === 'update' ? { recordId: 'cred-1' } : {}) } },
+      makeDepsNoProject(emitHostEvent),
+    )
+    const { request } = emitHostEvent.mock.calls[0][0] as {
+      request: { requestId: string; configConfirm: { resource: { fields: Array<{ key: string; secret?: boolean; proposedValue: unknown }> } } }
+    }
+    const fields = request.configConfirm.resource.fields
+    return {
+      ...db,
+      fields,
+      accept: async (edits: Record<string, unknown>) => {
+        const proposed = Object.fromEntries(fields.map((f) => [f.key, f.proposedValue]))
+        resolveConfigConfirm(request.requestId, 'accept', { [CONFIG_APPLY_FIELD]: JSON.stringify({ ...proposed, ...edits }) })
+        return (await pending).content[0].text
+      },
+    }
+  }
+
+  it('asks for a key the agent left out, stores it, and returns only a masked value', async () => {
+    const { fields, accept, runMock } = propose('ai-provider', 'create', CREATE)
+    expect(fields.find((f) => f.key === 'secret')).toMatchObject({ secret: true, proposedValue: '' })
+
+    const text = await accept({ secret: 'sk-typed-by-the-user' })
+
+    expect(runMock.mock.calls[0]).toContain(encrypted('sk-typed-by-the-user'))
+    expect(text).not.toContain('sk-typed-by-the-user')
+    expect(JSON.parse(text)).toMatchObject({ status: 'applied' })
+    expect(JSON.parse(text).hint).toBeUndefined()
+  })
+
+  it('asks for the first key of a new custom platform', () => {
+    const { fields } = propose('custom-platform', 'create', {
+      name: 'Relay', baseUrl: 'https://relay.example.com', capabilities: { protocols: ['openai-chat'] },
+    })
+    expect(fields.find((f) => f.key === 'apiKey')).toMatchObject({ secret: true, proposedValue: '' })
+  })
+
+  it('does not ask for a key that is read from an environment variable', () => {
+    const { fields } = propose('ai-provider', 'create', { ...CREATE, secretEnv: 'ZHIPU_KEY' })
+    expect(fields.some((f) => f.key === 'secret')).toBe(false)
+  })
+
+  it('creates without a key when the user leaves it empty, and tells the agent', async () => {
+    const result = JSON.parse(await propose('ai-provider', 'create', CREATE).accept({ secret: '  ' }))
+    expect(result.status).toBe('applied')
+    expect(result.applied.find((c: { key: string }) => c.key === 'secret').newValue).toBe('')
+    expect(result.hint).toContain('no key was saved')
+  })
+
+  it('does not ask for the key on an update that does not change it', () => {
+    const { fields } = propose('ai-provider', 'update', { name: 'Renamed' })
+    expect(fields.map((f) => f.key)).toEqual(['name'])
+  })
+
+  it('keeps the stored key when an update leaves it empty', async () => {
+    const { accept, runMock } = propose('ai-provider', 'update', { name: 'Renamed', secret: '' })
+    const result = JSON.parse(await accept({}))
+    expect(result.status).toBe('applied')
+    expect(result.applied.map((c: { key: string }) => c.key)).toEqual(['name'])
+    expect(result.hint).toContain('stored value was kept')
+    expect(runMock.mock.calls[0]).toContain(ROW.secret)
+  })
+
+  it('writes nothing when an update only asked for a key and got none', async () => {
+    const { accept, runMock } = propose('ai-provider', 'update', { secret: '' })
+    expect(JSON.parse(await accept({})).status).toBe('cancelled')
+    expect(runMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('config_apply — confirmation dialog lifecycle', () => {
   beforeEach(() => {
     getDbMock.mockReset()

@@ -25,6 +25,19 @@ the preference with `{ enabled: boolean, allowedModels: [{ provider, model }] }`
 `powerMode` accepts `system`, `prevent-idle-sleep`, or `lid-closed-on-ac`.
 The closed-lid option can require separate OS administrator approval.
 
+## Provider keys
+
+Never ask the user to paste an API key into the chat. The confirmation dialog has
+a password input for it, and results only show a masked value.
+
+- Creating an `ai-provider` or `custom-platform`: leave out `secret` / `apiKey`.
+  The dialog always asks for it, unless an `ai-provider` sets `secretEnv`.
+- Replacing a stored key: update the `ai-provider` record with `"secret": ""`.
+  The user enters the new key; leaving it blank keeps the stored one.
+
+A result with a `hint` about an empty key means the user confirmed without one.
+Local providers often need none.
+
 ## Resource preferences
 
 Read the domain, then its `recordId`, before updating it. Supported operations
@@ -63,7 +76,6 @@ platform with a decision endpoint and enable a model on it, then select that key
       "platformId": "typesafe",
       "planId": "api",
       "name": "Jev",
-      "secret": "<key>",
       "models": [{ "id": "jev-1.13.0", "tasks": ["decision"] }]
     }
   }

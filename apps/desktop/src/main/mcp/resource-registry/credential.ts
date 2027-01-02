@@ -93,13 +93,13 @@ export const credentialResourceDef: ResourceDef<Credential> = {
   resource: 'ai-provider',
   label: 'AI Provider Key',
   description:
-    'API keys bound to a provider platform + plan, plus that key\'s per-endpoint overrides (Settings → AI Provider). The `secret` is masked on read as "***last6" — send a new value to replace it, or omit it to keep the stored one. `baseUrl` is the key\'s site root. Override fields (endpointBaseUrl / routes / models / modelMapping / extraEnv) target one endpoint via `endpointId` and are merged, so send only what changes.',
+    'API keys bound to a provider platform + plan, plus that key\'s per-endpoint overrides (Settings → AI Provider). The `secret` is masked on read as "***last6". Never ask for it in chat: omit it on create and the confirmation dialog asks the user for it; on update, send "" to have the user enter a new one, or omit it to keep the stored one. `baseUrl` is the key\'s site root. Override fields (endpointBaseUrl / routes / models / modelMapping / extraEnv) target one endpoint via `endpointId` and are merged, so send only what changes.',
   projectScoped: false,
   fields: [
     { key: 'platformId', label: 'Platform', type: 'string', required: true, note: 'Platform id, e.g. "zhipu-cn" or "custom:<uuid>". Call config_read first to list them.' },
     { key: 'planId', label: 'Plan', type: 'string', required: true },
     { key: 'name', label: 'Name', type: 'string', required: true, note: 'Key label, unique within the platform.' },
-    { key: 'secret', label: 'Secret / API Key', type: 'string', secret: true },
+    { key: 'secret', label: 'Secret / API Key', type: 'string', secret: true, secretAlternative: 'secretEnv' },
     { key: 'secretEnv', label: 'Secret Env Var', type: 'string', note: 'Read the key from this environment variable instead of the stored secret.' },
     { key: 'notes', label: 'Notes', type: 'string' },
     {

@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { vi } from 'vitest'
+import { afterAll, vi } from 'vitest'
 import { MOD_UI_UNAVAILABLE } from '@superone/shared/mod-ui'
 
 // Home events open the app database through this stub path. A fresh machine
@@ -48,6 +48,15 @@ vi.mock('./src/main/shell-path', () => ({
 const isDom = typeof document !== 'undefined'
 
 if (isDom) {
+  // @tiptap/react destroys an unmounted editor in a 1ms timeout that reads
+  // `document`. Vitest removes the jsdom globals without waiting for timers, so a
+  // file whose last test unmounts an editor can fail the run after every test
+  // passed. Timers of equal delay fire in order, so this one runs after it. Hooks
+  // registered here run after the file's own; `setTimeout` is captured now because
+  // a file may leave fake timers installed.
+  const realSetTimeout = globalThis.setTimeout
+  afterAll(() => new Promise<void>((resolve) => { realSetTimeout(resolve, 1) }))
+
   await import('@testing-library/jest-dom/vitest')
 
   // jsdom has no native text editing commands. Undo/redo is verified in browser stories.

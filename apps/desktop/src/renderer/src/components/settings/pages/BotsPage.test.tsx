@@ -14,7 +14,7 @@ import { RoomRow } from '../../sidebar/BotsSection'
 import { botFixture, MAIN_BOT_FIXTURE } from '../../sidebar/bot-fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }))
 
 vi.mock('sonner', () => ({

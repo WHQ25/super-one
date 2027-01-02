@@ -159,3 +159,20 @@ test('a plain terminal approve carries no rule', async () => {
   await act(async () => { fireEvent.press(screen.getByTestId('prompt-approve')) })
   expect(onAllow).toHaveBeenLastCalledWith('perm-term', undefined, false, undefined)
 })
+
+test('a provider key left out by the agent is entered in the sheet', async () => {
+  const onAllow = jest.fn()
+  const request: PermissionRequest = { requestId: 'perm-key', toolName: 'mcp__superone__config_apply', input: {}, allowAlwaysAllow: false, requestKind: 'config_confirm',
+    configConfirm: { resource: { resource: 'ai-provider', operation: 'create', title: 'Work', fields: [
+      { key: 'secret', domain: 'ai-provider', label: 'API key', type: 'string', secret: true, currentValue: null, proposedValue: '' },
+    ] } } }
+  await renderSheet(<PermissionSheet perm={request} onAllow={onAllow} onDeny={() => {}} />)
+  const input = screen.getByLabelText('API key')
+  expect(input.props.secureTextEntry).toBe(true)
+  expect(screen.getByText('Empty: this will be saved without a key.')).toBeTruthy()
+
+  await act(async () => { fireEvent.changeText(input, 'sk-typed') })
+  expect(screen.queryByText('Empty: this will be saved without a key.')).toBeNull()
+  await act(async () => { fireEvent.press(screen.getByTestId('prompt-approve')) })
+  expect(JSON.stringify(onAllow.mock.calls[0])).toContain('sk-typed')
+})

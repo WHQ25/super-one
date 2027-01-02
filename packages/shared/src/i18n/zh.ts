@@ -4450,6 +4450,9 @@ export const zh: Messages = {
       clearedValue: '默认',
       emptyValue: '未设置',
       modelCount: '{{count}} 个模型',
+      secretPrivate: '智能体不会看到你在这里输入的完整内容。',
+      secretBlankCreate: '未填写：将保存为没有密钥的配置。',
+      secretBlankUpdate: '留空则保留当前密钥。',
     },
     sessionAgentsConfirm: {
       title: '请求智能体协作',

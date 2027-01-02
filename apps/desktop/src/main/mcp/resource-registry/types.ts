@@ -18,6 +18,8 @@ export interface ResourceFieldDef {
   createOnly?: boolean
   /** Carries a credential; the confirmation dialog renders it masked. */
   secret?: boolean
+  /** On a secret: the field that supplies the credential another way. Setting it stops a create from asking for this one. */
+  secretAlternative?: string
   note?: string
 }
 

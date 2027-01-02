@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConfigConfirmPayload } from '@superone/shared/agent-types'
 import { ConfigConfirmPrompt } from './ConfigConfirmPrompt'
@@ -153,5 +153,45 @@ describe('config confirm dialog — structured provider fields', () => {
     expect(rejectBtn).not.toBeDisabled()
     fireEvent.click(rejectBtn)
     expect(onReject).toHaveBeenCalledWith('')
+  })
+})
+
+describe('config confirm dialog — keys the user enters', () => {
+  function renderKeyPrompt(operation: 'create' | 'update') {
+    const onConfirm = vi.fn()
+    render(<ConfigConfirmPrompt payload={{ resource: { resource: 'ai-provider', operation, title: 'Work', fields: [
+      { key: 'name', domain: 'ai-provider', label: 'Name', type: 'string', currentValue: null, proposedValue: 'Work' },
+      { key: 'secret', domain: 'ai-provider', label: 'API Key', type: 'string', secret: true, currentValue: operation === 'update' ? '***123456' : null, proposedValue: '' },
+    ] } }} onConfirm={onConfirm} onReject={vi.fn()} />)
+    return { onConfirm, input: screen.getByLabelText<HTMLInputElement>('API Key') }
+  }
+
+  it('focuses the empty key input and submits it with Enter once filled', async () => {
+    const { onConfirm, input } = renderKeyPrompt('create')
+    expect(input.type).toBe('password')
+    await waitFor(() => expect(input).toHaveFocus())
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: 'sk-typed' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledWith({ name: 'Work', secret: 'sk-typed' })
+  })
+
+  it('warns that a new provider has no key until one is entered, and still allows it', () => {
+    const { onConfirm, input } = renderKeyPrompt('create')
+    expect(screen.getByText(/saved without a key/)).toBeInTheDocument()
+    fireEvent.change(input, { target: { value: 'sk-typed' } })
+    expect(screen.queryByText(/saved without a key/)).toBeNull()
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & Apply/ }))
+    expect(onConfirm).toHaveBeenCalledWith({ name: 'Work', secret: '' })
+  })
+
+  it('says that an empty key keeps the current one on update', () => {
+    renderKeyPrompt('update')
+    expect(screen.getByText(/keep the current key/)).toBeInTheDocument()
+    expect(screen.queryByText(/saved without a key/)).toBeNull()
   })
 })

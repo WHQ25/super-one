@@ -67,6 +67,12 @@ export const nativeScenarios: NativeScenario[] = [
     requestId: 'preview-form-unsupported', toolName: 'bits-and-bolts', input: {}, allowAlwaysAllow: false, requestKind: 'mcp_elicitation', serverName: 'Bits & Bolts', message: 'Choose CAD references',
     ...elicitationFormRequest({ type: 'object', properties: { references: { type: 'array', items: { type: 'string', format: 'uri' }, 'x-openai-input': { type: 'resource', selection: 'implicit', options: [] } } } }),
   } },
+  { id: 'permission/provider-key', category: 'Permissions', title: 'Enter a provider key', description: 'The agent left the key for the user to enter.', request: {
+    requestId: 'preview-provider-key', toolName: 'mcp__superone__config_apply', input: {}, allowAlwaysAllow: false, requestKind: 'config_confirm',
+    configConfirm: { resource: { resource: 'ai-provider', operation: 'create', title: 'Preview provider', fields: [
+      { key: 'secret', domain: 'ai-provider', label: 'API key', type: 'string', secret: true, currentValue: null, proposedValue: '' },
+    ] } },
+  } },
   { id: 'permission/delete-config', category: 'Permissions', title: 'Delete configuration', description: 'Destructive resource confirmation.', request: {
     requestId: 'preview-delete-config', toolName: 'mcp__superone__config_apply', input: {}, allowAlwaysAllow: false, requestKind: 'config_confirm',
     configConfirm: { resource: { resource: 'provider', operation: 'delete', title: 'Preview provider', fields: [] } },

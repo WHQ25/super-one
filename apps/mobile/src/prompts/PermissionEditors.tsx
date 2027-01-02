@@ -2,11 +2,13 @@ import { View } from 'react-native'
 import { Text } from '../ui/text'
 import type { ConfigConfirmField, HarnessId, RemoteSystemInfo, PermissionRequest } from '@superone/shared/agent-types'
 import { resolveLegacyHarnessId } from '@superone/shared/acp-brand'
+import { blankSecretEffect } from '@superone/shared/config-secret'
 import { Disclosure } from './PermissionContent'
 import { EditableField, SelectField } from './EditableField'
 import { AgentConfigFields } from './AgentConfigFields'
 import { NativeMarkdown } from './NativeMarkdown'
 import { usePromptStyles } from './styles'
+import { useMobileLocale } from '../i18n/context'
 
 export function PermissionEditors({ request, loadSystemInfo, onChange, onValidity }: { request: PermissionRequest; loadSystemInfo?: (harness: HarnessId) => Promise<RemoteSystemInfo>; onChange: (request: PermissionRequest) => void; onValidity: (key: string, valid: boolean) => void }) {
   const styles = usePromptStyles()
@@ -36,11 +38,12 @@ export function PermissionEditors({ request, loadSystemInfo, onChange, onValidit
   const config = request.configConfirm
   if (config && config.resource?.operation !== 'delete') {
     const render = (field: ConfigConfirmField, resource: boolean) => <View key={`${resource}/${field.key}`} style={styles.card}>
-      <Text style={styles.meta}>Current: {field.secret && field.currentValue ? '••••••••' : typeof field.currentValue === 'object' ? JSON.stringify(field.currentValue) : String(field.currentValue ?? 'Default')}</Text>
+      <Text style={styles.meta}>Current: {field.secret ? field.currentValue ? '••••••••' : 'None' : typeof field.currentValue === 'object' ? JSON.stringify(field.currentValue) : String(field.currentValue ?? 'Default')}</Text>
       <EditableField field={field} value={field.proposedValue} onValidity={(valid) => onValidity(field.key, valid)} onChange={(proposedValue) => {
         const replace = (item: ConfigConfirmField) => item.key === field.key ? { ...item, proposedValue } : item
         onChange({ ...request, configConfirm: { ...config, ...(resource && config.resource ? { resource: { ...config.resource, fields: config.resource.fields.map(replace) } } : { fields: config.fields?.map(replace) }) } })
       }} />
+      {field.secret ? <SecretHint operation={config.resource?.operation} value={field.proposedValue} /> : null}
     </View>
     return <View style={styles.stack}>{config.fields?.map((field) => render(field, false))}{config.resource?.fields.map((field) => render(field, true))}</View>
   }
@@ -59,4 +62,15 @@ export function PermissionEditors({ request, loadSystemInfo, onChange, onValidit
     </View>
   }
   return null
+}
+
+function SecretHint({ operation, value }: { operation?: 'create' | 'update' | 'delete'; value: unknown }) {
+  const styles = usePromptStyles()
+  const { t } = useMobileLocale()
+  const blankEffect = blankSecretEffect(operation, value)
+  return <View style={styles.tight}>
+    <Text style={styles.meta}>{t('The agent never sees the full value you enter here.')}</Text>
+    {blankEffect === 'saved-without' ? <Text style={styles.warningText}>{t('Empty: this will be saved without a key.')}</Text> : null}
+    {blankEffect === 'kept' ? <Text style={styles.meta}>{t('Leave empty to keep the current key.')}</Text> : null}
+  </View>
 }

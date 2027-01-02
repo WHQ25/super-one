@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown } from 'lucide-react'
 import type { ConfigFieldType } from '@superone/shared/agent-types'
+import { cn } from '@superone/ui/lib/utils'
 import { Input } from '@superone/ui/components/ui/input'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { Textarea } from '@superone/ui/components/ui/textarea'
@@ -110,10 +111,12 @@ export function SettingField({ field, value, onChange, size = 'default', disable
       return (
         <Input
           type={field.secret ? 'password' : 'text'}
+          aria-label={field.label}
+          autoComplete={field.secret ? 'new-password' : undefined}
           disabled={disabled}
           value={value === null || value === undefined ? '' : String(value)}
           onChange={(e) => onChange(e.target.value === '' ? (field.clearable ? null : '') : e.target.value)}
-          className={isCompact ? '!h-7 w-40 text-xs' : 'w-full'}
+          className={isCompact ? cn('!h-7 text-xs', field.secret ? 'w-full' : 'w-40') : 'w-full'}
         />
       )
 

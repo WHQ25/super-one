@@ -7,6 +7,7 @@ import {
   isLiveSession,
   projectFolderMark,
   sessionNeedsUserInput,
+  sessionPendingReason,
   getSessionTitle,
   resolveSessionTitle,
   withLiveSessionBrand,
@@ -276,6 +277,26 @@ describe('sessionNeedsUserInput', () => {
     expect(sessionNeedsUserInput({ activityPendingCount: 1 })).toBe(true)
     expect(sessionNeedsUserInput({ activityPendingCount: 1, _historyHydrated: true })).toBe(false)
     expect(sessionNeedsUserInput({ pendingPermissions: [], _sideChatParentId: 'parent', activityPendingCount: 2 })).toBe(false)
+  })
+})
+
+describe('sessionPendingReason', () => {
+  const remote = { activityPendingCount: 1, activityPendingReason: { en: 'Allow Bash?', zh: '允许 Bash？' } }
+
+  it('uses the host summary in the current language until the transcript loads', () => {
+    expect(sessionPendingReason(remote, 'en', tEn)).toBe('Allow Bash?')
+    expect(sessionPendingReason(remote, 'zh', tZh)).toBe('允许 Bash？')
+    expect(sessionPendingReason({ ...remote, _historyHydrated: true }, 'en', tEn)).toBeNull()
+    expect(sessionPendingReason({ ...remote, activityPendingCount: 0 }, 'en', tEn)).toBeNull()
+  })
+
+  it('prefers a request this window holds', () => {
+    const pendingQuestion = { requestId: 'q', questions: [{ question: 'Which file?' }] } as AskUserQuestionRequest
+    expect(sessionPendingReason({ ...remote, pendingQuestion }, 'en', tEn)).toBe('Which file?')
+  })
+
+  it('still says the session is waiting when the host sent no copy', () => {
+    expect(sessionPendingReason({ activityPendingCount: 1 }, 'en', tEn)).toBe('Waiting for input')
   })
 })
 

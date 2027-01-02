@@ -3,12 +3,14 @@ import type {
   AskUserQuestionRequest,
   ChatMessage,
   HarnessId,
+  Locale,
   PermissionRequest,
   PlanApprovalRequest,
   SessionHistoryEntry,
 } from '@superone/shared/agent-types'
 import type { SessionIconProps } from '@superone/ui/components/harness/ClaudeSessionIcon'
-import type { ProjectState } from '@/stores/chat-store/types'
+import type { PerSessionState, ProjectState } from '@/stores/chat-store/types'
+import { getPendingReason, type PendingReasonT } from '@superone/shared/pending-interaction'
 import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness'
 export { DEFAULT_SESSION_TITLE, getSessionTitle, resolveSessionTitle } from '@/lib/session-title'
 
@@ -22,6 +24,9 @@ export function sessionRowStoreSlice(state: { projectSessions: Record<string, Pr
     pendingPermissions: entry?.pendingPermissions,
     pendingQuestion: entry?.pendingQuestion,
     pendingPlanApproval: entry?.pendingPlanApproval,
+    _historyHydrated: entry?._historyHydrated,
+    activityPendingCount: entry?.activityPendingCount,
+    activityPendingReason: entry?.activityPendingReason,
     animateInitialTitle: entry?._animateInitialTitle ?? false,
   }
 }
@@ -47,6 +52,24 @@ export {
   permissionPendingReason,
   type PendingReasonT,
 } from '@superone/shared/pending-interaction'
+
+/**
+ * The line under a session that waits on the user. Until a remote transcript
+ * loads, this window holds no request to describe, so the host's own summary
+ * stands in for it.
+ */
+export function sessionPendingReason(
+  session: Partial<Pick<PerSessionState,
+    'pendingPermissions' | 'pendingQuestion' | 'pendingPlanApproval'
+    | '_historyHydrated' | 'activityPendingCount' | 'activityPendingReason'>>,
+  language: string,
+  t: PendingReasonT,
+): string | null {
+  const reason = getPendingReason(session.pendingPermissions, session.pendingQuestion, session.pendingPlanApproval, t)
+  if (reason || session._historyHydrated || !session.activityPendingCount) return reason
+  const locale: Locale = language === 'zh' ? 'zh' : 'en'
+  return session.activityPendingReason?.[locale] ?? t('sidebar.pending.waitingInput')
+}
 
 /**
  * True for an in-memory session that must never appear in a project's session

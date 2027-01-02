@@ -39,6 +39,7 @@ import type {
 import type { SessionEnvironmentSelection } from '@superone/shared/session-location'
 import type { ComposerBorderReminder } from '@superone/shared/composer-mode'
 import type { SchemaFormValue } from '@superone/shared/schema-form'
+import type { SessionActivity } from '@superone/shared/session-activity'
 import type { SessionControlHolder } from '@superone/shared/environment'
 import type { StoredCapabilityId } from '@superone/shared/capability-prompt-tags'
 import type { ChatCoreSession } from '@superone/chat-core'
@@ -357,6 +358,8 @@ export interface PerSessionState extends ChatCoreSession {
    * plan fields instead.
    */
   activityPendingCount?: number
+  /** What those prompts ask, in every locale the host renders. Same lifetime as the count. */
+  activityPendingReason?: SessionActivity['pendingReason']
   /**
    * Edges of the remote transcript window this desktop holds. Null after a
    * legacy `session.load`. Local sessions leave it unset.

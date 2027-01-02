@@ -7,7 +7,7 @@ import type { SessionIconProps } from '@superone/ui/components/harness/ClaudeSes
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { useChatStore, type PerSessionState, type ProjectState } from '@/stores/chat'
 import { useCtrlTabSwitcher } from '@/hooks/useCtrlTabSwitcher'
-import { getPendingReason, isEphemeralSession, isLiveSession, type PendingReasonT } from '@/components/sidebar/session-state-utils'
+import { isEphemeralSession, isLiveSession, sessionPendingReason, type PendingReasonT } from '@/components/sidebar/session-state-utils'
 import { selectSessionTitle } from '@/lib/session-title'
 import { useStallLevel, getStallColor, useEllipsisRepaintKey, type StallLevel } from '@/lib/stall-utils'
 import { Kbd } from '@superone/ui/components/ui/kbd'
@@ -159,7 +159,7 @@ export function collectAllActiveRows(input: CollectActiveRowsInput): ActiveRow[]
   return rows
 }
 
-function toSwitcherRow(row: ActiveRow, t: PendingReasonT): SwitcherRow {
+function toSwitcherRow(row: ActiveRow, language: string, t: PendingReasonT): SwitcherRow {
   return {
     projectPath: row.projectPath,
     sessionId: row.sessionId,
@@ -175,12 +175,7 @@ function toSwitcherRow(row: ActiveRow, t: PendingReasonT): SwitcherRow {
     isWorktree: !!row.dbEntry?.isWorktree || !!row.liveSession._gitBranch,
     provider: row.dbEntry?.provider ?? row.liveSession.preferredProvider,
     acpAgentId: row.dbEntry?.acpAgentId ?? row.liveSession.acpAgentId ?? null,
-    pendingReason: getPendingReason(
-      row.liveSession.pendingPermissions,
-      row.liveSession.pendingQuestion,
-      row.liveSession.pendingPlanApproval,
-      t,
-    ),
+    pendingReason: sessionPendingReason(row.liveSession, language, t),
   }
 }
 
@@ -201,7 +196,7 @@ function collectFromState(state: ReturnType<typeof useChatStore.getState>): Acti
 }
 
 export function SessionSwitcherPopup({ scopeRef }: SessionSwitcherPopupProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // Snapshot taken when the switcher opens: the ref serves the commit, the state the rendered order.
   const frozenOrderRef = useRef<FrozenKey[] | null>(null)
   const [frozenOrder, setFrozenOrder] = useState<FrozenKey[] | null>(null)
@@ -262,8 +257,8 @@ export function SessionSwitcherPopup({ scopeRef }: SessionSwitcherPopupProps) {
     return ordered
   }, [isOpen, projectSessions, remoteSessions, activeProject, previousFocusedSession, agentTitles, frozenOrder])
   const viewRows = useMemo<SwitcherRow[]>(
-    () => internalRows.map((row) => toSwitcherRow(row, t)),
-    [internalRows, t],
+    () => internalRows.map((row) => toSwitcherRow(row, i18n.language, t)),
+    [internalRows, i18n.language, t],
   )
 
   return <SessionSwitcherView rows={viewRows} selectedIndex={selectedIndex} isOpen={isOpen} />

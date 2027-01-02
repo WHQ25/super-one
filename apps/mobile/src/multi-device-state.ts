@@ -390,6 +390,19 @@ export function applyMutedEnvironments(
   ))
 }
 
+/**
+ * The desktop reports how it reaches each machine itself. A phone that is not
+ * on the desktop's LAN still gets there through the relay, so none of its
+ * machines is on the phone's LAN.
+ */
+export function applyPhoneTransport(
+  buckets: MobileEnvironmentBucket[],
+  transport: 'lan' | 'relay' | null,
+): MobileEnvironmentBucket[] {
+  if (transport === 'lan' || !buckets.some((bucket) => bucket.activePath === 'lan')) return buckets
+  return buckets.map((bucket) => (bucket.activePath === 'lan' ? { ...bucket, activePath: 'relay' } : bucket))
+}
+
 /** Phone-local, per paired desktop: not workspace cache metadata, which may be evicted. */
 export function mutedEnvironmentsKey(pairingId: string): string {
   return `muted-environments.v1.${pairingId}`

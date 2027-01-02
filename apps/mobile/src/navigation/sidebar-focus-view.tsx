@@ -227,7 +227,8 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
 
   const siblings: FocusSwitchItem[] = (() => {
     if (target.kind === 'environment') {
-      return environments.map((env) => ({
+      const reachable = environments.filter((env) => env.environmentId === target.environmentId || !isEnvironmentBucketOffline(env))
+      return reachable.map((env) => ({
         id: env.environmentId,
         label: env.label,
         current: env.environmentId === target.environmentId,

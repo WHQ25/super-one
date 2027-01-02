@@ -196,9 +196,9 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
       const { readPhoneSessionLinkTarget } = await import('./session-link-commands')
       return readPhoneSessionLinkTarget(p.ref)
     },
-    'environment.list': async () => {
+    'environment.list': async (_p, ctx) => {
       const { readPhoneEnvironments } = await import('./session-link-commands')
-      return readPhoneEnvironments()
+      return readPhoneEnvironments(ctx.client.meshId ? ctx.mesh?.meshHome : undefined)
     },
     'environment.mentionTargets': async () => ({ targets: host.mentionTargets ? await host.mentionTargets() : [] }),
     // `hostEnvironmentId` is the node the phone's session runs on; absent is this desktop.

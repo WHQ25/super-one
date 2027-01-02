@@ -6,6 +6,7 @@ import {
   applyEnvironmentList,
   applyEnvironmentProjectsError,
   applyMutedEnvironments,
+  applyPhoneTransport,
   applyEnvironmentProjectsLoading,
   applyEnvironmentProjectsSuccess,
   canLoadBucketProjects,
@@ -33,6 +34,8 @@ const NO_MUTED: ReadonlySet<string> = new Set()
 export interface UseMultiDeviceEnvironmentsOptions {
   client: RelayClient | null
   connected: boolean
+  /** How this phone reaches the desktop. */
+  transport?: 'lan' | 'relay' | null
   fallbackLocalLabel?: string
   initialEnvironmentId?: string | null
   locale?: Locale
@@ -65,6 +68,7 @@ export interface MultiDeviceEnvironmentsState {
 export function useMultiDeviceEnvironments({
   client,
   connected,
+  transport = null,
   fallbackLocalLabel,
   initialEnvironmentId = null,
   locale = 'en',
@@ -75,7 +79,10 @@ export function useMultiDeviceEnvironments({
   const [rawBuckets, setBuckets] = useState<MobileEnvironmentBucket[]>([])
   const [muted, setMuted] = useState<ReadonlySet<string>>(NO_MUTED)
   const mutedRef = useLatestRef(muted)
-  const buckets = useMemo(() => applyMutedEnvironments(rawBuckets, muted), [rawBuckets, muted])
+  const buckets = useMemo(
+    () => applyPhoneTransport(applyMutedEnvironments(rawBuckets, muted), transport),
+    [rawBuckets, muted, transport],
+  )
   const bucketsRef = useLatestRef(buckets)
   const [meshRoster, setMeshRoster] = useState<MeshRosterReply | null>(null)
   const [activeEnvironmentId, setActiveEnvironmentIdState] = useState<string | null>(initialEnvironmentId)

@@ -3,12 +3,11 @@ import { act, fireEvent, screen } from '@testing-library/react-native'
 import { renderWithTheme } from '../test-render'
 import { SidebarDeviceFooter } from './sidebar-device-footer'
 
-test('renders mesh name, connection status, Disconnect and Settings actions', async () => {
+test('renders device name, connection status, Disconnect and Settings actions', async () => {
   const onDisconnect = jest.fn()
   const onOpenSettings = jest.fn()
   await renderWithTheme(
     <SidebarDeviceFooter
-      meshName="Home Lab Mesh"
       deviceName="Office Mac"
       deviceStatus="connectedLan"
       onDisconnect={onDisconnect}
@@ -17,8 +16,7 @@ test('renders mesh name, connection status, Disconnect and Settings actions', as
   )
 
   expect(screen.getByTestId('sidebar-device-footer')).toBeTruthy()
-  expect(screen.getByText('Home Lab Mesh')).toBeTruthy()
-  expect(screen.queryByText('Office Mac')).toBeNull()
+  expect(screen.getByText('Office Mac')).toBeTruthy()
   expect(screen.getByText('Connected')).toBeTruthy()
   expect(screen.queryByTestId('sidebar-device-summary')).toBeNull()
 
@@ -29,10 +27,9 @@ test('renders mesh name, connection status, Disconnect and Settings actions', as
   expect(onOpenSettings).toHaveBeenCalledTimes(1)
 })
 
-test('falls back to deviceName when meshName is empty or null', async () => {
+test('follows the device name and its connection', async () => {
   const { rerender } = await renderWithTheme(
     <SidebarDeviceFooter
-      meshName={null}
       deviceName="Office Mac"
       deviceStatus="offline"
       onOpenSettings={() => {}}
@@ -45,7 +42,6 @@ test('falls back to deviceName when meshName is empty or null', async () => {
 
   await rerender(
     <SidebarDeviceFooter
-      meshName="   "
       deviceName="Studio Mac"
       deviceStatus="connecting"
       reconnect={{ attempting: true, waiting: false, delayMs: 500, nextAtMs: null }}

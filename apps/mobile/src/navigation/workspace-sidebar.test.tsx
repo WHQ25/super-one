@@ -3,10 +3,26 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-
 import type { RelayClient } from '@superone/relay-client'
 import type { MobileEnvironmentBucket } from '../multi-device-state'
 import { renderWithTheme } from '../test-render'
+import type * as menuHost from '../ui/menu-host'
 import { WorkspaceSidebar, type WorkspaceSidebarProps } from './workspace-sidebar'
 import type { SessionListRow } from '../session-list-state'
 import { WorkspaceListCache } from '../workspace-list-cache'
 import { resolveTestProject } from '../project-rpc.test-fixtures'
+
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<object>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}))
+jest.mock('../ui/menu-host', () => {
+  const actual = jest.requireActual<typeof menuHost>('../ui/menu-host')
+  return {
+    ...actual,
+    useMenuHost: () => ({
+      ...actual.useMenuHost(),
+      measure: (_ref: unknown, done: (rect: { x: number; y: number; width: number; height: number }) => void) => done({ x: 16, y: 80, width: 140, height: 34 }),
+    }),
+  }
+})
 
 const seed: SessionListRow[] = [{ sessionId: 's1', title: 'Fix the drawer' }]
 const noop = () => {}
@@ -86,19 +102,42 @@ test('has no new-session target when the workspace has no projects', async () =>
   expect(screen.getByLabelText('Add Project')).toBeTruthy()
 })
 
-test('shows mesh name and reconnecting status in the sidebar footer', async () => {
+test('shows the mesh over the list and the connected device with its status in the footer', async () => {
   await renderWithTheme(sidebar({
-    meshName: 'Team Mesh',
+    mesh: {
+      name: 'Team Mesh',
+      meshes: [{ meshId: 'm1', label: 'Team Mesh', status: 'connectedLan', current: true }],
+      onSelect: () => {},
+    },
     deviceStatus: 'connecting',
     reconnect: { attempting: true, waiting: false, delayMs: 500, nextAtMs: null },
   }))
-  expect(screen.getByText('Team Mesh')).toBeTruthy()
-  expect(screen.queryByText('Studio')).toBeNull()
+  expect(within(screen.getByTestId('sidebar-mesh-bar')).getByText('Team Mesh')).toBeTruthy()
+  // One mesh has nothing to switch to.
+  expect(screen.queryByLabelText('Team Mesh, Switch Mesh')).toBeNull()
+  expect(within(screen.getByTestId('sidebar-device-footer')).getByText('Studio')).toBeTruthy()
   expect(screen.getByText('Reconnecting…')).toBeTruthy()
   expect(screen.getByLabelText('Disconnect')).toBeTruthy()
   expect(screen.getByLabelText('Settings')).toBeTruthy()
   expect(screen.getByText('Fix the drawer')).toBeTruthy()
   expect(screen.queryByText(/not connected/i)).toBeNull()
+})
+
+test('switches mesh from the name at the top', async () => {
+  const onSelect = jest.fn()
+  await renderWithTheme(sidebar({
+    mesh: {
+      name: 'Home',
+      meshes: [
+        { meshId: 'm1', label: 'Home', status: 'connectedLan', current: true },
+        { meshId: 'm2', label: 'Office', status: 'onlineCloud', current: false },
+      ],
+      onSelect,
+    },
+  }))
+  await act(async () => { fireEvent.press(screen.getByLabelText('Home, Switch Mesh')) })
+  await act(async () => { fireEvent.press(screen.getByText('Office')) })
+  expect(onSelect).toHaveBeenCalledWith('m2')
 })
 
 const host = () => {

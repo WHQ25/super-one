@@ -185,6 +185,13 @@ with Environments and Projects tabs; active filters show only as the filter
 button's count. Session rows show project, environment and tag chips like
 desktop, with the tags the query hit first.
 
+In a mesh the list starts with the mesh's name (`SidebarMeshBar`, outside a
+focus); with several joined, pressing it switches. The footer names the desktop
+the phone is connected to. A host's icon is a monitor for that desktop, a red
+cloud-off while unreachable, Wi-Fi only when the phone and the host are both on
+the desktop's LAN (`applyPhoneTransport`), and a cloud otherwise. The focus
+menu that switches environments leaves out offline ones.
+
 With more than one host (mesh), each environment heading keeps only its expand
 chevron; new session, search, add project and — for remote hosts — **Turn off**
 sit behind a swipe on the heading (`HeaderSwipeRow`), and a project heading

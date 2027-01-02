@@ -184,7 +184,11 @@ test('passes multi-device environments and footer props through the drawer', asy
     await renderWithTheme(drawer({
       visible: true,
       environments,
-      meshName: "Mac Studio's mesh",
+      mesh: {
+      name: "Mac Studio's mesh",
+      meshes: [{ meshId: 'm1', label: "Mac Studio's mesh", status: 'connectedLan', current: true }],
+      onSelect: () => {},
+    },
       onDismiss,
       onDisconnect,
       onOpenAppSettings,

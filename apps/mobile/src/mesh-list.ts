@@ -1,7 +1,13 @@
 import type { SavedPairing } from '@superone/relay-client'
 import type { Locale } from '@superone/shared/agent-types'
-import { isConnected, type DeviceStatus } from './device-status'
+import { isConnected, type DeviceStatus, type DeviceStatusReader } from './device-status'
 import type { StoredPhoneMesh } from './mesh-channel'
+
+/** The mesh the phone is connected in, and the one it is dialing. */
+export interface LiveMeshIds {
+  activeMeshId: string | null
+  connectingMeshId: string | null
+}
 
 const STATUS_RANK: Record<DeviceStatus, number> = {
   connecting: 7,
@@ -65,9 +71,11 @@ export function aggregateMeshStatus(statuses: readonly DeviceStatus[]): DeviceSt
 export function meshStatusOf(
   mesh: StoredPhoneMesh,
   pairings: readonly SavedPairing[],
-  statusOf: (pairing: SavedPairing) => DeviceStatus,
+  statusOf: DeviceStatusReader,
+  { activeMeshId, connectingMeshId }: LiveMeshIds,
 ): DeviceStatus {
-  return aggregateMeshStatus(meshPairings(mesh, pairings).map(statusOf))
+  const live = { active: mesh.meshId === activeMeshId, connecting: mesh.meshId === connectingMeshId }
+  return aggregateMeshStatus(meshPairings(mesh, pairings).map((pairing) => statusOf(pairing, live)))
 }
 
 export function formatOwnerMeshName(ownerName: string, locale: Locale = 'en'): string {

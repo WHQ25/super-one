@@ -5,7 +5,6 @@ import { SidebarDeviceFooter } from './sidebar-device-footer'
 import { WorkspaceList, type WorkspaceListProps } from './workspace-list'
 
 export type WorkspaceSidebarProps = Omit<WorkspaceListProps, 'onLeave' | 'visible'> & {
-  meshName?: string | null
   deviceName?: string
   deviceStatus?: DeviceStatus
   reconnect?: ReconnectInfo | null
@@ -25,7 +24,6 @@ export function WorkspaceSidebar({ width, verticalInset, ...props }: WorkspaceSi
     ]}>
       <WorkspaceList {...props} visible />
       <SidebarDeviceFooter
-        meshName={props.meshName}
         deviceName={props.deviceName}
         deviceStatus={props.deviceStatus}
         reconnect={props.reconnect}

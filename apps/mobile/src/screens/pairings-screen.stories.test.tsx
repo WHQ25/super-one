@@ -4,6 +4,7 @@ import { PairingsScreen } from './pairings-screen'
 import stories, {
   LegacyDevices,
   MeshConnecting,
+  MeshConnectingSharedDesktop,
   MeshEmpty,
   MeshPopulated,
   MeshPopulatedDark,
@@ -29,6 +30,10 @@ test('pairings screen stories render mesh and legacy device states', async () =>
 
   const connecting = await renderWithTheme(<PairingsScreen {...stories.args} {...MeshConnecting.args} />)
   expect(connecting.getByText('Connecting…')).toBeTruthy()
+
+  const shared = await renderWithTheme(<PairingsScreen {...stories.args} {...MeshConnectingSharedDesktop.args} />)
+  expect(shared.getAllByText('Connecting…')).toHaveLength(1)
+  expect(shared.getAllByText('Connected')).toHaveLength(1)
 
   const legacy = await renderWithTheme(<PairingsScreen {...stories.args} {...LegacyDevices.args} />)
   expect(legacy.getByText('My Devices')).toBeTruthy()

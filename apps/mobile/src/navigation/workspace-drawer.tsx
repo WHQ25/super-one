@@ -13,7 +13,6 @@ import { WorkspaceList, type WorkspaceListProps } from './workspace-list'
 
 export type WorkspaceDrawerProps = Omit<WorkspaceListProps, 'onLeave'> & {
   onDismiss: () => void
-  meshName?: string | null
   deviceName?: string
   deviceStatus?: DeviceStatus
   reconnect?: ReconnectInfo | null
@@ -111,7 +110,6 @@ export function WorkspaceDrawer(props: WorkspaceDrawerProps) {
       <SwipeRevealProvider scope={reveal}>
         <WorkspaceList {...props} onLeave={props.onDismiss} />
         <SidebarDeviceFooter
-          meshName={props.meshName}
           deviceName={props.deviceName}
           deviceStatus={props.deviceStatus}
           reconnect={props.reconnect}

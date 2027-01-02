@@ -5,8 +5,24 @@ import type { RelayClient } from '@superone/relay-client'
 import type { DraftListEntry } from '@superone/shared/environment/draft-rpc'
 import type { MobileEnvironmentBucket } from '../multi-device-state'
 import { renderWithTheme } from '../test-render'
+import type * as menuHost from '../ui/menu-host'
 import { WorkspaceListCache } from '../workspace-list-cache'
 import { SidebarFocusView, type SidebarFocusViewProps } from './sidebar-focus-view'
+
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<object>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}))
+jest.mock('../ui/menu-host', () => {
+  const actual = jest.requireActual<typeof menuHost>('../ui/menu-host')
+  return {
+    ...actual,
+    useMenuHost: () => ({
+      ...actual.useMenuHost(),
+      measure: (_ref: unknown, done: (rect: { x: number; y: number; width: number; height: number }) => void) => done({ x: 16, y: 80, width: 140, height: 34 }),
+    }),
+  }
+})
 
 const noop = () => {}
 const confirmed = () => Promise.resolve(true)
@@ -124,6 +140,19 @@ test('environment focus renders flat project list with pinned and drafts startin
   expect(screen.getByRole('button', { name: 'Drafts, 1', expanded: false })).toBeTruthy()
   expect(screen.getByLabelText('Search Environment')).toBeTruthy()
   expect(screen.getByLabelText('New Session')).toBeTruthy()
+})
+
+test('the environment switcher leaves out offline hosts but keeps the focused one', async () => {
+  const view = await renderWithTheme(makeView())
+  await act(async () => { fireEvent.press(screen.getByTestId('sidebar-focus-title')) })
+  expect(screen.getByText('Linux Box')).toBeTruthy()
+  expect(screen.queryByText('GPU Server')).toBeNull()
+  await view.unmount()
+
+  await renderWithTheme(makeView({ target: { kind: 'environment', environmentId: 'env-offline' } }))
+  await act(async () => { fireEvent.press(screen.getByTestId('sidebar-focus-title')) })
+  expect(screen.getByText('Linux Box')).toBeTruthy()
+  expect(screen.getAllByText('GPU Server').length).toBeGreaterThan(0)
 })
 
 test('project focus aggregates matching repo checkouts across environments with group headers', async () => {

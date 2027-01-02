@@ -44,6 +44,7 @@ import { buildGitToneMap } from '../navigation/use-project-git-status'
 import type { FileBrowserMode } from '../shell-state'
 import { PairingsScreen } from '../screens/pairings-screen'
 import type { StoredPhoneMesh } from '../mesh-channel'
+import { meshLabel } from '../mesh-list'
 import type { SavedPairing } from '@superone/relay-client'
 import type { DeviceStatus } from '../device-status'
 import { describeSessionGit } from '../session-git-status'
@@ -359,6 +360,7 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
   const [drawer, setDrawer] = useState(false)
   // Mesh mode: the environment swipe (incl. phone-only Turn off) and the device chip under the new-session title.
   const [mesh, setMesh] = useState(false)
+  const [activeMeshId, setActiveMeshId] = useState('mesh-home')
   const [previewMeshes, setPreviewMeshes] = useState<StoredPhoneMesh[]>(initialPreviewMeshes)
   const [mutedHosts, setMutedHosts] = useState(previewInitiallyMutedHosts)
   const [meshEnvironmentId, setMeshEnvironmentId] = useState('env-local')
@@ -494,6 +496,12 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
     onPinSession: previewSessionOp, onSettleSession: previewSessionOp, onDeleteSession: previewSessionOp,
     onSearch: () => setPage('Session search'), onAddProject: () => setPage('Add project'),
     ...(mesh ? {
+      mesh: {
+        name: meshLabel(previewMeshes.find((row) => row.meshId === activeMeshId) ?? initialPreviewMeshes[0], []),
+        meshes: previewMeshes.map((row) => ({ meshId: row.meshId, label: meshLabel(row, []), current: row.meshId === activeMeshId,
+          status: row.meshId === activeMeshId ? 'connectedLan' as const : row.meshId === 'mesh-archive' ? 'offline' as const : 'onlineCloud' as const })),
+        onSelect: setActiveMeshId,
+      },
       environments: meshBuckets, activeEnvironmentId: meshEnvironment.environmentId,
       focusTarget: meshFocus, onFocusChange: setMeshFocus,
       onSearchEnvironment: () => setPage('Session search'), onSearchProject: () => setPage('Session search'),
@@ -637,7 +645,7 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
             statusOf={(item) => previewDevices.find((row) => row.pairing.id === item.id)?.status ?? 'offline'}
             // eslint-disable-next-line react-hooks/purity -- the fixture countdown restarts on every render of the preview
             reconnect={{ attempting: false, waiting: true, delayMs: 16_000, nextAtMs: Date.now() + 9_000 }}
-            activePairingId="desk-retry" connectingPairingId={null}
+            activePairingId="desk-retry" connectingPairingId={null} activeMeshId="mesh-loft"
             refreshing={devicesRefreshing} onRefresh={() => setDevicesRefreshing((value) => !value)}
             onBarcodeScanned={() => {}} onCancelScanner={() => {}} onPasteChange={() => {}} onLanChange={() => {}}
             onPair={() => {}} onCancelPairing={() => setPage('Devices')} onOpenSettings={() => setPage('Settings')} onOpenScanner={() => setPage('Pairing')} onConnect={() => {}} onRename={() => {}} onForget={() => {}}

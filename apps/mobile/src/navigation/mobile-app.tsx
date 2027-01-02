@@ -122,7 +122,7 @@ import {
   updatePhoneMeshMetadata,
   type StoredPhoneMesh,
 } from '../mesh-channel'
-import { meshContainsPairing, orderedMeshConnectCandidates, orphanedMeshPairingIds } from '../mesh-list'
+import { meshContainsPairing, meshLabel, meshStatusOf, orderedMeshConnectCandidates, orphanedMeshPairingIds } from '../mesh-list'
 import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored, experimentalMeshStoredValue } from '../mesh-setting'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { makeDirectory } from '../node-project-files'
@@ -271,6 +271,9 @@ export function MobileApp() {
   const [routedEnvironmentId, setRoutedEnvironmentId] = useState<string | null>(null)
   const routedEnvironmentIdRef = useRef<string | null>(null)
   const [connectingPairingId, setConnectingPairingId] = useState<string | null>(null)
+  // A desktop can be in several meshes, so the pairing alone does not say which one the phone is in.
+  const [activeMeshId, setActiveMeshId] = useState<string | null>(null)
+  const [connectingMeshId, setConnectingMeshId] = useState<string | null>(null)
   const [activeTransport, setActiveTransport] = useState<'lan' | 'relay' | null>(null)
   const [reconnect, setReconnect] = useState<ReconnectInfo | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
@@ -477,6 +480,7 @@ export function MobileApp() {
   const multiDevice = useMultiDeviceEnvironments({
     client: workspaceClient,
     connected: connectionState === 'connected',
+    transport: activeTransport,
     fallbackLocalLabel: pairings.find((item) => item.id === activePairingId)?.hostName ?? 'Desktop',
     locale,
     kv,
@@ -1184,7 +1188,7 @@ export function MobileApp() {
   }
   /** The fields a pairing stores for its link; the secret stays on this phone. */
   const linkFields = (link: HostLink) => ({ secret: link.credential.secretHex, keyId: link.credential.keyId, roomId: link.roomId })
-  const connectWithLink = async (relayUrl: string, link: HostLink, lanHostPort?: string, hostName?: string, desktopDeviceId?: string, prepared?: SessionLinkPreparation, canAdopt = () => true): Promise<boolean> => {
+  const connectWithLink = async (relayUrl: string, link: HostLink, lanHostPort?: string, hostName?: string, desktopDeviceId?: string, prepared?: SessionLinkPreparation, canAdopt = () => true, meshId: string | null = null): Promise<boolean> => {
     const preparedConnection = prepared?.connection
     networkLedger.mark('connect')
     let connectGeneration = preparedConnection ? connectGenerationRef.current : ++connectGenerationRef.current
@@ -1222,6 +1226,9 @@ export function MobileApp() {
     workspaceCacheRef.current.persistence?.dispose()
     activePairingIdRef.current = pairingId
     setActivePairingId(pairingId)
+    setActiveMeshId(preparedConnection ? preparedConnection.client.meshId : meshId)
+    // A dial from a live workspace starts over like one from the device list.
+    if (!preparedConnection) setConnectionState('offline')
     routedEnvironmentIdRef.current = null
     setRoutedEnvironmentId(null)
     // Initialize once, before showing cached data. Revalidation must never clear
@@ -1236,6 +1243,8 @@ export function MobileApp() {
       setProjects(validProjects)
       if (validProjects[0]) { setProject(validProjects[0]); setScreen('chat') }
     }
+    // Nothing to show until the host answers: its row carries the progress.
+    if (!cachedProject && !preparedConnection) setScreen('pair')
     const cachedHarnesses = persisted.get<RemoteHarnessOption[]>('harness-options')
     const validCachedHarnesses = Array.isArray(cachedHarnesses)
       ? cachedHarnesses.filter(row => row && typeof row.provider === 'string')
@@ -1420,6 +1429,7 @@ export function MobileApp() {
         setConnectionState(state)
         // A redial may have switched routes (LAN ↔ relay).
         if (state === 'connected') setActiveTransport(client.transport)
+        if (state === 'connected') setActiveMeshId(client.meshId)
         if (state === 'connected') desktopUpgrade.clear()
         inject(webRef, { type: 'setConnection', state, epoch })
         // The row falls back to discovery's verdict now; make sure it is current.
@@ -1452,7 +1462,7 @@ export function MobileApp() {
         setStatus(t('This phone was removed from the desktop. Pair it again to reconnect.'))
       },
       suppressDisconnect: () => suppressReconnectRef.current,
-      meshChannel: () => storedPhoneMeshCredential(mobileKv, link, desktopDeviceId),
+      meshChannel: () => storedPhoneMeshCredential(mobileKv, link, desktopDeviceId, meshId),
     }
     const connection = preparedConnection ?? createMobileRelayConnection(connectionHooks)
     if (preparedConnection) preparedConnection.adoptHooks(connectionHooks)
@@ -1553,6 +1563,7 @@ export function MobileApp() {
       return
     }
     setConnectingPairingId(item.id)
+    setConnectingMeshId(meshes.find((mesh) => meshContainsPairing(mesh, item.id, pairings))?.meshId ?? null)
     try {
       if (!isReachable(discovery.statusOf(item))) {
         await discovery.refresh({ reset: false })
@@ -1570,14 +1581,19 @@ export function MobileApp() {
       // failures do not create a second, page-level status message.
     } finally {
       setConnectingPairingId(null)
+      setConnectingMeshId(null)
     }
   }
 
-  const connectToMesh = async (mesh: StoredPhoneMesh) => {
+  /** Connects in the mesh tapped. A connection to one of its desktops made in another mesh does not count: it shows that mesh's devices. */
+  const connectToMesh = async (mesh: StoredPhoneMesh, reportErrors = false) => {
     if (connectingPairingId) return
-    const candidates = orderedMeshConnectCandidates(mesh, pairings, discovery.statusOf, activePairingIdRef.current)
-    if (candidates.length === 0) return
-    const activeCandidate = candidates.find((item) => item.id === activePairingIdRef.current)
+    const unavailable = () => { if (reportErrors) throw new Error(t('Desktop is unavailable. Choose another device.')) }
+    const inThisMesh = mesh.meshId === activeMeshId
+    const statusOf = (item: SavedPairing) => discovery.statusOf(item, { active: inThisMesh, connecting: false })
+    const candidates = orderedMeshConnectCandidates(mesh, pairings, statusOf, activePairingIdRef.current)
+    if (candidates.length === 0) return unavailable()
+    const activeCandidate = inThisMesh ? candidates.find((item) => item.id === activePairingIdRef.current) : undefined
     if (activeCandidate && clientRef.current && connectionState === 'connected' && project) {
       ++sessionLinkGenerationRef.current
       setStatus('')
@@ -1586,13 +1602,14 @@ export function MobileApp() {
     }
     const primary = candidates[0]!
     setConnectingPairingId(primary.id)
+    setConnectingMeshId(mesh.meshId)
     try {
-      let reachable = candidates.filter((item) => isReachable(discovery.statusOf(item)))
+      let reachable = candidates.filter((item) => isReachable(statusOf(item)))
       if (reachable.length === 0) {
         await discovery.refresh({ reset: false })
-        reachable = orderedMeshConnectCandidates(mesh, pairings, discovery.statusOf, activePairingIdRef.current)
-          .filter((item) => isReachable(discovery.statusOf(item)))
-        if (reachable.length === 0) return
+        reachable = orderedMeshConnectCandidates(mesh, pairings, statusOf, activePairingIdRef.current)
+          .filter((item) => isReachable(statusOf(item)))
+        if (reachable.length === 0) return unavailable()
       }
       for (const candidate of reachable) {
         const link = hostLinkOf(candidate)
@@ -1601,14 +1618,16 @@ export function MobileApp() {
         try {
           const discovered = discovery.lanAddressOf(candidate.id)
           const lanHostPort = discovered ? `${discovered.host}:${discovered.port}` : undefined
-          await connectWithLink(candidate.relayUrl, link, lanHostPort, candidate.hostName, candidate.desktopDeviceId)
+          await connectWithLink(candidate.relayUrl, link, lanHostPort, candidate.hostName, candidate.desktopDeviceId, undefined, undefined, mesh.meshId)
           return
         } catch {
           continue
         }
       }
+      unavailable()
     } finally {
       setConnectingPairingId(null)
+      setConnectingMeshId(null)
     }
   }
 
@@ -1699,7 +1718,7 @@ export function MobileApp() {
           desktopDeviceId: qr.to,
           hostName: targetName,
         })
-        await connectWithLink(qr.relayUrl, meshLink, lanHostPort, targetName, qr.to)
+        await connectWithLink(qr.relayUrl, meshLink, lanHostPort, targetName, qr.to, undefined, undefined, qr.meshId)
         return
       }
       const json = JSON.parse(raw) as { relayUrl?: string; url?: string; secret?: string; keyId?: string; roomId?: string }
@@ -2865,6 +2884,7 @@ export function MobileApp() {
     disconnectTransport()
     clearActiveSession()
     setActivePairingId(null)
+    setActiveMeshId(null)
     setActiveTransport(null)
     setReconnect(null)
     setConnectionState('offline')
@@ -3108,7 +3128,22 @@ export function MobileApp() {
   })
   useLayoutEffect(() => { addProjectEnvIdRef.current = multiDeviceActions.addProjectEnvId })
   const isGitRepo = gitInfo ? Boolean(gitInfo.branch || gitInfo.head) : worktreeInfo ? Boolean(worktreeInfo.isWorktree || worktreeInfo.currentBranch) : null
+  const activeMesh = meshes.find((mesh) => mesh.meshId === activeMeshId)
+  const meshBarName = activeMesh ? meshLabel(activeMesh, pairings, locale) : multiDevice.meshName
   const workspaceList = {
+    mesh: meshEnabled && meshBarName ? {
+      name: meshBarName,
+      meshes: meshes.map((mesh) => ({
+        meshId: mesh.meshId,
+        label: meshLabel(mesh, pairings, locale),
+        status: meshStatusOf(mesh, pairings, discovery.statusOf, { activeMeshId, connectingMeshId }),
+        current: mesh.meshId === activeMeshId,
+      })),
+      onSelect: (meshId: string) => {
+        const mesh = meshes.find((row) => row.meshId === meshId)
+        if (mesh) runUiAction(() => connectToMesh(mesh, true), setStatus, 'failed to switch mesh')
+      },
+    } : null,
     client: workspaceClient,
     projects,
     activeProject: multiDevice.multiHostVisible ? project : (routedEnvironmentId ? null : project),
@@ -3418,7 +3453,6 @@ export function MobileApp() {
           <WorkspaceSidebar {...workspaceList}
             width={sidebarWidth ?? undefined}
             verticalInset={foldChrome?.sidebar}
-            meshName={multiDevice.meshName}
             deviceName={deviceName}
             deviceStatus={deviceStatus}
             reconnect={reconnect}
@@ -3484,6 +3518,8 @@ export function MobileApp() {
           reconnect={reconnect}
           activePairingId={activePairingId}
           connectingPairingId={connectingPairingId}
+          activeMeshId={activeMeshId}
+          connectingMeshId={connectingMeshId}
           refreshing={discovery.refreshing}
           onRefresh={() => void discovery.refresh({ reset: true })}
           onBarcodeScanned={onBarcodeScanned}
@@ -3515,11 +3551,7 @@ export function MobileApp() {
             const remaining = await removePhoneMesh(mesh.meshId, kv)
             setMeshes(remaining)
             const orphaned = orphanedMeshPairingIds(mesh, remaining, pairings)
-            if (
-              activePairingId
-              && meshContainsPairing(mesh, activePairingId, pairings)
-              && !remaining.some((other) => meshContainsPairing(other, activePairingId, pairings))
-            ) {
+            if (mesh.meshId === activeMeshId || (activePairingId && orphaned.has(activePairingId))) {
               await disconnectDevice()
             }
             for (const id of orphaned) {
@@ -3937,7 +3969,6 @@ export function MobileApp() {
         workspace={{ ...workspaceList,
           visible: sessionSwitcherOpen,
           onDismiss: () => setSessionSwitcherOpen(false),
-          meshName: multiDevice.meshName,
           deviceName,
           deviceStatus,
           reconnect,

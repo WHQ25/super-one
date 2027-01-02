@@ -7,7 +7,6 @@ import { IconButton } from '../ui/icon-button'
 import { Text } from '../ui/text'
 
 export interface SidebarDeviceFooterProps {
-  meshName?: string | null
   deviceName?: string
   deviceStatus?: DeviceStatus
   reconnect?: ReconnectInfo | null
@@ -17,7 +16,7 @@ export interface SidebarDeviceFooterProps {
 
 export function SidebarDeviceFooter(props: SidebarDeviceFooterProps) {
   const { tokens: { colors, spacing } } = useMobileTheme()
-  const title = props.meshName?.trim() || props.deviceName?.trim() || ''
+  const title = props.deviceName?.trim() || ''
 
   return (
     <View

@@ -104,3 +104,20 @@ test('a host that comes up after the phone connected is followed and read, and t
   expect(client.stopWorkspace).toHaveBeenCalledWith('env-a')
   expect(readEnvironmentProjects).toHaveBeenCalledTimes(1)
 })
+
+test('a host on the desktop\'s LAN is on the phone\'s only while the phone is there too', async () => {
+  jest.mocked(readEnvironmentList).mockResolvedValue({
+    environmentId: 'env-local',
+    environments: [item('env-local', 'local'), { ...item('env-a', 'remote'), activePath: 'lan' }],
+  } as Awaited<ReturnType<typeof readEnvironmentList>>)
+  const { kv, relay } = setup()
+  const { result, rerender } = await renderHook(
+    ({ transport }: { transport: 'lan' | 'relay' }) => useMultiDeviceEnvironments({ client: relay, connected: true, transport, kv, pairingId: 'desk' }),
+    { initialProps: { transport: 'relay' as 'lan' | 'relay' } },
+  )
+  await flush()
+  const path = () => result.current.buckets.find((bucket) => bucket.environmentId === 'env-a')?.activePath
+  expect(path()).toBe('relay')
+  await rerender({ transport: 'lan' })
+  expect(path()).toBe('lan')
+})

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavedPairing } from '@superone/relay-client'
-import type { DeviceStatus } from './device-status'
+import { deriveDeviceStatus, type DeviceStatus, type DeviceStatusReader } from './device-status'
 import type { StoredPhoneMesh } from './mesh-channel'
 import {
   aggregateMeshStatus,
@@ -57,7 +57,25 @@ describe('mesh-list', () => {
     const m = mesh('mesh-1', ['desk-a', 'desk-b'])
     const list = [pairing('desk-a'), pairing('desk-b')]
     const statuses: Record<string, DeviceStatus> = { 'desk-a': 'offline', 'desk-b': 'onlineCloud' }
-    expect(meshStatusOf(m, list, (row) => statuses[row.id] ?? 'offline')).toBe('onlineCloud')
+    expect(meshStatusOf(m, list, (row) => statuses[row.id] ?? 'offline', { activeMeshId: null, connectingMeshId: null })).toBe('onlineCloud')
+  })
+
+  it('shows a desktop shared by two meshes as live only in the mesh it is connected or dialed in', () => {
+    const list = [pairing('desk-shared')]
+    const home = mesh('home', ['desk-shared'])
+    const office = mesh('office', ['desk-shared'])
+    const reader = (connectionState: 'connected' | 'offline', connecting: boolean): DeviceStatusReader => (row, live) => deriveDeviceStatus({
+      pairingId: row.id,
+      activePairingId: live?.active === false ? null : 'desk-shared',
+      connectingPairingId: connecting && live?.connecting !== false ? 'desk-shared' : null,
+      activeTransport: 'relay', connectionState, reachability: { lan: false, relay: true }, searchingLan: false,
+    })
+    const status = (row: StoredPhoneMesh, statusOf: DeviceStatusReader, connectingMeshId: string | null) =>
+      meshStatusOf(row, list, statusOf, { activeMeshId: 'home', connectingMeshId })
+    expect(status(home, reader('connected', false), null)).toBe('connectedCloud')
+    expect(status(office, reader('connected', false), null)).toBe('onlineCloud')
+    expect(status(home, reader('connected', true), 'office')).toBe('connectedCloud')
+    expect(status(office, reader('connected', true), 'office')).toBe('connecting')
   })
 
   it('resolves mesh label from alias, meshName, ownerName, primary host, or meshId', () => {

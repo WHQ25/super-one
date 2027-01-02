@@ -3254,9 +3254,9 @@ function registerIpcHandlers(): void {
     // Phones list machines once per connect; this tells them to read the order again.
     sessionEvents.publish({ event: { type: 'environment_list_changed' }, source: 'environment' })
   })
-  ipcMain.handle(AgentIpcChannels.ENVIRONMENT_MEMORY, async (_e, connectionId: string) => {
+  ipcMain.handle(AgentIpcChannels.ENVIRONMENT_MEMORY, async (_e, connectionId: string, options?: { gpu?: boolean }) => {
     const { getEnvironmentHost } = await import('./environment')
-    return getEnvironmentHost().memory(connectionId)
+    return getEnvironmentHost().memory(connectionId, options)
   })
   ipcMain.handle(AgentIpcChannels.ENVIRONMENT_RETRY_NOW, async (_e, connectionId: string) => {
     const { getEnvironmentHost } = await import('./environment')

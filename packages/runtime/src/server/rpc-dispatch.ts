@@ -24,6 +24,8 @@ import {
   deriveOffered,
   defaultHostProbes,
   type EnvironmentAggregateType,
+  type EnvironmentLiveStatus,
+  type EnvironmentStatusRequest,
   type ExecutionEnvironmentDescriptor,
   type NodeAgentSettings,
   type NodeAgentSettingsPatch,
@@ -39,7 +41,7 @@ import { isGitMentionRefKind } from '@superone/shared/git-mention-query'
 import type { ConsumerBinding, ConsumerId, Platform } from '@superone/shared/platform-registry'
 import { loadNodeAgentSettings, patchNodeAgentSettings, resolveAgentTurnDefaults } from '../settings/index'
 import { probeSandboxRpc } from '../sandbox/index'
-import { getMachineInfo, readLiveStatus, sampleCpuPercent } from '../machine/index'
+import { getMachineInfo, readLiveStatus, sampleCpuPercent, sampleGpuLoad } from '../machine/index'
 import { handleUsage } from './rpc-subscription-usage'
 import { type NodeSessionRecord } from '../session/index'
 import { runSessionCleanup } from '../session/session-cleanup'
@@ -1201,15 +1203,18 @@ function handleHealth(ctx: RpcContext): RpcResult {
   }
 }
 
-/** Free memory for scheduling. A CPU percent is one sample, and only when asked. */
+/** Free memory for scheduling. CPU and GPU load are one sample each, and only when asked. */
 async function handleStatus(payload: unknown, ctx: HostRpcContext): Promise<RpcResult> {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readEnvironment)
   if (denied) return denied
-  const live = readLiveStatus()
-  const sample = payload !== null && typeof payload === 'object' && (payload as { sampleCpu?: unknown }).sampleCpu === true
-  if (!sample) return { result: live }
-  const cpuPercent = await sampleCpuPercent()
-  return { result: cpuPercent == null ? live : { ...live, cpuPercent } }
+  const request = asRecord(payload) as EnvironmentStatusRequest
+  const [live, cpuPercent, gpus] = await Promise.all([
+    readLiveStatus(),
+    request.sampleCpu === true ? sampleCpuPercent() : null,
+    request.sampleGpu === true ? sampleGpuLoad() : [],
+  ])
+  const result: EnvironmentLiveStatus = { ...live, ...(cpuPercent == null ? {} : { cpuPercent }), ...(gpus.length ? { gpus } : {}) }
+  return { result }
 }
 
 async function handleSystemInfo(ctx: RpcContext): Promise<RpcResult> {

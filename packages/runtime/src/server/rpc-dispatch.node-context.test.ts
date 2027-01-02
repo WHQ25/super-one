@@ -12,8 +12,10 @@ vi.mock('../machine/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getMachineInfo: async () => machine,
   sampleCpuPercent,
+  sampleGpuLoad,
 }))
 const readSubscriptionUsage = vi.hoisted(() => vi.fn(async () => [{ harness: 'codex', account: null, planType: 'Pro 100', windows: [] }]))
+const sampleGpuLoad = vi.hoisted(() => vi.fn(async () => [{ name: 'Apple M3 Max', percent: 12 }]))
 const sampleCpuPercent = vi.hoisted(() => vi.fn(async () => 37))
 vi.mock('../usage/index', () => ({ readSubscriptionUsage }))
 
@@ -55,6 +57,16 @@ describe('node context for scheduling', () => {
     const sampled = (await dispatchRpc('environment.status', { sampleCpu: true }, host())).result as EnvironmentLiveStatus
     expect(sampled.freeMemoryBytes).toBeGreaterThan(0)
     expect(sampled.cpuPercent).toBe(37)
+  })
+
+  it('reads the GPU load only when the caller asks', async () => {
+    sampleGpuLoad.mockClear()
+    const plain = (await dispatchRpc('environment.status', { sampleCpu: true }, host())).result as EnvironmentLiveStatus
+    expect(plain).not.toHaveProperty('gpus')
+    expect(sampleGpuLoad).not.toHaveBeenCalled()
+    const sampled = (await dispatchRpc('environment.status', { sampleGpu: true }, host())).result as EnvironmentLiveStatus
+    expect(sampled.gpus).toEqual([{ name: 'Apple M3 Max', percent: 12 }])
+    expect(sampled).not.toHaveProperty('cpuPercent')
   })
 
   it('requires environment:read', async () => {

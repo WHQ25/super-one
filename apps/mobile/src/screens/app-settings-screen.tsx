@@ -96,23 +96,36 @@ export function AppSettingsScreen({ update, ledger, meshEnabled = false, onMeshE
   )
 }
 
-export function ConnectedAppSettingsScreen() {
+export function ConnectedAppSettingsScreen({
+  meshEnabled: controlledMeshEnabled,
+  onMeshEnabledChange,
+}: {
+  meshEnabled?: boolean
+  onMeshEnabledChange?: (enabled: boolean) => void
+} = {}) {
   const status = useUpdateStatus()
-  const [meshEnabled, setMeshEnabled] = useState(false)
+  const controlled = onMeshEnabledChange !== undefined
+  const [storedMeshEnabled, setStoredMeshEnabled] = useState(false)
   useEffect(() => {
+    if (controlled) return
     let live = true
     void import('../storage').then(async ({ mobileKv }) => {
       const value = await mobileKv.get(EXPERIMENTAL_MESH_STORAGE_KEY)
-      if (live) setMeshEnabled(experimentalMeshFromStored(value))
+      if (live) setStoredMeshEnabled(experimentalMeshFromStored(value))
     }).catch(() => {})
     return () => { live = false }
-  }, [])
+  }, [controlled])
   const handleMeshChange = useCallback((next: boolean) => {
-    setMeshEnabled(next)
+    if (onMeshEnabledChange) {
+      onMeshEnabledChange(next)
+      return
+    }
+    setStoredMeshEnabled(next)
     void import('../storage').then(async ({ mobileKv }) => {
       await mobileKv.set(EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshStoredValue(next))
     }).catch(() => {})
-  }, [])
+  }, [onMeshEnabledChange])
+  const meshEnabled = controlled ? Boolean(controlledMeshEnabled) : storedMeshEnabled
   if (!status) {
     return (
       <AppSettingsScreen

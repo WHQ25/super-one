@@ -1,23 +1,27 @@
 import { expect, it, jest } from '@jest/globals'
 import { act, fireEvent } from '@testing-library/react-native'
 import type { ComponentProps } from 'react'
-import { AppState } from 'react-native'
+import { Alert, AppState } from 'react-native'
 import type { SavedPairing } from '@superone/relay-client'
+import type { StoredPhoneMesh } from '../mesh-channel'
 import { renderWithTheme } from '../test-render'
 import { PairingsScreen } from './pairings-screen'
 
-jest.mock('expo-camera', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
-  const { View } = require('react-native')
-  return { CameraView: (props: object) => <View {...props} testID="scanner-camera" /> }
-})
-jest.mock('../ui/device-row', () => ({
-  DeviceRow: () => null,
-  deviceLabel: (pairing: { hostName?: string }) => pairing.hostName ?? '',
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }))
+jest.mock('expo-camera', () => {
+  const React = jest.requireActual<typeof import('react')>('react')
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native')
+  return { CameraView: (props: object) => React.createElement(View, { ...props, testID: 'scanner-camera' }) }
+})
 
-function pairing(id: string): SavedPairing {
-  return { id, hostName: id, relayUrl: 'wss://relay.example', secret: 'a'.repeat(64) }
+function pairing(id: string, extra: Partial<SavedPairing> = {}): SavedPairing {
+  return { id, hostName: id, relayUrl: 'wss://relay.example', secret: 'a'.repeat(64), ...extra }
+}
+
+function mesh(meshId: string, targetIds: string[], extra: Partial<StoredPhoneMesh> = {}): StoredPhoneMesh {
+  return { meshId, primaryTargetId: targetIds[0] ?? 'desk-a', targetIds, ...extra }
 }
 
 function screen(pairings: SavedPairing[], onOpenSettings = jest.fn(), overrides: Partial<ComponentProps<typeof PairingsScreen>> = {}) {
@@ -93,4 +97,104 @@ it('waits for a tap and submits the chosen QR rather than the first detected one
   await act(async () => { fireEvent.press(second) })
   expect(onSelect).toHaveBeenCalledTimes(1)
   expect(onSelect).toHaveBeenCalledWith(pairing)
+})
+
+it('shows Join New Mesh and empty mesh hint when experimental mesh is enabled with no meshes', async () => {
+  const view = await renderWithTheme(screen([pairing('legacy-desk')], jest.fn(), {
+    meshEnabled: true,
+    meshes: [],
+  }))
+  expect(view.queryByText('My Devices')).toBeNull()
+  expect(view.queryByText('My Meshes')).toBeNull()
+  expect(view.queryByText('Pair New Device')).toBeNull()
+  expect(view.queryByText('legacy-desk')).toBeNull()
+  expect(view.getByText('Join New Mesh')).toBeTruthy()
+  expect(view.getByText('Scan the QR code from your desktop app to join a mesh.')).toBeTruthy()
+})
+
+it('lists joined meshes as mesh cards under My Meshes and connects on press', async () => {
+  const onConnectMesh = jest.fn()
+  const home = mesh('mesh-home', ['desk-a', 'desk-b'], { meshName: 'Home' })
+  const studio = mesh('mesh-studio', ['desk-c'], { ownerName: 'Studio' })
+  const view = await renderWithTheme(screen(
+    [
+      pairing('desk-a', { keyId: 'mesh:desk-a', roomId: 'desk-a', desktopDeviceId: 'desk-a' }),
+      pairing('desk-b', { keyId: 'mesh:desk-b', roomId: 'desk-b', desktopDeviceId: 'desk-b' }),
+      pairing('desk-c', { keyId: 'mesh:desk-c', roomId: 'desk-c', desktopDeviceId: 'desk-c' }),
+    ],
+    jest.fn(),
+    {
+      meshEnabled: true,
+      meshes: [home, studio],
+      statusOf: (row) => (row.id === 'desk-b' ? 'onlineLan' : 'offline'),
+      onConnectMesh,
+    },
+  ))
+  expect(view.getByText('My Meshes')).toBeTruthy()
+  expect(view.queryByText('My Devices')).toBeNull()
+  expect(view.getByText('2')).toBeTruthy()
+  expect(view.getByText('Join New Mesh')).toBeTruthy()
+  expect(view.getByTestId('mesh-list')).toHaveStyle({ flexGrow: 0, flexShrink: 1 })
+  expect(view.getByText('Home')).toBeTruthy()
+  expect(view.getByText("Studio's mesh")).toBeTruthy()
+  expect(view.getByText('Online')).toBeTruthy()
+  expect(view.getByText('Offline')).toBeTruthy()
+
+  await fireEvent.press(view.getByText('Home'))
+  expect(onConnectMesh).toHaveBeenCalledWith(home)
+})
+
+it('renames a mesh through the rename sheet', async () => {
+  const onRenameMesh = jest.fn()
+  const home = mesh('mesh-home', ['desk-a'], { meshName: 'Home' })
+  const view = await renderWithTheme(screen(
+    [pairing('desk-a', { keyId: 'mesh:desk-a', roomId: 'desk-a', desktopDeviceId: 'desk-a' })],
+    jest.fn(),
+    {
+      meshEnabled: true,
+      meshes: [home],
+      onRenameMesh,
+    },
+  ))
+  await fireEvent(view.getByRole('button', { name: /Home/ }), 'accessibilityAction', { nativeEvent: { actionName: 'rename' } })
+  expect(view.getByText('Rename Mesh')).toBeTruthy()
+  await fireEvent.changeText(view.getByPlaceholderText('Mesh Name'), 'My Home Lab')
+  await fireEvent.press(view.getByRole('button', { name: 'Rename' }))
+  expect(onRenameMesh).toHaveBeenCalledWith(home, 'My Home Lab')
+})
+
+it('confirms and forgets a mesh from the mesh card', async () => {
+  const onForgetMesh = jest.fn()
+  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+    buttons?.find((btn) => btn.style === 'destructive')?.onPress?.()
+  })
+  const home = mesh('mesh-home', ['desk-a'], { meshName: 'Home' })
+  const view = await renderWithTheme(screen(
+    [pairing('desk-a', { keyId: 'mesh:desk-a', roomId: 'desk-a', desktopDeviceId: 'desk-a' })],
+    jest.fn(),
+    {
+      meshEnabled: true,
+      meshes: [home],
+      onForgetMesh,
+    },
+  ))
+  await fireEvent(view.getByRole('button', { name: /Home/ }), 'accessibilityAction', { nativeEvent: { actionName: 'forget' } })
+  expect(alertSpy).toHaveBeenCalledWith('Forget Mesh?', 'Remove “Home” from your meshes?', expect.any(Array))
+  expect(onForgetMesh).toHaveBeenCalledWith(home)
+  alertSpy.mockRestore()
+})
+
+it('renders mesh mode copy in Chinese', async () => {
+  const studio = mesh('mesh-studio', ['desk-a'], { ownerName: 'Mac Studio' })
+  const view = await renderWithTheme(screen(
+    [pairing('desk-a', { keyId: 'mesh:desk-a', roomId: 'desk-a', desktopDeviceId: 'desk-a' })],
+    jest.fn(),
+    {
+      meshEnabled: true,
+      meshes: [studio],
+    },
+  ), 'dark', 'zh')
+  expect(view.getByText('我的 Mesh')).toBeTruthy()
+  expect(view.getByText('加入新 Mesh')).toBeTruthy()
+  expect(view.getByText('Mac Studio 的 Mesh')).toBeTruthy()
 })

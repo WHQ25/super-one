@@ -32,11 +32,152 @@ export const PHONE_MESH_CHANNEL_KEY = 'phoneMeshChannel'
  */
 export function phoneMeshRecords(raw: string | null | undefined): Array<Record<string, unknown>> {
   try {
-    const { others, ...latest } = JSON.parse(raw ?? '') as Record<string, unknown>
-    return [latest, ...(Array.isArray(others) ? others.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object') : [])]
+    const parsed = JSON.parse(raw ?? '') as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object') return []
+    const { others, ...latest } = parsed
+    const head = Object.keys(latest).length > 0 ? [latest] : []
+    return [...head, ...(Array.isArray(others) ? others.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object') : [])]
   } catch {
     return []
   }
+}
+
+export interface StoredPhoneMesh {
+  meshId: string
+  name?: string
+  meshName?: string
+  ownerName?: string
+  primaryTargetId: string
+  targetIds: string[]
+}
+
+function readChainNames(chain: unknown, meshId: string): { meshName?: string; ownerName?: string } {
+  if (!Array.isArray(chain)) return {}
+  let meshName: string | undefined
+  let ownerKey = meshId.toLowerCase()
+  let highestHandover = -1
+  for (const row of chain) {
+    if (!row || typeof row !== 'object') continue
+    const rec = row as Record<string, unknown>
+    if (rec.typ === 'handover' && typeof rec.number === 'number' && typeof rec.toKey === 'string' && rec.number > highestHandover) {
+      highestHandover = rec.number
+      ownerKey = rec.toKey.toLowerCase()
+    }
+  }
+  let ownerName: string | undefined
+  let ownerEpoch = -1
+  for (const row of chain) {
+    if (!row || typeof row !== 'object') continue
+    const rec = row as Record<string, unknown>
+    if (rec.typ !== 'entry') continue
+    if (!meshName && typeof rec.meshName === 'string' && rec.meshName.trim()) {
+      meshName = rec.meshName.trim()
+    }
+    if (typeof rec.key === 'string' && rec.key.toLowerCase() === ownerKey && typeof rec.name === 'string' && rec.name.trim()) {
+      const epoch = typeof rec.epoch === 'number' ? rec.epoch : 0
+      if (epoch >= ownerEpoch) {
+        ownerEpoch = epoch
+        ownerName = rec.name.trim()
+      }
+    }
+  }
+  return {
+    ...(meshName ? { meshName } : {}),
+    ...(ownerName ? { ownerName } : {}),
+  }
+}
+
+export function storedPhoneMeshes(raw: string | null | undefined): StoredPhoneMesh[] {
+  const result: StoredPhoneMesh[] = []
+  const seenMeshes = new Set<string>()
+  for (const record of phoneMeshRecords(raw)) {
+    if (record.v !== 2 || typeof record.meshId !== 'string' || !record.meshId || typeof record.to !== 'string' || !record.to) continue
+    if (seenMeshes.has(record.meshId)) continue
+    seenMeshes.add(record.meshId)
+    const targetIds: string[] = [record.to]
+    const seenTargets = new Set<string>([record.to.toLowerCase()])
+    if (record.targets && typeof record.targets === 'object') {
+      for (const [key, value] of Object.entries(record.targets as Record<string, { to?: unknown }>)) {
+        const id = typeof value?.to === 'string' && value.to ? value.to : key
+        const lower = id.toLowerCase()
+        if (!id || seenTargets.has(lower)) continue
+        seenTargets.add(lower)
+        targetIds.push(id)
+      }
+    }
+    const chainNames = readChainNames(record.chain, record.meshId)
+    const name = typeof record.name === 'string' && record.name.trim() ? record.name.trim() : undefined
+    const meshName = typeof record.meshName === 'string' && record.meshName.trim() ? record.meshName.trim() : chainNames.meshName
+    const ownerName = typeof record.ownerName === 'string' && record.ownerName.trim() ? record.ownerName.trim() : chainNames.ownerName
+    result.push({
+      meshId: record.meshId,
+      ...(name ? { name } : {}),
+      ...(meshName ? { meshName } : {}),
+      ...(ownerName ? { ownerName } : {}),
+      primaryTargetId: record.to,
+      targetIds,
+    })
+  }
+  return result
+}
+
+export async function loadPhoneMeshes(kv?: Kv): Promise<StoredPhoneMesh[]> {
+  const store = kv ?? (await import('./storage')).mobileKv
+  return storedPhoneMeshes(await store.get(PHONE_MESH_CHANNEL_KEY))
+}
+
+export async function renamePhoneMesh(meshId: string, name: string, kv?: Kv): Promise<StoredPhoneMesh[]> {
+  const store = kv ?? (await import('./storage')).mobileKv
+  const trimmed = name.trim()
+  const records = phoneMeshRecords(await store.get(PHONE_MESH_CHANNEL_KEY))
+  const next = records.map((record) => {
+    if (record.meshId !== meshId) return record
+    if (!trimmed) {
+      const { name: _dropped, ...rest } = record
+      return rest
+    }
+    return { ...record, name: trimmed }
+  })
+  const serialized = storedRecords(next)
+  await store.set(PHONE_MESH_CHANNEL_KEY, serialized)
+  return storedPhoneMeshes(serialized)
+}
+
+export async function updatePhoneMeshMetadata(
+  meshId: string,
+  meta: { meshName?: string; ownerName?: string },
+  kv?: Kv,
+): Promise<StoredPhoneMesh[] | null> {
+  const store = kv ?? (await import('./storage')).mobileKv
+  const records = phoneMeshRecords(await store.get(PHONE_MESH_CHANNEL_KEY))
+  let changed = false
+  const next = records.map((record) => {
+    if (record.meshId !== meshId) return record
+    const updated = { ...record }
+    const nextMeshName = meta.meshName?.trim()
+    const nextOwnerName = meta.ownerName?.trim()
+    if (nextMeshName && updated.meshName !== nextMeshName) {
+      updated.meshName = nextMeshName
+      changed = true
+    }
+    if (nextOwnerName && updated.ownerName !== nextOwnerName) {
+      updated.ownerName = nextOwnerName
+      changed = true
+    }
+    return updated
+  })
+  if (!changed) return null
+  const serialized = storedRecords(next)
+  await store.set(PHONE_MESH_CHANNEL_KEY, serialized)
+  return storedPhoneMeshes(serialized)
+}
+
+export async function removePhoneMesh(meshId: string, kv?: Kv): Promise<StoredPhoneMesh[]> {
+  const store = kv ?? (await import('./storage')).mobileKv
+  const remaining = phoneMeshRecords(await store.get(PHONE_MESH_CHANNEL_KEY)).filter((record) => record.meshId !== meshId)
+  const serialized = storedRecords(remaining)
+  await store.set(PHONE_MESH_CHANNEL_KEY, serialized)
+  return storedPhoneMeshes(serialized)
 }
 
 /** What this phone keeps of one mesh. */
@@ -45,6 +186,7 @@ export async function storedPhoneMesh(kv: Kv, meshId: string | undefined): Promi
 }
 
 function storedRecords(records: Array<Record<string, unknown>>): string {
+  if (records.length === 0) return ''
   const [latest, ...others] = records
   return JSON.stringify({ ...latest, ...(others.length ? { others } : {}) })
 }
@@ -153,6 +295,8 @@ export interface PhoneMeshJoin {
   to: string
   serverPublicKey: Uint8Array
   ownerRosterPublicKey?: string
+  meshName?: string
+  ownerName?: string
   clientPrivateKey?: Uint8Array
   publicKey?: Uint8Array
   chain: unknown[]
@@ -202,7 +346,8 @@ export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promi
   const publicKey = input.publicKey ?? generated?.publicKey
   // An unreadable record starts the join without earlier targets or meshes.
   const known = phoneMeshRecords(await store.get(PHONE_MESH_CHANNEL_KEY))
-  const existingTargets = (known.find((row) => row.meshId === input.meshId)?.targets ?? {}) as Record<string, { to: string; serverPublicKey: string }>
+  const existingRecord = known.find((row) => row.meshId === input.meshId)
+  const existingTargets = (existingRecord?.targets ?? {}) as Record<string, { to: string; serverPublicKey: string }>
   const serverPublicKeyHex = bytesToHex(input.serverPublicKey)
   const record: Record<string, unknown> = {
     v: 2,
@@ -216,6 +361,11 @@ export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promi
       [input.to]: { to: input.to, serverPublicKey: serverPublicKeyHex },
     },
   }
+  if (typeof existingRecord?.name === 'string' && existingRecord.name.trim()) record.name = existingRecord.name.trim()
+  const meshName = input.meshName?.trim() || (typeof existingRecord?.meshName === 'string' ? existingRecord.meshName.trim() : '')
+  const ownerName = input.ownerName?.trim() || (typeof existingRecord?.ownerName === 'string' ? existingRecord.ownerName.trim() : '')
+  if (meshName) record.meshName = meshName
+  if (ownerName) record.ownerName = ownerName
   if (publicKey) record.publicKey = bytesToHex(publicKey)
   if (input.rosterHead) record.rosterHead = input.rosterHead
   if (input.ownerRosterPublicKey) record.ownerRosterPublicKey = input.ownerRosterPublicKey

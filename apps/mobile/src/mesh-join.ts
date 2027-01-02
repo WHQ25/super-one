@@ -51,7 +51,7 @@ function signedRosterRecords(
   document: unknown,
   meshId: string,
   publicKey: string,
-): { records: unknown[]; ownerRosterPublicKey?: string; desktops?: PhoneMeshDesktop[] } | null {
+): { records: unknown[]; ownerRosterPublicKey?: string; meshName?: string; ownerName?: string; desktops?: PhoneMeshDesktop[] } | null {
   if (!document || typeof document !== 'object') return null
   const doc = document as { meshId?: unknown; ownerRosterPublicKey?: unknown; records?: unknown }
   if (doc.meshId !== meshId || !Array.isArray(doc.records)) return null
@@ -69,7 +69,14 @@ function signedRosterRecords(
     const desktops = merged.members
       .filter((member) => member.kind === 'desktop')
       .map((member) => ({ key: member.key, name: member.name, publicKey: member.publicKey }))
-    return { records: doc.records, ownerRosterPublicKey: doc.ownerRosterPublicKey.toLowerCase(), desktops }
+    const ownerName = merged.members.find((member) => member.owner)?.name
+    return {
+      records: doc.records,
+      ownerRosterPublicKey: doc.ownerRosterPublicKey.toLowerCase(),
+      ...(merged.name ? { meshName: merged.name } : {}),
+      ...(ownerName ? { ownerName } : {}),
+      desktops,
+    }
   }
   const signed = doc.records.some((record) => {
     if (!record || typeof record !== 'object') return false
@@ -136,6 +143,8 @@ export async function startPhoneMeshJoin(opts: {
         to: opts.qr.to,
         serverPublicKey: opts.qr.serverPublicKey,
         ...(verified.ownerRosterPublicKey ? { ownerRosterPublicKey: verified.ownerRosterPublicKey } : {}),
+        ...(verified.meshName ? { meshName: verified.meshName } : {}),
+        ...(verified.ownerName ? { ownerName: verified.ownerName } : {}),
         clientPrivateKey: member.secretKey,
         publicKey: member.publicKey,
         chain: verified.records,

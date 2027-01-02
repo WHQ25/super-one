@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ChevronRight, Laptop, PencilLine, Trash2 } from 'lucide-react-native'
+import { ChevronRight, Laptop, Orbit, PencilLine, Trash2, type LucideIcon } from 'lucide-react-native'
 import { StyleSheet, View } from 'react-native'
 import type { SavedPairing } from '@superone/relay-client'
 import { Text } from './text'
@@ -7,28 +7,31 @@ import { SwipeRow } from './swipe-row'
 import { ConnectionStatusIndicator } from './connection-status'
 import { SettingsCard, settingsRowStyle } from './settings-section'
 import { useMobileTheme } from '../theme/context'
+import { useMobileLocale } from '../i18n/context'
 import type { DeviceStatus, ReconnectInfo } from '../device-status'
 
 export function deviceLabel(pairing: SavedPairing): string {
   return pairing.name || pairing.hostName || pairing.relayUrl
 }
 
-export function DeviceRow(props: {
-  pairing: SavedPairing
+function ConnectionCardRow(props: {
+  label: string
+  icon: LucideIcon
   status: DeviceStatus
   reconnect?: ReconnectInfo | null
-  /** True while a different device is being dialled; only one connect at a time. */
   disabled?: boolean
+  forgetTitle: string
+  forgetMessage: string
   onPress: () => void
   onRename: () => void
   onForget: () => void
 }) {
   const styles = useStyles()
   const { tokens } = useMobileTheme()
-  const label = deviceLabel(props.pairing)
+  const Icon = props.icon
   return (
     <SwipeRow
-      subject={label}
+      subject={props.label}
       onPress={() => { if (!props.disabled) props.onPress() }}
       actions={[
         { key: 'rename', label: 'Rename', icon: PencilLine, onPress: props.onRename },
@@ -39,8 +42,8 @@ export function DeviceRow(props: {
           tone: 'destructive',
           onPress: props.onForget,
           confirm: {
-            title: 'Forget device?',
-            message: `Remove “${label}” from your paired devices?`,
+            title: props.forgetTitle,
+            message: props.forgetMessage,
             confirmLabel: 'Remove',
           },
         },
@@ -49,16 +52,69 @@ export function DeviceRow(props: {
       {({ revealed }) => (
       <SettingsCard style={[styles.card, revealed && styles.abutting, props.disabled && styles.disabled]}>
         <View style={styles.iconBox}>
-          <Laptop color={tokens.colors.mutedForeground} size={18} />
+          <Icon color={tokens.colors.mutedForeground} size={18} />
         </View>
         <View style={styles.text}>
-          <Text numberOfLines={1} style={styles.title}>{label}</Text>
+          <Text numberOfLines={1} style={styles.title}>{props.label}</Text>
           <ConnectionStatusIndicator status={props.status} reconnect={props.reconnect} />
         </View>
         <ChevronRight color={tokens.colors.mutedForeground} size={16} />
       </SettingsCard>
       )}
     </SwipeRow>
+  )
+}
+
+export function DeviceRow(props: {
+  pairing: SavedPairing
+  status: DeviceStatus
+  reconnect?: ReconnectInfo | null
+  disabled?: boolean
+  onPress: () => void
+  onRename: () => void
+  onForget: () => void
+}) {
+  const { locale } = useMobileLocale()
+  const label = deviceLabel(props.pairing)
+  return (
+    <ConnectionCardRow
+      label={label}
+      icon={Laptop}
+      status={props.status}
+      reconnect={props.reconnect}
+      disabled={props.disabled}
+      forgetTitle="Forget device?"
+      forgetMessage={locale === 'zh' ? `要从已配对设备中移除“${label}”吗？` : `Remove “${label}” from your paired devices?`}
+      onPress={props.onPress}
+      onRename={props.onRename}
+      onForget={props.onForget}
+    />
+  )
+}
+
+export function MeshRow(props: {
+  label: string
+  status: DeviceStatus
+  reconnect?: ReconnectInfo | null
+  disabled?: boolean
+  onPress: () => void
+  onRename: () => void
+  onForget: () => void
+}) {
+  const { locale } = useMobileLocale()
+  return (
+    <ConnectionCardRow
+      label={props.label}
+      icon={Orbit}
+      status={props.status}
+      reconnect={props.reconnect}
+      disabled={props.disabled}
+      forgetTitle="Forget mesh?"
+      forgetMessage={locale === 'zh' ? `要从我的 Mesh 中移除“${props.label}”吗？` : `Remove “${props.label}” from your meshes?`}
+      onPress={props.onPress}
+      onRename={props.onRename}
+      onForget={props.onForget}
+    />
   )
 }
 
@@ -72,7 +128,6 @@ function useStyles() {
       flexDirection: 'row',
       gap: tokens.spacing.md,
     },
-    /** The strip sits on the left, so that edge loses its radius while revealed. */
     abutting: { borderBottomLeftRadius: 0, borderTopLeftRadius: 0 },
     disabled: { opacity: 0.5 },
     iconBox: {

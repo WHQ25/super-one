@@ -113,7 +113,17 @@ import { suggestionHarnessKey } from '@superone/shared/suggestion-harness-order'
 import { fileBrowserHome, joinRemotePath, parentRemotePath, resolveRemoteFilePath, type FileBrowserMode } from '../shell-state'
 import { getMobileDeviceName } from '../mobile-device-name'
 import { loadOrCreateMobileId, mobileKv } from '../storage'
-import { addPhoneMeshTargets, storedPhoneMeshCredential } from '../mesh-channel'
+import {
+  addPhoneMeshTargets,
+  loadPhoneMeshes,
+  removePhoneMesh,
+  renamePhoneMesh,
+  storedPhoneMeshCredential,
+  updatePhoneMeshMetadata,
+  type StoredPhoneMesh,
+} from '../mesh-channel'
+import { meshContainsPairing, orderedMeshConnectCandidates, orphanedMeshPairingIds } from '../mesh-list'
+import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored, experimentalMeshStoredValue } from '../mesh-setting'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { makeDirectory } from '../node-project-files'
 import { pickAndUploadProjectFile, pickChatDocument, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
@@ -243,6 +253,8 @@ export function MobileApp() {
   const [scannerOpen, setScannerOpen] = useState(false)
   const [cameraPermission, requestCameraPermission] = useCameraPermissions()
   const [pairings, setPairings] = useState<SavedPairing[]>([])
+  const [meshEnabled, setMeshEnabled] = useState(false)
+  const [meshes, setMeshes] = useState<StoredPhoneMesh[]>([])
   // A tapped push waits here until its desktop is connected.
   const [pushOpen, setPushOpen] = useState<PushOpen | null>(null)
   const pushConnectRef = useRef<string | null>(null)
@@ -646,10 +658,36 @@ export function MobileApp() {
     active: () => ({ pairingId: activePairingIdRef.current, client: clientRef.current }),
     meshKv: mobileKv,
   })
+  const handleMeshEnabledChange = useCallback((next: boolean) => {
+    setMeshEnabled(next)
+    void kv.set(EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshStoredValue(next)).catch(() => {})
+    if (next) void loadPhoneMeshes(kv).then(setMeshes).catch(() => {})
+  }, [])
+  useEffect(() => {
+    const roster = multiDevice.meshRoster
+    if (!roster || roster.inMesh === false || typeof roster.meshId !== 'string' || !roster.meshId) return
+    const rawMeshName = (typeof roster.meshName === 'string' && roster.meshName.trim())
+      || (typeof roster.name === 'string' && roster.name.trim())
+      || undefined
+    const ownerFp = typeof roster.ownerFingerprint === 'string' ? roster.ownerFingerprint.toLowerCase() : null
+    const owner = roster.members?.find((member) => member?.owner === true)
+      ?? (ownerFp ? roster.members?.find((member) => typeof member?.key === 'string' && member.key.toLowerCase() === ownerFp) : undefined)
+    const ownerName = typeof owner?.name === 'string' && owner.name.trim() ? owner.name.trim() : undefined
+    if (!rawMeshName && !ownerName) return
+    let active = true
+    void updatePhoneMeshMetadata(roster.meshId, { meshName: rawMeshName, ownerName }, kv).then((updated) => {
+      if (active && updated) setMeshes(updated)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [multiDevice.meshRoster])
   useEffect(() => {
     void loadPairings(kv).then(setPairings).catch((error) => {
       setStatus(error instanceof Error ? error.message : 'failed to load pairings')
     })
+    void kv.get(EXPERIMENTAL_MESH_STORAGE_KEY).then((raw) => {
+      setMeshEnabled(experimentalMeshFromStored(raw))
+    }).catch(() => {})
+    void loadPhoneMeshes(kv).then(setMeshes).catch(() => {})
     void loadOrCreateMobileId().then(setDeviceId).catch((error) => {
       setStatus(error instanceof Error ? error.message : 'failed to initialize device')
     })
@@ -1535,6 +1573,45 @@ export function MobileApp() {
     }
   }
 
+  const connectToMesh = async (mesh: StoredPhoneMesh) => {
+    if (connectingPairingId) return
+    const candidates = orderedMeshConnectCandidates(mesh, pairings, discovery.statusOf, activePairingIdRef.current)
+    if (candidates.length === 0) return
+    const activeCandidate = candidates.find((item) => item.id === activePairingIdRef.current)
+    if (activeCandidate && clientRef.current && connectionState === 'connected' && project) {
+      ++sessionLinkGenerationRef.current
+      setStatus('')
+      setScreen('chat')
+      return
+    }
+    const primary = candidates[0]!
+    setConnectingPairingId(primary.id)
+    try {
+      let reachable = candidates.filter((item) => isReachable(discovery.statusOf(item)))
+      if (reachable.length === 0) {
+        await discovery.refresh({ reset: false })
+        reachable = orderedMeshConnectCandidates(mesh, pairings, discovery.statusOf, activePairingIdRef.current)
+          .filter((item) => isReachable(discovery.statusOf(item)))
+        if (reachable.length === 0) return
+      }
+      for (const candidate of reachable) {
+        const link = hostLinkOf(candidate)
+        if (!link) continue
+        setConnectingPairingId(candidate.id)
+        try {
+          const discovered = discovery.lanAddressOf(candidate.id)
+          const lanHostPort = discovered ? `${discovered.host}:${discovered.port}` : undefined
+          await connectWithLink(candidate.relayUrl, link, lanHostPort, candidate.hostName, candidate.desktopDeviceId)
+          return
+        } catch {
+          continue
+        }
+      }
+    } finally {
+      setConnectingPairingId(null)
+    }
+  }
+
   const onPair = async (value: string = paste) => {
     const raw = normalizePairingInput(value)
     try {
@@ -1604,6 +1681,8 @@ export function MobileApp() {
         // Every desktop serves a relay room named by its key: remember each, so this
         // phone dials it directly rather than through the desktop it joined by (§9).
         await addPhoneMeshTargets(qr.meshId, desktops)
+        setMeshEnabled(true)
+        void loadPhoneMeshes(kv).then(setMeshes).catch(() => {})
         const targetName = desktops.find((desktop) => desktop.key.toLowerCase() === qr.to.toLowerCase())?.name
         for (const desktop of desktops) {
           if (desktop.key === qr.to) continue
@@ -3399,6 +3478,8 @@ export function MobileApp() {
           onSubmitDesktopCode={(value) => void desktopPairing.submitCode(value)}
           onCancelDesktopPairing={desktopPairing.cancel}
           pairings={pairings}
+          meshEnabled={meshEnabled}
+          meshes={meshes}
           statusOf={discovery.statusOf}
           reconnect={reconnect}
           activePairingId={activePairingId}
@@ -3426,11 +3507,38 @@ export function MobileApp() {
             clearFilePreviewCache(item.id)
             await updatePairings((current) => current.filter((pairing) => pairing.id !== item.id))
           }, setStatus, 'failed to forget device')}
+          onConnectMesh={(mesh) => void connectToMesh(mesh)}
+          onRenameMesh={(mesh, name) => runUiAction(async () => {
+            setMeshes(await renamePhoneMesh(mesh.meshId, name, kv))
+          }, setStatus, 'failed to rename mesh')}
+          onForgetMesh={(mesh) => runUiAction(async () => {
+            const remaining = await removePhoneMesh(mesh.meshId, kv)
+            setMeshes(remaining)
+            const orphaned = orphanedMeshPairingIds(mesh, remaining, pairings)
+            if (
+              activePairingId
+              && meshContainsPairing(mesh, activePairingId, pairings)
+              && !remaining.some((other) => meshContainsPairing(other, activePairingId, pairings))
+            ) {
+              await disconnectDevice()
+            }
+            for (const id of orphaned) {
+              if (workspaceCacheRef.current.persistence?.pairingId === id) await workspaceCacheRef.current.persistence.forget()
+              else await new PersistedWorkspace(kv, id).forget()
+              clearFilePreviewCache(id)
+            }
+            if (orphaned.size > 0) {
+              await updatePairings((current) => current.filter((pairing) => !orphaned.has(pairing.id)))
+            }
+          }, setStatus, 'failed to forget mesh')}
         />
       ) : null}
 
       {route === 'settings' ? (
-        <ConnectedAppSettingsScreen />
+        <ConnectedAppSettingsScreen
+          meshEnabled={meshEnabled}
+          onMeshEnabledChange={handleMeshEnabledChange}
+        />
       ) : null}
 
       {route === 'files' ? (finderOpen ? (

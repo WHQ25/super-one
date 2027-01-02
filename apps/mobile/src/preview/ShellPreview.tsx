@@ -43,6 +43,7 @@ import { buildMentionRows, type MentionRow } from '../mention-rows'
 import { buildGitToneMap } from '../navigation/use-project-git-status'
 import type { FileBrowserMode } from '../shell-state'
 import { PairingsScreen } from '../screens/pairings-screen'
+import type { StoredPhoneMesh } from '../mesh-channel'
 import type { SavedPairing } from '@superone/relay-client'
 import type { DeviceStatus } from '../device-status'
 import { describeSessionGit } from '../session-git-status'
@@ -261,6 +262,13 @@ const previewDevices: { pairing: SavedPairing; status: DeviceStatus }[] = [
   { pairing: device('desk-offline', 'Old laptop'), status: 'offline' },
 ]
 
+const initialPreviewMeshes: StoredPhoneMesh[] = [
+  { meshId: 'mesh-home', meshName: 'Home', primaryTargetId: 'desk-lan-connected', targetIds: ['desk-lan-connected', 'desk-lan'] },
+  { meshId: 'mesh-office', ownerName: 'Office', primaryTargetId: 'desk-cloud', targetIds: ['desk-cloud'] },
+  { meshId: 'mesh-loft', meshName: 'Loft Lab', primaryTargetId: 'desk-retry', targetIds: ['desk-retry'] },
+  { meshId: 'mesh-archive', meshName: 'Old Setup', primaryTargetId: 'desk-offline', targetIds: ['desk-offline'] },
+]
+
 function device(id: string, hostName: string, lan?: string): SavedPairing {
   return { id, hostName, lan, relayUrl: 'wss://relay.super-one.dev', secret: 'a'.repeat(64) }
 }
@@ -351,6 +359,7 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
   const [drawer, setDrawer] = useState(false)
   // Mesh mode: the environment swipe (incl. phone-only Turn off) and the device chip under the new-session title.
   const [mesh, setMesh] = useState(false)
+  const [previewMeshes, setPreviewMeshes] = useState<StoredPhoneMesh[]>(initialPreviewMeshes)
   const [mutedHosts, setMutedHosts] = useState(previewInitiallyMutedHosts)
   const [meshEnvironmentId, setMeshEnvironmentId] = useState('env-local')
   const [meshFocus, setMeshFocus] = useState<SidebarFocus | null>(null)
@@ -623,19 +632,24 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
           {page === 'Devices' || page === 'Pairing' ? <PairingsScreen scannerOpen={false} paste="" lan=""
             code={page === 'Pairing' ? '123456' : null}
             pairings={previewDevices.map((item) => item.pairing)}
+            meshEnabled={mesh}
+            meshes={previewMeshes}
             statusOf={(item) => previewDevices.find((row) => row.pairing.id === item.id)?.status ?? 'offline'}
             // eslint-disable-next-line react-hooks/purity -- the fixture countdown restarts on every render of the preview
             reconnect={{ attempting: false, waiting: true, delayMs: 16_000, nextAtMs: Date.now() + 9_000 }}
             activePairingId="desk-retry" connectingPairingId={null}
             refreshing={devicesRefreshing} onRefresh={() => setDevicesRefreshing((value) => !value)}
             onBarcodeScanned={() => {}} onCancelScanner={() => {}} onPasteChange={() => {}} onLanChange={() => {}}
-            onPair={() => {}} onCancelPairing={() => setPage('Devices')} onOpenSettings={() => setPage('Settings')} onOpenScanner={() => setPage('Pairing')} onConnect={() => {}} onRename={() => {}} onForget={() => {}} /> : null}
+            onPair={() => {}} onCancelPairing={() => setPage('Devices')} onOpenSettings={() => setPage('Settings')} onOpenScanner={() => setPage('Pairing')} onConnect={() => {}} onRename={() => {}} onForget={() => {}}
+            onConnectMesh={() => setPage('New session')}
+            onRenameMesh={(item, nextName) => setPreviewMeshes((current) => current.map((row) => (row.meshId === item.meshId ? { ...row, name: nextName } : row)))}
+            onForgetMesh={(item) => setPreviewMeshes((current) => current.filter((row) => row.meshId !== item.meshId))} /> : null}
           {page === 'Session search' ? <SessionSearchScreen client={previewClient} onOpenSession={() => setPage('Chat')} onCancel={() => setPage('Chat')} /> : null}
           {page === 'Search results' ? <SessionSearchView query="relay" onQuery={() => {}} busy={false} error="" results={[]}
             groups={PREVIEW_SEARCH_GROUPS} showEnvironment onSelectResult={() => setPage('Chat')}
             onOpenSession={() => setPage('Chat')} onCancel={() => setPage('Chat')} /> : null}
           {page === 'Network ledger' ? <ScrollView><TrafficAndReset /><NarrowLedger /><EmptyLedger /></ScrollView> : null}
-          {page === 'Settings' ? <AppSettingsScreen update={{ version: '1.0.0', buildCode: 42, onCheckForUpdates: () => {} }} ledger={networkLedger} /> : null}
+          {page === 'Settings' ? <AppSettingsScreen meshEnabled={mesh} onMeshEnabledChange={setMesh} update={{ version: '1.0.0', buildCode: 42, onCheckForUpdates: () => {} }} ledger={networkLedger} /> : null}
           {page === 'Update' ? <UpdatePromptGallery /> : null}
           {page === 'Project' ? <ProjectPickerScreen projects={projectList} activePath={projectPath}
             {...(mesh ? { buckets: meshBuckets, activeEnvironmentId: meshEnvironment.environmentId, environmentId: meshEnvironment.environmentId,

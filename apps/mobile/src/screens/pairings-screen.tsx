@@ -6,7 +6,9 @@ import { Text } from '../ui/text'
 import type { SavedPairing } from '@superone/relay-client'
 import { useMobileStyles, useMobileTheme } from '../theme/context'
 import { Badge, Button, IconButton, ListRow, SectionHeader, Sheet } from '../ui'
-import { DeviceRow, deviceLabel } from '../ui/device-row'
+import { DeviceRow, MeshRow, deviceLabel } from '../ui/device-row'
+import type { StoredPhoneMesh } from '../mesh-channel'
+import { meshContainsPairing, meshLabel, meshStatusOf } from '../mesh-list'
 import { PairingCode } from './pairing-code'
 import { DesktopPairingFlow } from './desktop-pairing'
 import type { DesktopPairingState } from '../navigation/desktop-pairing-state'
@@ -26,6 +28,8 @@ export function PairingsScreen(props: {
   onSubmitDesktopCode?: (code: string) => void
   onCancelDesktopPairing?: () => void
   pairings: SavedPairing[]
+  meshEnabled?: boolean
+  meshes?: StoredPhoneMesh[]
   statusOf: (pairing: SavedPairing) => DeviceStatus
   /** Backoff of the live socket; only the active device can be retrying. */
   reconnect: ReconnectInfo | null
@@ -45,18 +49,23 @@ export function PairingsScreen(props: {
   onConnect: (pairing: SavedPairing) => void
   onRename: (pairing: SavedPairing, name: string) => void
   onForget: (pairing: SavedPairing) => void
+  onConnectMesh?: (mesh: StoredPhoneMesh) => void
+  onRenameMesh?: (mesh: StoredPhoneMesh, name: string) => void
+  onForgetMesh?: (mesh: StoredPhoneMesh) => void
 }) {
   const styles = useMobileStyles()
   const layout = useLayoutStyles()
   const { tokens } = useMobileTheme()
-  const { t } = useMobileLocale()
-  const [editing, setEditing] = useState<SavedPairing | null>(null)
+  const { locale, t } = useMobileLocale()
+  const [editing, setEditing] = useState<{ kind: 'device'; pairing: SavedPairing } | { kind: 'mesh'; mesh: StoredPhoneMesh } | null>(null)
   const [developerOpen, setDeveloperOpen] = useState(false)
   const [name, setName] = useState('')
-  const [named, setNamed] = useState<SavedPairing | null>(null)
+  const [named, setNamed] = useState<typeof editing>(null)
   if (named !== editing) {
     setNamed(editing)
-    setName(editing?.name ?? editing?.hostName ?? '')
+    if (!editing) setName('')
+    else if (editing.kind === 'device') setName(editing.pairing.name ?? editing.pairing.hostName ?? '')
+    else setName(editing.mesh.name ?? meshLabel(editing.mesh, props.pairings, locale))
   }
   if (props.scannerOpen) {
     return (
@@ -76,26 +85,24 @@ export function PairingsScreen(props: {
       />
     )
   }
-  const hasDevices = props.pairings.length > 0
+  const meshMode = Boolean(props.meshEnabled)
+  const meshes = props.meshes ?? []
+  const hasItems = meshMode ? meshes.length > 0 : props.pairings.length > 0
   return (
     <View style={styles.screenSection}>
-      {/* Wordmark, device list and pair button are one group, centred while it
-          fits. Only the list may give way: when the devices outgrow the screen
-          it shrinks and scrolls, so the wordmark and the button stay put at
-          either end however many devices are saved. */}
       <View style={layout.group}>
         <Wordmark />
-        {hasDevices ? (
+        {hasItems ? (
           <View style={layout.devices}>
             <View style={styles.sectionHeader}>
               <SectionHeader
-                title="My Devices"
-                badge={<Badge label={`${props.pairings.length}`} />}
+                title={meshMode ? 'My Meshes' : 'My Devices'}
+                badge={<Badge label={`${meshMode ? meshes.length : props.pairings.length}`} />}
                 action={(
                   <IconButton
                     icon={RefreshCw}
                     iconSize={16}
-                    label="Refresh devices"
+                    label={meshMode ? 'Refresh meshes' : 'Refresh devices'}
                     disabled={props.refreshing}
                     spinning={props.refreshing}
                     onPress={props.onRefresh}
@@ -103,32 +110,54 @@ export function PairingsScreen(props: {
                 )}
               />
             </View>
-            <FlatList
-              testID="device-list"
-              style={layout.list}
-              // Rows are rebuilt with their status so a reachability change repaints
-              // them; FlatList would otherwise skip cells whose `data` entry is ===.
-              data={props.pairings.map((pairing) => ({ pairing, status: props.statusOf(pairing) }))}
-              keyExtractor={(item) => item.pairing.id}
-              renderItem={({ item }) => (
-                <DeviceRow
-                  pairing={item.pairing}
-                  status={item.status}
-                  reconnect={props.activePairingId === item.pairing.id ? props.reconnect : null}
-                  disabled={props.connectingPairingId !== null && props.connectingPairingId !== item.pairing.id}
-                  onPress={() => props.onConnect(item.pairing)}
-                  onRename={() => setEditing(item.pairing)}
-                  onForget={() => props.onForget(item.pairing)}
-                />
-              )}
-            />
+            {meshMode ? (
+              <FlatList
+                testID="mesh-list"
+                style={layout.list}
+                data={meshes.map((mesh) => ({
+                  mesh,
+                  label: meshLabel(mesh, props.pairings, locale),
+                  status: meshStatusOf(mesh, props.pairings, props.statusOf),
+                }))}
+                keyExtractor={(item) => item.mesh.meshId}
+                renderItem={({ item }) => (
+                  <MeshRow
+                    label={item.label}
+                    status={item.status}
+                    reconnect={meshContainsPairing(item.mesh, props.activePairingId, props.pairings) ? props.reconnect : null}
+                    disabled={props.connectingPairingId !== null && !meshContainsPairing(item.mesh, props.connectingPairingId, props.pairings)}
+                    onPress={() => props.onConnectMesh?.(item.mesh)}
+                    onRename={() => setEditing({ kind: 'mesh', mesh: item.mesh })}
+                    onForget={() => props.onForgetMesh?.(item.mesh)}
+                  />
+                )}
+              />
+            ) : (
+              <FlatList
+                testID="device-list"
+                style={layout.list}
+                data={props.pairings.map((pairing) => ({ pairing, status: props.statusOf(pairing) }))}
+                keyExtractor={(item) => item.pairing.id}
+                renderItem={({ item }) => (
+                  <DeviceRow
+                    pairing={item.pairing}
+                    status={item.status}
+                    reconnect={props.activePairingId === item.pairing.id ? props.reconnect : null}
+                    disabled={props.connectingPairingId !== null && props.connectingPairingId !== item.pairing.id}
+                    onPress={() => props.onConnect(item.pairing)}
+                    onRename={() => setEditing({ kind: 'device', pairing: item.pairing })}
+                    onForget={() => props.onForget(item.pairing)}
+                  />
+                )}
+              />
+            )}
           </View>
         ) : null}
-        <Button label="Pair New Device" icon={QrCode} onPress={props.onOpenScanner} />
-        {hasDevices ? null : (
-          // With nothing to list the button sits right under the wordmark and
-          // the hint takes the list's place beneath it.
-          <Text style={styles.emptyBody}>{t('Scan the QR code from your desktop app to pair a device.')}</Text>
+        <Button label={meshMode ? 'Join New Mesh' : 'Pair New Device'} icon={QrCode} onPress={props.onOpenScanner} />
+        {hasItems ? null : (
+          <Text style={styles.emptyBody}>
+            {t(meshMode ? 'Scan the QR code from your desktop app to join a mesh.' : 'Scan the QR code from your desktop app to pair a device.')}
+          </Text>
         )}
       </View>
       {/* Pinned to the corner rather than the device header, which is absent
@@ -164,11 +193,19 @@ export function PairingsScreen(props: {
           </> : null}
         </View>
       ) : null}
-      <Sheet visible={!!editing} title="Rename device" onDismiss={() => setEditing(null)}>
-        {editing ? <ListRow title={deviceLabel(editing)} subtitle={editing.relayUrl} /> : null}
+      <Sheet
+        visible={!!editing}
+        title={editing?.kind === 'mesh' ? 'Rename mesh' : 'Rename device'}
+        onDismiss={() => setEditing(null)}
+      >
+        {editing?.kind === 'device' ? (
+          <ListRow title={deviceLabel(editing.pairing)} subtitle={editing.pairing.relayUrl} />
+        ) : editing?.kind === 'mesh' ? (
+          <ListRow title={meshLabel(editing.mesh, props.pairings, locale)} />
+        ) : null}
         <TextInput
           style={styles.input}
-          placeholder={t('Device name')}
+          placeholder={t(editing?.kind === 'mesh' ? 'Mesh name' : 'Device name')}
           placeholderTextColor={tokens.colors.mutedForeground}
           value={name}
           onChangeText={setName}
@@ -178,7 +215,8 @@ export function PairingsScreen(props: {
           disabled={!name.trim()}
           onPress={() => {
             if (!editing) return
-            props.onRename(editing, name.trim())
+            if (editing.kind === 'device') props.onRename(editing.pairing, name.trim())
+            else props.onRenameMesh?.(editing.mesh, name.trim())
             setEditing(null)
           }}
         />

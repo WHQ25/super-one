@@ -49,6 +49,7 @@ export interface MultiDeviceEnvironmentsState {
   multiHostVisible: boolean
   activeEnvironmentId: string | null
   meshName: string | null
+  meshRoster: MeshRosterReply | null
   setActiveEnvironmentId: (environmentId: string | null) => void
   refreshEnvironments: () => Promise<void>
   refreshEnvironment: (environmentId: string) => Promise<void>
@@ -282,6 +283,7 @@ export function useMultiDeviceEnvironments({
     multiHostVisible,
     activeEnvironmentId: resolvedActiveEnvironmentId,
     meshName,
+    meshRoster,
     setActiveEnvironmentId,
     refreshEnvironments,
     refreshEnvironment,

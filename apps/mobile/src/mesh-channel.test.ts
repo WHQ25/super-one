@@ -5,7 +5,19 @@ import { meshSigningBytes } from '@superone/shared/mesh'
 import { TEST_LINK } from '../../../packages/relay-client/src/test-host-link'
 import { fakePairRoom } from '../../../packages/relay-client/src/test-pair-room'
 import { createMobileRelayConnection } from './mobile-relay-connection'
-import { addPhoneMeshTargets, persistPhoneMeshJoin, PHONE_MESH_CHANNEL_KEY, readStoredPhoneMeshKeyPair, storedCredentials, storedPhoneMeshCredential } from './mesh-channel'
+import {
+  addPhoneMeshTargets,
+  loadPhoneMeshes,
+  persistPhoneMeshJoin,
+  PHONE_MESH_CHANNEL_KEY,
+  readStoredPhoneMeshKeyPair,
+  removePhoneMesh,
+  renamePhoneMesh,
+  storedCredentials,
+  storedPhoneMeshCredential,
+  storedPhoneMeshes,
+  updatePhoneMeshMetadata,
+} from './mesh-channel'
 import { parsePhoneMeshJoinQr, startPhoneMeshJoin } from './mesh-join'
 import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored } from './mesh-setting'
 
@@ -90,6 +102,49 @@ describe('a phone in several meshes', () => {
     expect((await dial()).meshId).toBe('mesh-old')
     // Neither answers, as with the desktop away: both are tried again in turn.
     expect((await dial()).meshId).toBe('mesh-new')
+  })
+
+  it('lists, renames, updates metadata, and removes stored meshes cleanly', async () => {
+    const kv = memoryKv()
+    await persistPhoneMeshJoin({
+      ...join('mesh-1', 'desk-a'),
+      meshName: 'Home',
+      ownerName: 'Mac Studio',
+    }, kv)
+    await addPhoneMeshTargets('mesh-1', [{ key: 'desk-b', publicKey: 'ab'.repeat(32) }], kv)
+    await persistPhoneMeshJoin({
+      ...join('mesh-2', 'desk-c'),
+      chain: [{ typ: 'entry', meshId: 'mesh-2', key: 'mesh-2', name: 'Office Mac', epoch: 1, meshName: 'Office' }],
+    }, kv)
+
+    const initial = await loadPhoneMeshes(kv)
+    expect(initial).toEqual([
+      { meshId: 'mesh-2', meshName: 'Office', ownerName: 'Office Mac', primaryTargetId: 'desk-c', targetIds: ['desk-c'] },
+      { meshId: 'mesh-1', meshName: 'Home', ownerName: 'Mac Studio', primaryTargetId: 'desk-a', targetIds: ['desk-a', 'desk-b'] },
+    ])
+
+    const renamed = await renamePhoneMesh('mesh-1', 'Studio Mesh', kv)
+    expect(renamed.find((row) => row.meshId === 'mesh-1')?.name).toBe('Studio Mesh')
+
+    await persistPhoneMeshJoin({ ...join('mesh-1', 'desk-a') }, kv)
+    const afterRejoin = await loadPhoneMeshes(kv)
+    expect(afterRejoin.find((row) => row.meshId === 'mesh-1')).toMatchObject({
+      name: 'Studio Mesh',
+      meshName: 'Home',
+      ownerName: 'Mac Studio',
+    })
+
+    const unchanged = await updatePhoneMeshMetadata('mesh-1', { meshName: 'Home' }, kv)
+    expect(unchanged).toBeNull()
+    const updated = await updatePhoneMeshMetadata('mesh-1', { meshName: 'Home Lab' }, kv)
+    expect(updated?.find((row) => row.meshId === 'mesh-1')?.meshName).toBe('Home Lab')
+
+    const afterOneRemoved = await removePhoneMesh('mesh-1', kv)
+    expect(afterOneRemoved.map((row) => row.meshId)).toEqual(['mesh-2'])
+
+    const afterAllRemoved = await removePhoneMesh('mesh-2', kv)
+    expect(afterAllRemoved).toEqual([])
+    expect(storedPhoneMeshes(await kv.get(PHONE_MESH_CHANNEL_KEY))).toEqual([])
   })
 })
 

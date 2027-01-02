@@ -18,7 +18,7 @@
     "diff": "^8.0.3"
   },
   "devDependencies": {
-    "typescript": "^5.8.3",
+    "typescript": "^7.1.2",
     "vitest": "^4.1.12"
   }
 }

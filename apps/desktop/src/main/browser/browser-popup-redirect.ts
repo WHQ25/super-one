@@ -73,13 +73,15 @@ export function registerBrowserPopupRedirect(): void {
         .catch(() => {})
     })
 
-    contents.on('certificate-error', (event, url, error, _certificate, callback) => {
+    contents.on('certificate-error', (event, url, error, _certificate, callback, isMainFrame) => {
       const host = certHost(url)
       if (host && allowedCertHosts.has(host)) {
         event.preventDefault()
         callback(true)
         return
       }
+      // Let Electron reject subframes and resources without covering the whole tab.
+      if (!isMainFrame) return
       contents.hostWebContents?.send(AgentIpcChannels.BROWSER_CERT_ERROR, { webContentsId: contents.id, url, error })
     })
 

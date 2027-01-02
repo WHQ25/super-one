@@ -17,6 +17,14 @@ export interface MeshAgentRoute {
   manageable: boolean
 }
 
+const DESCRIPTOR_RETRY_MS = 1_000
+
+/** The member still passes the environment on but got no answer from it, as while its own link is redialing. */
+function isOutOfReach(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code
+  return code === 'unavailable' || code === 'deadline_exceeded'
+}
+
 type Member = { key: string; environmentId: string }
 /**
  * Why an environment has no route. `away`: no link reaches it now, and as far as this desktop knows it is still
@@ -119,7 +127,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
       const prior = previous?.get(target.key)
       if (prior) routes.set(target.key, prior)
       const kind = target.kind
-      void connection.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor', {}, target.environmentId)
+      const ask = (): void => void connection.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor', {}, target.environmentId)
         .then(result => {
           if (links.get(connection) !== routes) return
           if (result?.environmentId !== target.environmentId || result.nodePublicKeyFingerprint !== target.key || skip(target)) {
@@ -130,11 +138,15 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
             manageable: managed.has(target.key),
           })
           reconcile(target.key)
-        }, () => {
+        }, (err: unknown) => {
           if (links.get(connection) !== routes) return
           routes.delete(target.key)
           reconcile(target.key)
+          if (!isOutOfReach(err)) return
+          // The member may be back in touch with it without having anything new to report.
+          setTimeout(() => { if (links.get(connection) === routes && !connection.closed) ask() }, DESCRIPTOR_RETRY_MS).unref?.()
         })
+      ask()
     }
     previous?.forEach((_, origin) => reconcile(origin))
     recheck()

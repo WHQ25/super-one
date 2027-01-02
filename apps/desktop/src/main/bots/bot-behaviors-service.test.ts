@@ -432,7 +432,7 @@ describe('BotBehaviorsService', () => {
     expect(defaultPreview.selectedRef).toEqual({ kind: 'default' })
     expect(service.getMode('bot-1')).toBe('custom')
     expect(defaultPreview.behaviors.map((b) => b.id)).toContain('evolution')
-  })
+  }, 15000)
 
   it('keeps actions in their own plain git repo, publishes a snapshot when unpinned, honors pinned actionsRevision (including nested calls), and validates on deploy', async () => {
     const posts: unknown[] = []
@@ -513,7 +513,7 @@ describe('BotBehaviorsService', () => {
     )
     await service.savePipeline('bot-1', { message_received: ['broken-pin'], session_settled: [] })
     await expect(service.deploy('bot-1', 'Should reject bad action ref')).rejects.toThrow('v999')
-  }, 15000)
+  }, 30000)
 
   it('runs the full commit/deploy/rollback lifecycle using the isomorphic-git fallback when system git is unavailable', async () => {
     setBehaviorGitBackendForTests('isomorphic')

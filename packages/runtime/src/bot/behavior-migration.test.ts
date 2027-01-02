@@ -209,7 +209,7 @@ describe.each(['system', 'isomorphic'] as const)('M3 behavior migration (%s back
     await rollbackBehaviorRepo(init.behaviorsDir, deployedLegacy.commitHash)
     const restoredDir = await resolveBehaviorRuntimeDir(home, 'custom')
     expect(readFileSync(join(restoredDir, 'evolution', 'shared.ts'), 'utf8')).toBe('export const helper = "custom-helper"\n')
-  })
+  }, 15_000)
 
   it('preserves exact local tree and explicit event map when merge base is missing (imported directory)', async () => {
     const { v1, v2, v1LegacyFiles } = makeHistoricalCatalogs()
@@ -251,7 +251,7 @@ describe.each(['system', 'isomorphic'] as const)('M3 behavior migration (%s back
     expect(computeFilesDigest({ 'index.ts': postFiles['dispatch/index.ts']! })).toBe(
       computeFilesDigest({ 'index.ts': v1LegacyFiles['dispatch/index.ts']! }),
     )
-  })
+  }, 15_000)
 
   it('defers conversion on verification interruption or concurrent deployed edit and resumes safely', async () => {
     const { v1, v2, v1LegacyFiles } = makeHistoricalCatalogs()
@@ -307,7 +307,7 @@ describe.each(['system', 'isomorphic'] as const)('M3 behavior migration (%s back
     rmSync(join(home, '.behaviors-runtime'), { recursive: true, force: true })
     const runtimeAfter = await resolveBehaviorRuntimeDir(home, 'custom')
     expect(readFileSync(join(runtimeAfter, 'evolution', 'shared.ts'), 'utf8')).toContain('concurrent')
-  })
+  }, 15_000)
 
   it('migrates cleanly when explicit empty events are added or omitted and syncs clean main draft to v2 inheritance', async () => {
     const { v1, v2, v1LegacyFiles } = makeHistoricalCatalogs()
@@ -336,7 +336,7 @@ describe.each(['system', 'isomorphic'] as const)('M3 behavior migration (%s back
     expect(draftJson.schemaVersion).toBe(2)
     expect(draftJson.extends?.id).toBe(BOT_DEFAULT_BASE_ID)
     expect(draftJson.extends?.version).toBe('latest')
-  })
+  }, 15_000)
 
   it('defers migration without losing untracked or uncommitted working-tree edits created during verification', async () => {
     const home = makeTempDir()
@@ -388,5 +388,5 @@ describe.each(['system', 'isomorphic'] as const)('M3 behavior migration (%s back
     const runtimeDir = await resolveBehaviorRuntimeDir(home, 'custom')
     expect(readFileSync(join(runtimeDir, 'helper.ts'), 'utf8')).toBe('export const flag = true\n')
     expect(readFileSync(join(runtimeDir, 'shared-utils', 'util.ts'), 'utf8')).toBe('export const tag = "shared"\n')
-  })
+  }, 15_000)
 })

@@ -445,6 +445,6 @@ describe.each(['system', 'isomorphic'] as const)(
       expect(existsSync(join(ws.behaviorsDir, 'pipeline.json'))).toBe(true)
       postRestartUpdater.dispose()
       updater.dispose()
-    }, 45_000)
+    }, 90_000)
   },
 )

@@ -166,6 +166,9 @@ export class RelayClient {
 
   get environmentId(): string | null { return this.host?.environmentId ?? null }
 
+  /** The mesh this connection is dialed in; null on a pairing credential. */
+  get meshId(): string | null { return this.meshCredential?.meshId ?? null }
+
   async verifyHost(): Promise<void> { await (await this.protocolReady(15_000, 'handshake')).start() }
 
   async resolveProject(projectPath: string): Promise<ProjectRef> {

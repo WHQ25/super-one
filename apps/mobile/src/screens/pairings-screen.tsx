@@ -8,12 +8,12 @@ import { useMobileStyles, useMobileTheme } from '../theme/context'
 import { Badge, Button, IconButton, ListRow, SectionHeader, Sheet } from '../ui'
 import { DeviceRow, MeshRow, deviceLabel } from '../ui/device-row'
 import type { StoredPhoneMesh } from '../mesh-channel'
-import { meshContainsPairing, meshLabel, meshStatusOf } from '../mesh-list'
+import { meshLabel, meshStatusOf } from '../mesh-list'
 import { PairingCode } from './pairing-code'
 import { DesktopPairingFlow } from './desktop-pairing'
 import type { DesktopPairingState } from '../navigation/desktop-pairing-state'
 import { Wordmark } from '../ui/wordmark'
-import type { DeviceStatus, ReconnectInfo } from '../device-status'
+import type { DeviceStatusReader, ReconnectInfo } from '../device-status'
 import { useMobileLocale } from '../i18n/context'
 import { QrScanner } from './qr-scanner'
 
@@ -30,11 +30,13 @@ export function PairingsScreen(props: {
   pairings: SavedPairing[]
   meshEnabled?: boolean
   meshes?: StoredPhoneMesh[]
-  statusOf: (pairing: SavedPairing) => DeviceStatus
+  statusOf: DeviceStatusReader
   /** Backoff of the live socket; only the active device can be retrying. */
   reconnect: ReconnectInfo | null
   activePairingId: string | null
   connectingPairingId: string | null
+  activeMeshId?: string | null
+  connectingMeshId?: string | null
   refreshing: boolean
   onRefresh: () => void
   onBarcodeScanned: (result: BarcodeScanningResult) => void
@@ -87,6 +89,8 @@ export function PairingsScreen(props: {
   }
   const meshMode = Boolean(props.meshEnabled)
   const meshes = props.meshes ?? []
+  const activeMeshId = props.activeMeshId ?? null
+  const connectingMeshId = props.connectingMeshId ?? null
   const hasItems = meshMode ? meshes.length > 0 : props.pairings.length > 0
   return (
     <View style={styles.screenSection}>
@@ -117,15 +121,15 @@ export function PairingsScreen(props: {
                 data={meshes.map((mesh) => ({
                   mesh,
                   label: meshLabel(mesh, props.pairings, locale),
-                  status: meshStatusOf(mesh, props.pairings, props.statusOf),
+                  status: meshStatusOf(mesh, props.pairings, props.statusOf, { activeMeshId, connectingMeshId }),
                 }))}
                 keyExtractor={(item) => item.mesh.meshId}
                 renderItem={({ item }) => (
                   <MeshRow
                     label={item.label}
                     status={item.status}
-                    reconnect={meshContainsPairing(item.mesh, props.activePairingId, props.pairings) ? props.reconnect : null}
-                    disabled={props.connectingPairingId !== null && !meshContainsPairing(item.mesh, props.connectingPairingId, props.pairings)}
+                    reconnect={item.mesh.meshId === activeMeshId ? props.reconnect : null}
+                    disabled={props.connectingPairingId !== null && item.mesh.meshId !== connectingMeshId}
                     onPress={() => props.onConnectMesh?.(item.mesh)}
                     onRename={() => setEditing({ kind: 'mesh', mesh: item.mesh })}
                     onForget={() => props.onForgetMesh?.(item.mesh)}

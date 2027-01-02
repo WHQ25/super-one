@@ -1,3 +1,5 @@
+import type { SavedPairing } from '@superone/relay-client'
+
 /**
  * How a saved device presents in the device list:
  * reachability (`online*`) is what discovery found, `connected*` is the socket
@@ -13,6 +15,13 @@ export type DeviceStatus =
   | 'connectedCloud'
   /** Paired before per-device channel keys; only a new pairing reconnects it. */
   | 'repairRequired'
+
+/**
+ * A saved desktop's status. One desktop can be in several meshes while the
+ * phone's connection is in one, so a mesh says whether that connection, or the
+ * dial in progress, is its own (`live`); otherwise only reachability counts.
+ */
+export type DeviceStatusReader = (pairing: SavedPairing, live?: { active: boolean; connecting: boolean }) => DeviceStatus
 
 export type DeviceReachability = { lan: boolean; relay: boolean }
 

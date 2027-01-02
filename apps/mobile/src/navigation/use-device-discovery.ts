@@ -9,7 +9,7 @@ import {
 } from '@superone/relay-client'
 import { DeviceDiscovery, type LanAddress } from '../device-discovery'
 import { LanBrowser } from '../lan-browser'
-import { deriveDeviceStatus, type DeviceStatus } from '../device-status'
+import { deriveDeviceStatus, type DeviceStatusReader } from '../device-status'
 
 /**
  * Keeps the device list's reachability up to date: one long-lived Bonjour
@@ -25,7 +25,7 @@ export function useDeviceDiscovery(input: {
 }): {
   refreshing: boolean
   refresh: (opts?: { reset?: boolean }) => Promise<void>
-  statusOf: (pairing: SavedPairing) => DeviceStatus
+  statusOf: DeviceStatusReader
   lanAddressOf: (pairingId: string) => LanAddress | null
   resolveLan: (pairingId: string) => Promise<LanAddress | null>
 } {
@@ -79,13 +79,13 @@ export function useDeviceDiscovery(input: {
 
   useEffect(() => () => { void browser.stop() }, [browser])
 
-  const statusOf = useCallback((pairing: SavedPairing): DeviceStatus => deriveDeviceStatus({
+  const statusOf = useCallback<DeviceStatusReader>((pairing, live) => deriveDeviceStatus({
     pairingId: pairing.id,
     needsRepair: pairingNeedsRepair(pairing),
-    activePairingId: input.activePairingId,
+    activePairingId: live?.active === false ? null : input.activePairingId,
     activeTransport: input.activeTransport,
     connectionState: input.connectionState,
-    connectingPairingId: input.connectingPairingId,
+    connectingPairingId: live?.connecting === false ? null : input.connectingPairingId,
     reachability: discovery.reachabilityOf(pairing.id),
     searchingLan: discovery.isRefreshing,
   }), [

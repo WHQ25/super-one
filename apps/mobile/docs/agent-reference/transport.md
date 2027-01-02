@@ -58,7 +58,11 @@ fall back to `expo-camera`. Android geometry tests run with
   and connecting through relay replaces LAN.
 - The phone keeps one mesh credential for each mesh it joined and dials a
   desktop with that of the mesh it is in (`phoneMeshRecords` in
-  `src/mesh-channel.ts`).
+  `src/mesh-channel.ts`). One desktop can be in several of them, so a pairing id
+  does not say which mesh is live: `activeMeshId` follows `RelayClient.meshId`,
+  the mesh tapped is passed to every dial, and choosing another mesh redials
+  even when its desktop is the connected one. The desktop answers
+  `environment.list` for that mesh only.
 - A stored mesh credential and experimental value `'1'` make that handshake
   version 2 ([relay-crypto.md](../../../../docs/architecture/relay-crypto.md#mesh-channel)).
   `startPhoneMeshJoin` calls `persistPhoneMeshJoin` only after the pairing room

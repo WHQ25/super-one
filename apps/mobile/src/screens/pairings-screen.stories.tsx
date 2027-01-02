@@ -53,6 +53,7 @@ const baseArgs: PairingsProps = {
   },
   reconnect: null,
   activePairingId: 'desk-home-1',
+  activeMeshId: 'mesh-home',
   connectingPairingId: null,
   refreshing: false,
   onRefresh: noop,
@@ -105,7 +106,20 @@ export const MeshEmptyDark = dark(MeshEmpty)
 export const MeshConnecting = {
   args: {
     connectingPairingId: 'desk-work-1',
+    connectingMeshId: 'mesh-work',
     statusOf: (row: SavedPairing): DeviceStatus => (row.id === 'desk-work-1' ? 'connecting' : 'onlineLan'),
+  },
+}
+/** Both meshes have the desktop being dialed; only the one tapped is connecting. */
+export const MeshConnectingSharedDesktop = {
+  args: {
+    meshes: [
+      sampleMeshes[0],
+      { meshId: 'mesh-work', ownerName: 'Office', primaryTargetId: 'desk-home-1', targetIds: ['desk-home-1'] },
+    ],
+    connectingPairingId: 'desk-home-1',
+    connectingMeshId: 'mesh-work',
+    statusOf: (_row: SavedPairing, live?: { connecting: boolean }): DeviceStatus => (live?.connecting ? 'connecting' : 'connectedLan'),
   },
 }
 export const MeshNarrowChinese = {

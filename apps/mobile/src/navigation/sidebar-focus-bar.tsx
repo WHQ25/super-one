@@ -37,6 +37,8 @@ export interface SidebarFocusBarProps {
   backLabel?: string
   onAddProject?: () => void
   onOpenCurrent?: () => void
+  /** Off where the row below draws the line itself. */
+  divider?: boolean
 }
 
 export function SidebarFocusBar({
@@ -50,6 +52,7 @@ export function SidebarFocusBar({
   backLabel,
   onAddProject,
   onOpenCurrent,
+  divider = true,
 }: SidebarFocusBarProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
@@ -73,7 +76,7 @@ export function SidebarFocusBar({
         minHeight: 44,
         paddingHorizontal: 8,
         paddingVertical: 4,
-        borderBottomWidth: 1,
+        borderBottomWidth: divider ? 1 : 0,
         borderBottomColor: colors.border,
       }}
     >

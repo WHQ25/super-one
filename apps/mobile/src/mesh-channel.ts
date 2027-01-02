@@ -194,8 +194,9 @@ function storedRecords(records: Array<Record<string, unknown>>): string {
 /**
  * The mesh credential to dial `link` with, or null to stay on its pairing key.
  * A mesh link names its desktop by room; a pairing link by `pairingTargetId`.
+ * `meshId` is the mesh the user chose: a desktop in several is dialed in that one.
  */
-export async function storedPhoneMeshCredential(kv: Kv, link: HostLink, pairingTargetId?: string): Promise<MeshChannelCredential | null> {
+export async function storedPhoneMeshCredential(kv: Kv, link: HostLink, pairingTargetId?: string, meshId?: string | null): Promise<MeshChannelCredential | null> {
   const target = link.credential.keyId.startsWith('mesh:') ? link.roomId : pairingTargetId
   const credentials = storedCredentials(
     await kv.get(PHONE_MESH_CHANNEL_KEY),
@@ -203,6 +204,9 @@ export async function storedPhoneMeshCredential(kv: Kv, link: HostLink, pairingT
     target,
   )
   if (credentials.length < 2) return credentials[0] ?? null
+  const chosen = meshId ? credentials.find((credential) => credential.meshId === meshId) : undefined
+  // Being removed from one mesh does not end the pairing while another is left.
+  if (chosen) return { ...chosen, verifyRemoval: () => false }
   // The desktop may have left one of the meshes, or the phone been removed from it: the next dial tries another.
   const tried = unanswered.get(target ?? '') ?? new Set<string>()
   unanswered.set(target ?? '', tried)
@@ -211,10 +215,9 @@ export async function storedPhoneMeshCredential(kv: Kv, link: HostLink, pairingT
     tried.clear()
     next = credentials[0]!
   }
-  const { meshId } = next
-  tried.add(meshId)
-  // Being removed from one mesh does not end the connection while another is left.
-  return { ...next, verifyRemoval: () => false, onAccepted: () => { tried.delete(meshId) } }
+  const nextId = next.meshId
+  tried.add(nextId)
+  return { ...next, verifyRemoval: () => false, onAccepted: () => { tried.delete(nextId) } }
 }
 
 /** By desktop, the meshes whose last dial it has not accepted. */

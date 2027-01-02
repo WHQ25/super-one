@@ -29,6 +29,7 @@ import { Text } from '../ui/text'
 import { CollapsiblePanel, WorkspaceSectionHeading } from '../ui/workspace-section-heading'
 import type { WorkspaceListCache } from '../workspace-list-cache'
 import { SidebarFocusView } from './sidebar-focus-view'
+import { SidebarMeshBar, type SidebarMeshBarProps } from './sidebar-mesh-bar'
 import { SessionActivityContext } from './use-session-activity'
 import { WorkspaceBots } from './workspace-bots'
 import { readPinnedSessions } from './workspace-data'
@@ -57,6 +58,8 @@ export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   onSearch: () => void
   onAddProject: () => void
   onLeave?: () => void
+  /** The mesh this list belongs to; absent outside a mesh. */
+  mesh?: SidebarMeshBarProps | null
   environments?: MobileEnvironmentBucket[]
   activeEnvironmentId?: string | null
   inputPathSet?: ReadonlySet<string>
@@ -385,7 +388,9 @@ export function WorkspaceList(props: WorkspaceListProps) {
     )
   }
 
+  const mesh = props.mesh
   return <>
+    {mesh ? <SidebarMeshBar {...mesh} onSelect={(meshId) => leave(() => mesh.onSelect(meshId))} /> : null}
     <View testID="workspace-session-actions" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12,
       borderBottomWidth: 1, borderBottomColor: colors.border }}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Search')}

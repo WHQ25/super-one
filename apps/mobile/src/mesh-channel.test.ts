@@ -104,6 +104,15 @@ describe('a phone in several meshes', () => {
     expect((await dial()).meshId).toBe('mesh-new')
   })
 
+  it('dials a desktop in several meshes in the one the user chose, every time', async () => {
+    const kv = memoryKv()
+    await persistPhoneMeshJoin(join('mesh-old', 'shared-desk'), kv)
+    await persistPhoneMeshJoin(join('mesh-new', 'shared-desk'), kv)
+    const dial = async (meshId: string) => (await storedPhoneMeshCredential(kv, TEST_LINK, 'shared-desk', meshId))!
+    for (const meshId of ['mesh-old', 'mesh-old', 'mesh-new', 'mesh-old']) expect((await dial(meshId)).meshId).toBe(meshId)
+    expect((await dial('mesh-old')).verifyRemoval?.([])).toBe(false)
+  })
+
   it('lists, renames, updates metadata, and removes stored meshes cleanly', async () => {
     const kv = memoryKv()
     await persistPhoneMeshJoin({

@@ -27,7 +27,7 @@ import { meshStatus } from './store'
  */
 export interface MeshTargetWakeOptions {
   nodeHome: string
-  /** This host's link to a member: one it opened with its member key, or its pairing. Throws `unavailable` when there is none. */
+  /** This host's link to a member in this mesh: one it opened with its member key, or its pairing. Throws `unavailable` when there is none. */
   link(environmentId: string): MeshTargetLink
 }
 
@@ -41,17 +41,18 @@ export type MeshTargetWake = (
   ask: { connected: boolean; actionId: string },
 ) => Promise<{ renew: boolean }>
 
-const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
+export const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
 
 export function createMeshTargetWake(options: MeshTargetWakeOptions): MeshTargetWake {
   return async (member, capability, ask) => {
+    const { members } = meshStatus(options.nodeHome)
     const granted = meshPeerReport(options.nodeHome, member.key)?.granted ?? []
     const held = granted.includes(capability) ? null : meshChainFor(options.nodeHome, member.key, capability)
     if (!held) {
       if (!ask.connected) await options.link(member.environmentId).client.rpc('invocation.wake', { capability })
       return { renew: false }
     }
-    const granter = meshStatus(options.nodeHome).members?.find((row) => row.key === held.path[held.path.length - 2])
+    const granter = members?.find((row) => row.key === held.path[held.path.length - 2])
     if (!granter) throw unavailable('the member that passed this capability on is no member of this mesh')
     await options.link(granter.environmentId).client.rpc(
       'invocation.wake',
@@ -79,7 +80,7 @@ export function createMeshTargetWake(options: MeshTargetWakeOptions): MeshTarget
  */
 export function keepMeshWakeCancels(options: MeshTargetWakeOptions): () => void {
   return watchMeshStepsEnded(options.nodeHome, (to, origin) => {
-    const members = meshStatus(options.nodeHome).members ?? []
+    const { members = [] } = meshStatus(options.nodeHome)
     const through = to ?? loadOrCreateIdentity(options.nodeHome).publicKeyFingerprint
     const told = new Set<string>()
     for (const held of meshHeldPaths(options.nodeHome)) {

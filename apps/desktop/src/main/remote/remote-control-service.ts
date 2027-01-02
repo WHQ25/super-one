@@ -88,6 +88,8 @@ export interface RemoteControlCallbacks {
   pairedPhones?: PairedPhoneLookup
   /** Consulted per handshake. Absent until the desktop domain is open. */
   phoneMesh?: () => PhoneMeshAccept | undefined
+  /** Whether this desktop is in a personal mesh, whose phones reach it here with Allow Control off. */
+  inPersonalMesh?: () => boolean
   /** Active mesh identity fingerprint to advertise over mDNS alongside the pairing room. */
   meshRoomId?: () => string | null
   /** Test seam only; production keeps the shared relay heartbeat cadence. */
@@ -137,6 +139,7 @@ export class RemoteControlService {
   private meshLanRoomId: string | null = null
   private lanPairHandler: ((ws: WebSocket, channelId: string) => boolean) | null = null
   private currentConfig: RemoteDeviceConfig | null = null
+  private starting: Promise<void> = Promise.resolve()
   private pairingSession: PairingSession | null = null
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -172,6 +175,11 @@ export class RemoteControlService {
   resume(): void {
     this.reconnectDelay = 1_000
     if (this.currentConfig) void this.start(this.currentConfig)
+  }
+
+  /** Whether paired phones are served: the host's Allow Control. Mesh phones are admitted by their mesh. */
+  private servesPairedPhones(): boolean {
+    return this.currentConfig?.enabled === true
   }
 
   getOnlineDevices(): Map<string, { name: string; transport: DeviceTransport }> {
@@ -242,11 +250,11 @@ export class RemoteControlService {
 
   /** True when this desktop can reach the relay's push endpoint: pairing keys and a relay URL exist. */
   canPushToPhones(): boolean {
-    return Boolean(this.keys && this.relayUrl)
+    return Boolean(this.servesPairedPhones() && this.keys && this.relayUrl)
   }
 
   getWebhookRelayContext(): { relayUrl: string; channelKeyHex: string; connected: boolean } | null {
-    if (!this.keys || !this.relayUrl) return null
+    if (!this.servesPairedPhones() || !this.keys || !this.relayUrl) return null
     return {
       relayUrl: this.relayUrl,
       channelKeyHex: this.keys.channelKeyHex,
@@ -297,6 +305,13 @@ export class RemoteControlService {
     return info.transports.has('lan') ? 'lan' : 'relay'
   }
 
+  /** Connected phones by device id, and mesh phones by member key: over a relay the id is the phone's own, not its key. */
+  connectedPhoneKeys(): string[] {
+    const members = [...this.relayLinks.values(), ...this.meshRelayLinks.values()]
+      .flatMap(({ channel, device }) => (channel && device?.keyId.startsWith('mesh:') ? [device.keyId.slice('mesh:'.length)] : []))
+    return [...new Set([...this.connectedDevices.keys(), ...members])]
+  }
+
   private markDeviceOnline(deviceName: string, deviceId: string, via: DeviceTransport): void {
     const current = this.connectedDevices.get(deviceId)
     if (!current) {
@@ -331,11 +346,16 @@ export class RemoteControlService {
     }
   }
 
-  async start(config: RemoteDeviceConfig): Promise<void> {
+  /** Starts run one at a time, so a mesh change never opens a second LAN server. */
+  start(config: RemoteDeviceConfig): Promise<void> {
+    return this.starting = this.starting.catch(() => {}).then(() => this.restart(config))
+  }
+
+  private async restart(config: RemoteDeviceConfig): Promise<void> {
     await this.stop()
     this.currentConfig = config
     this.relayUrl = config.relayUrl || this.defaultRelayUrl
-    if (!config.enabled || !this.relayUrl) return
+    if (!this.relayUrl || !(config.enabled || this.callbacks.inPersonalMesh?.())) return
 
     this.phoneLink = await loadPhoneLinkHost()
     this.keys = { rootSecret: config.masterSecret, channelKeyHex: (await deriveKeys(config.masterSecret)).channelKeyHex }
@@ -348,7 +368,8 @@ export class RemoteControlService {
     }
     this.intentionallyClosed = false
     this.reconnectDelay = 1_000
-    await this.connectRelay()
+    // The relay room and its mDNS name are the paired phones'; mesh phones come over the node host's relay room.
+    if (config.enabled) await this.connectRelay()
     await this.startLanServer()
     log.info('[RemoteControl] Started for device:', config.deviceId)
   }
@@ -371,7 +392,8 @@ export class RemoteControlService {
       this.lanServer = server
       if (this.lanPairHandler) server.setPairHandler(this.lanPairHandler)
       log.info(`[RemoteControl] LAN server listening on port ${port}`)
-      await this.startLanAdvertiser(port)
+      if (this.servesPairedPhones()) await this.startLanAdvertiser(port)
+      await this.refreshMeshLanAdvertiser()
     } catch (err) {
       log.error('[RemoteControl] Failed to start LAN server:', err)
     }
@@ -396,10 +418,18 @@ export class RemoteControlService {
       log.error('[RemoteControl] Failed to start LAN advertiser:', err)
       this.lanAdvertiser = null
     }
+  }
+
+  /** The meshes this desktop is in changed: the LAN link opens for the first personal one and closes after the last. */
+  async meshesChanged(): Promise<void> {
+    await this.starting.catch(() => {})
+    const config = this.currentConfig
+    const serves = this.callbacks.inPersonalMesh?.() === true
+    if (config && !config.enabled && serves !== (this.lanServer !== null)) return this.start(config)
     await this.refreshMeshLanAdvertiser()
   }
 
-  async refreshMeshLanAdvertiser(): Promise<void> {
+  private async refreshMeshLanAdvertiser(): Promise<void> {
     const port = this.lanServer?.getPort()
     const nextRoomId = port ? (this.callbacks.meshRoomId?.() ?? null) : null
     if (!nextRoomId) {
@@ -476,7 +506,7 @@ export class RemoteControlService {
       deviceId: phone.deviceId,
       deviceName: phone.deviceName,
       secretHex: this.link().deriveIssuedChannelSecret(this.keys.rootSecret, keyId),
-      enabled: phone.enabled,
+      enabled: phone.enabled && this.servesPairedPhones(),
     }
   }
 
@@ -561,7 +591,8 @@ export class RemoteControlService {
       this.callbacks.onRelayStatusChanged?.(false)
     }
     await this.stopLanServer()
-    this.dropRelayLinks()
+    // Mesh phones over a relay come by the node host's room, which ends their links itself (`dropMeshPhoneLinks`).
+    this.dropAllTransportLinks(this.relayLinks)
     this.deviceFileKeys.clear()
     this.keys = null
     this.fileTokenSigner = null
@@ -608,7 +639,7 @@ export class RemoteControlService {
     const ws = new WebSocket(url)
     this.relayWs = ws
     // Phones open new channels when the relay announces this socket.
-    this.dropRelayLinks()
+    this.dropAllTransportLinks(this.relayLinks)
     // A half-open socket never emits 'close' on its own; terminate() does,
     // which hands the dead link to the reconnect path below.
     const heartbeat = createRelayHeartbeat({
@@ -828,6 +859,7 @@ export class RemoteControlService {
     link.rpc ??= this.callbacks.openPhoneConnection?.({
       deviceId,
       keyId: link.device.keyId,
+      meshId: link.device.meshId,
       transport: 'relay',
       write: (out) => {
         // A connection belongs to the slot and channel it opened on.

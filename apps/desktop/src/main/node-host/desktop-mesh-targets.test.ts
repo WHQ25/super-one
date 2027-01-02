@@ -10,7 +10,7 @@ import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { createSqliteHostActionStore, HostActionChannel } from '@superone/runtime/session'
 import { desktopMeshTargets, noteDesktopMeshConsumer } from './desktop-mesh-targets'
 
-const wake = vi.hoisted(() => vi.fn(async (_member: { key: string; environmentId: string }, _capability: string, _ask: { connected: boolean; actionId: string }) => {}))
+const wake = vi.hoisted(() => vi.fn(async (_member: { key: string; environmentId: string }, _capability: string, _ask: { connected: boolean; actionId: string }, _home: string) => {}))
 vi.mock('../environment/environment-host', () => ({ getEnvironmentHost: () => ({ memberLinks: { wake } }) }))
 
 const dirs: string[] = []
@@ -56,7 +56,7 @@ function desktopHost() {
     }),
   })
   cleanup.push(() => { channel.shutdown('test'); db.close() })
-  return { channel, store, upsertMeshSession }
+  return { nodeHome, channel, store, upsertMeshSession }
 }
 
 describe('desktop session host mesh targets', () => {
@@ -70,13 +70,13 @@ describe('desktop session host mesh targets', () => {
   })
 
   it('ask a member that is not connected over this desktop\'s own link before queueing, and fail at once when it does not connect', async () => {
-    const { channel, store } = desktopHost()
+    const { nodeHome, channel, store } = desktopHost()
     const call = () => channel.request({ sessionId: 'local-1', toolName: 'browser_snapshot', toolGroup: 'superone', args: { environmentId: 'env-den' } })
     const settled = call()
     settled.catch(() => {})
     await vi.waitFor(() => expect(store.listOutstanding('unclaimed').map((row) => row.sessionId)).toEqual(['local-1']))
     // Asked with the id the action then got.
-    expect(wake).toHaveBeenCalledWith(expect.objectContaining({ environmentId: 'env-den' }), 'browser', { connected: false, actionId: store.listOutstanding('unclaimed')[0]!.actionId })
+    expect(wake).toHaveBeenCalledWith(nodeHome, expect.objectContaining({ environmentId: 'env-den' }), 'browser', { connected: false, actionId: store.listOutstanding('unclaimed')[0]!.actionId })
 
     wake.mockRejectedValueOnce(Object.assign(new Error('This device is not connected to that member'), { code: 'unavailable' }))
     await expect(call()).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('did not connect') })

@@ -1,3 +1,5 @@
+import { deviceHome } from './homes'
+
 /** Live mesh connections told when a member's grants are taken away. */
 const watches = new Map<string, Set<(reason: string) => void>>()
 
@@ -15,6 +17,11 @@ export function watchMeshGrants(nodeHome: string, fingerprint: string, fail: (re
     set.delete(fail)
     if (set.size === 0) watches.delete(key)
   }
+}
+
+/** Whether a member has a live mesh connection to this device. */
+export function hasMeshGrantWatch(nodeHome: string, fingerprint: string): boolean {
+  return watches.has(watchKey(nodeHome, fingerprint))
 }
 
 /**
@@ -98,17 +105,28 @@ export function notifyAllMeshGrantsRevoked(nodeHome: string, reason = 'grant rev
  * limit, or a capability it holds from another member. `except` is the member
  * whose own report caused the change; what it is offered did not change.
  */
-const offerWatches = new Map<string, Set<(except?: string) => void>>()
+type OfferWatches = Map<string, Set<(except?: string) => void>>
+const offerWatches: OfferWatches = new Map()
+const deviceOfferWatches: OfferWatches = new Map()
 
-/** Register one listener. The returned function detaches it. */
-export function watchMeshOffers(nodeHome: string, changed: (except?: string) => void): () => void {
-  const set = offerWatches.get(nodeHome) ?? new Set()
+function watchIn(watches: OfferWatches, home: string, changed: (except?: string) => void): () => void {
+  const set = watches.get(home) ?? new Set()
   set.add(changed)
-  offerWatches.set(nodeHome, set)
+  watches.set(home, set)
   return () => {
     set.delete(changed)
-    if (set.size === 0) offerWatches.delete(nodeHome)
+    if (set.size === 0) watches.delete(home)
   }
+}
+
+/** Register one listener for one mesh. The returned function detaches it. */
+export function watchMeshOffers(nodeHome: string, changed: (except?: string) => void): () => void {
+  return watchIn(offerWatches, nodeHome, changed)
+}
+
+/** The same for every mesh of this device, those it joins later included. */
+export function watchDeviceMeshOffers(nodeHome: string, changed: (except?: string) => void): () => void {
+  return watchIn(deviceOfferWatches, deviceHome(nodeHome), changed)
 }
 
 /**
@@ -134,7 +152,7 @@ export function notifyMeshOffersChanged(nodeHome: string, except?: string): void
   }, OFFERS_GATHER_MS)
   timer.unref?.()
   gathering.set(nodeHome, { timer, rest: null })
-  for (const changed of [...offerWatches.get(nodeHome) ?? []]) {
+  for (const changed of [...offerWatches.get(nodeHome) ?? [], ...deviceOfferWatches.get(deviceHome(nodeHome)) ?? []]) {
     try {
       changed(except)
     } catch {

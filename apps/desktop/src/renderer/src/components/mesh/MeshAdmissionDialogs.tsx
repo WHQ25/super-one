@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
+import { MeshRoleOptions } from './MeshRoleOptions'
 import { PairingDialog } from '../PairingDialog'
 import { PairingQrPanel } from '../PairingQrPanel'
 
@@ -31,6 +32,8 @@ export function MeshAdmitDialog(props: {
   /** An admin phone is in this mesh's roster: Add Desktop also shows the link as a QR for an admin phone of the joining desktop. */
   adminPhoneQr?: boolean
   state: MeshAdmitDialogState
+  /** Personal mesh: whether the computer that joins controls the others; it may change until it joins. */
+  controller?: { checked: boolean; onChange: (controller: boolean) => void }
   onClose: () => void
   onRetry: () => void
 }) {
@@ -115,6 +118,14 @@ export function MeshAdmitDialog(props: {
               </div>
             )}
             {codeBlock(session.code)}
+            {props.controller && (
+              <MeshRoleOptions
+                label={t('settings.remote.mesh.roles.title')}
+                hasOther
+                options={[{ role: 'controller', checked: props.controller.checked }]}
+                onChange={(_role, checked) => props.controller!.onChange(checked)}
+              />
+            )}
             <p className="text-center text-xs text-muted-foreground">{t('settings.remote.mesh.admit.codeApart')}</p>
             {waiting}
             <DialogFooter>
@@ -139,7 +150,8 @@ export function MeshAdmitDialog(props: {
 
 export function MeshJoinDialog(props: {
   open: boolean
-  inMesh: boolean
+  /** A managed mesh is active here, which another managed one replaces. */
+  replaces: boolean
   busy: boolean
   /** Members of the active mesh this desktop can carry along: it is their owner or admin and reaches them now. */
   carryable?: ReadonlyArray<{ key: string; name: string }>
@@ -150,13 +162,19 @@ export function MeshJoinDialog(props: {
   const [inviteUrl, setInviteUrl] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const carryable = props.carryable ?? []
+  const [worker, setWorker] = useState(true)
+  // A personal mesh is joined next to the ones this device is in; a managed one takes the place of another.
+  const personal = /[?&]type=personal\b/.test(inviteUrl)
+  const carryable = personal ? [] : props.carryable ?? []
   const [carry, setCarry] = useState<ReadonlySet<string>>(new Set())
   // All selected by default each time the dialog opens, adopted while rendering.
   const [openFor, setOpenFor] = useState(false)
   if (openFor !== props.open) {
     setOpenFor(props.open)
-    if (props.open) setCarry(new Set(carryable.map((member) => member.key)))
+    if (props.open) {
+      setCarry(new Set((props.carryable ?? []).map((member) => member.key)))
+      setWorker(true)
+    }
   }
 
   const handleSubmit = async () => {
@@ -165,7 +183,7 @@ export function MeshJoinDialog(props: {
       await props.onSubmit({
         inviteUrl: inviteUrl.trim(),
         code: code.trim() || undefined,
-        ...(carry.size > 0 ? { carry: [...carry] } : {}),
+        ...(personal ? { worker } : carry.size > 0 ? { carry: [...carry] } : {}),
       })
       setInviteUrl('')
       setCode('')
@@ -184,7 +202,7 @@ export function MeshJoinDialog(props: {
         </DialogHeader>
 
         <div className="space-y-3">
-          {props.inMesh && (
+          {props.replaces && !personal && inviteUrl.trim() !== '' && (
             <div className="flex gap-2 rounded-md border border-warning/30 bg-warning/10 p-2.5 text-xs text-foreground">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               <span>{t('settings.remote.mesh.join.replaceWarning')}</span>
@@ -244,7 +262,13 @@ export function MeshJoinDialog(props: {
             </fieldset>
           )}
 
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {personal && (
+            <div data-mesh-join-role="">
+              <MeshRoleOptions label={t('settings.remote.mesh.join.roleLabel')} hasOther busy={props.busy} options={[{ role: 'worker', checked: worker }]} onChange={(_role, checked) => setWorker(checked)} />
+            </div>
+          )}
+
+          {error && <p className="break-words text-xs text-destructive">{error}</p>}
         </div>
 
         <DialogFooter>

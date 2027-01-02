@@ -1,12 +1,15 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { MeshSummaryView } from '@superone/shared/mesh/devices-view'
 import {
   hexToBytes,
   mergeRoster,
+  personalMeshId,
   rosterRecordId,
   type MeshHandover,
   type MeshRecord,
   type MeshRouteHint,
+  type MeshType,
   type MergedRoster,
   type RosterMember,
 } from '@superone/shared/mesh/roster'
@@ -14,10 +17,13 @@ import { generateEd25519KeyPair } from '../crypto/crypto-util'
 import { openNodeDatabase } from '../db/database'
 import { loadOrCreateIdentity } from '../server/identity'
 import { nodeIdentityPaths } from '../server/node-paths'
+import { writeSecretFile } from '../server/secret-file'
 import { patchNodeAgentSettings } from '../settings/node-agent-settings'
 import { resolveMeshDbPath } from './db-path'
 import { deleteCapabilityGrants } from './grants'
-import { notifyMeshGrantsRevoked } from './grant-watch'
+import { notifyAllMeshGrantsRevoked, notifyMeshGrantsRevoked, notifyMeshOffersChanged } from './grant-watch'
+import { fileCache } from './file-cache'
+import { deviceHome, isPersonalMeshHome, keptPersonalMeshHome, onlineMeshHomes, personalMeshHome, personalMeshHomes, readPersonalMeshSettings, writePersonalMeshSettings } from './homes'
 import { openPeerArtifacts } from './peer-artifact'
 import { nodeMeshVerifier, rawPublicKeyFromPem, signMeshRecord } from './sign'
 
@@ -45,6 +51,9 @@ export interface MeshRosterDocument {
 export interface MeshStatus {
   inMesh: boolean
   meshId?: string
+  type?: MeshType
+  /** Personal mesh: its name. */
+  name?: string
   ownerFingerprint?: string
   rosterHash?: string
   frozen?: boolean
@@ -57,19 +66,9 @@ function paths(nodeHome: string) {
   return nodeIdentityPaths(nodeHome)
 }
 
-function writeSecret(path: string, content: string): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  writeFileSync(path, content, { encoding: 'utf8', mode: 0o600 })
-  try {
-    chmodSync(path, 0o600)
-  } catch {
-    // best effort: platforms without POSIX modes
-  }
-}
-
 function saveRosterKey(nodeHome: string, pem: string): boolean {
   if (customRosterKeyStore?.write(nodeHome, pem)) return true
-  writeSecret(paths(nodeHome).rosterKey, pem)
+  writeSecretFile(paths(nodeHome).rosterKey, pem)
   return false
 }
 
@@ -126,7 +125,12 @@ function sameRoster(left: MeshRosterDocument, right: MeshRosterDocument): boolea
   return left.meshId === right.meshId && JSON.stringify(left.records) === JSON.stringify(right.records)
 }
 
-export function readMeshDocument(nodeHome: string): MeshRosterDocument | null {
+/**
+ * The roster of a home. Whoever changes it writes the file first, in any
+ * process, so it is read again only when the file changes. Callers share
+ * the document and must not change it.
+ */
+export const readMeshDocument = fileCache((nodeHome) => paths(nodeHome).meshRoster, (nodeHome): MeshRosterDocument | null => {
   const file = readRosterFile(nodeHome)
   const stored = readRosterSqlite(nodeHome)
   if (stored && (!file || (!sameRoster(file.document, stored.document) && stored.updatedAt >= file.mtimeMs))) {
@@ -134,7 +138,7 @@ export function readMeshDocument(nodeHome: string): MeshRosterDocument | null {
     return stored.document
   }
   return file?.document ?? null
-}
+})
 
 function writeRosterFile(nodeHome: string, document: MeshRosterDocument): void {
   const file = paths(nodeHome).meshRoster
@@ -164,14 +168,21 @@ function writeDocument(nodeHome: string, document: MeshRosterDocument, merged: M
   }
 }
 
+/** A merge checks every signature, so each document is merged once. */
+const mergedDocuments = new WeakMap<MeshRosterDocument, MergedRoster>()
+
 export function mergeMeshDocument(document: MeshRosterDocument): MergedRoster | null {
+  const known = mergedDocuments.get(document)
+  if (known) return known
   const raw = hexToBytes(document.ownerRosterPublicKey)
   if (!raw) return null
-  return mergeRoster(document.records, {
+  const merged = mergeRoster(document.records, {
     meshId: document.meshId,
     ownerRosterPublicKey: raw,
     verifier: nodeMeshVerifier(),
   })
+  mergedDocuments.set(document, merged)
+  return merged
 }
 
 export function meshStatus(nodeHome: string): MeshStatus {
@@ -183,6 +194,8 @@ export function meshStatus(nodeHome: string): MeshStatus {
   return {
     inMesh: true,
     meshId: merged.meshId,
+    type: merged.type,
+    ...(merged.name ? { name: merged.name } : {}),
     ownerFingerprint: merged.ownerKey,
     rosterHash: merged.rosterHash,
     frozen: merged.frozen,
@@ -191,14 +204,53 @@ export function meshStatus(nodeHome: string): MeshStatus {
   }
 }
 
-/** A member's roster name, by environment id. */
+/**
+ * The home of the mesh an id names, or of the managed one without an id. Null
+ * when this device is not in it now, so what is asked in one mesh is never
+ * answered from another.
+ */
+export function meshHomeById(nodeHome: string, meshId: string | undefined): string | null {
+  const managed = deviceHome(nodeHome)
+  if (meshId === undefined) return managed
+  const personal = keptPersonalMeshHome(nodeHome, meshId)
+  if (personal) return readPersonalMeshSettings(personal).left ? null : personal
+  return readMeshDocument(managed)?.meshId === meshId.toLowerCase() ? managed : null
+}
+
+export interface FoundMeshMember {
+  /** Home of the mesh the device is a member of. */
+  home: string
+  member: RosterMember
+}
+
+/** A device among the members of every mesh this device is in now, once for each mesh that has it. */
+export function findMeshMembers(nodeHome: string, matches: (member: RosterMember) => boolean): FoundMeshMember[] {
+  return onlineMeshHomes(nodeHome).flatMap((home) =>
+    (meshStatus(home).members ?? []).filter(matches).map((member) => ({ home, member })))
+}
+
+export function findMeshMember(nodeHome: string, matches: (member: RosterMember) => boolean): FoundMeshMember | null {
+  return findMeshMembers(nodeHome, matches)[0] ?? null
+}
+
+/** Whether this device is in any mesh now. */
+export function inAnyMesh(nodeHome: string): boolean {
+  return onlineMeshHomes(nodeHome).some((home) => meshStatus(home).inMesh)
+}
+
+/** Whether this device is in a personal mesh now. */
+export function inPersonalMesh(nodeHome: string): boolean {
+  return onlineMeshHomes(nodeHome).some((home) => isPersonalMeshHome(home) && meshStatus(home).inMesh)
+}
+
+/** A member's roster name, by environment id, in any mesh this device is in. */
 export function meshMemberName(nodeHome: string, environmentId: string): string | undefined {
-  return meshStatus(nodeHome).members?.find((row) => row.environmentId === environmentId)?.name
+  return findMeshMember(nodeHome, (row) => row.environmentId === environmentId)?.member.name
 }
 
 /** A node in a mesh serves it: the setting gates the mesh channel and `mesh.*`. */
 export function enableMeshSetting(nodeHome: string): void {
-  patchNodeAgentSettings(`${nodeHome}/config.json`, { experimentalMeshEnabled: true })
+  patchNodeAgentSettings(`${deviceHome(nodeHome)}/config.json`, { experimentalMeshEnabled: true })
 }
 
 export function createMesh(nodeHome: string, input: { name?: string; kind?: string } = {}): MeshStatus {
@@ -272,7 +324,7 @@ export function readActiveMeshMeta(nodeHome: string): ActiveMeshMeta {
 }
 
 export function writeActiveMeshMeta(nodeHome: string, meta: ActiveMeshMeta): void {
-  writeSecret(activeMetaPath(nodeHome), `${JSON.stringify(meta)}\n`)
+  writeSecretFile(activeMetaPath(nodeHome), `${JSON.stringify(meta)}\n`)
 }
 
 /** Drop the active mesh from this device: its roster row, roster file and roster key. */
@@ -372,7 +424,7 @@ function archiveActiveMesh(nodeHome: string): void {
     const pem = loadRosterKey(nodeHome)
     if (pem) saveRosterKey(home, pem)
     const meta = { meshId: document.meshId, archivedAt: Date.now(), ...readActiveMeshMeta(nodeHome) }
-    writeSecret(join(home, PROFILE_META), `${JSON.stringify(meta)}\n`)
+    writeSecretFile(join(home, PROFILE_META), `${JSON.stringify(meta)}\n`)
   }
   clearActiveMesh(nodeHome)
 }
@@ -465,30 +517,56 @@ export interface MeshMemberInput {
   admin?: boolean
   rosterKey?: string
   routes?: MeshRouteHint[]
+  /** Personal mesh: whether the device controls the others. Such a desktop or phone with a roster key also manages the mesh. */
+  controller?: boolean
 }
 
-function stageMeshEntry(nodeHome: string, input: MeshMemberInput): { document: MeshRosterDocument; merged: MergedRoster } {
+/** A date after every record known here, whatever this device's clock says: a personal roster is replayed in that order. */
+function nextIssuedAt(records: readonly MeshRecord[]): number {
+  return records.reduce((latest, record) => Math.max(latest, record.issuedAt + 1), Date.now())
+}
+
+/** The records a device signed that still count, for the record that takes its rights away. */
+function countedRecordsOf(merged: MergedRoster, key: string): string[] {
+  const verifier = nodeMeshVerifier()
+  const uncounted = new Set(merged.rejected.map((row) => row.id))
+  return merged.records
+    .filter((row) => row.typ !== 'delegation' && row.issuer.toLowerCase() === key)
+    .map((row) => rosterRecordId(verifier, row))
+    .filter((id) => !uncounted.has(id))
+}
+
+/** `givesUp`: this device gives up its own controller role, the one change of itself it may sign. */
+function stageMeshEntry(nodeHome: string, input: MeshMemberInput, givesUp = false): { document: MeshRosterDocument; merged: MergedRoster } {
   const { document, merged, rosterPem } = requireDocument(nodeHome)
   const identity = loadOrCreateIdentity(nodeHome)
   const self = merged.members.find((member) => member.key === identity.publicKeyFingerprint)
   if (!self?.admin && !self?.owner) throw new Error('this device cannot change the roster')
-  if (input.admin && !self.owner) throw new Error('an admin cannot issue an admin')
+  const personal = merged.type === 'personal'
+  const controller = personal && input.controller === true
+  const admin = personal ? controller && (input.kind === 'desktop' || input.kind === 'phone') && !!input.rosterKey : input.admin === true
+  if (personal && input.key.toLowerCase() === self.key && !givesUp) throw new Error('a device cannot change its own role')
+  if (!personal && input.admin && !self.owner) throw new Error('an admin cannot issue an admin')
   if (input.admin && !input.rosterKey) throw new Error('an admin entry requires a rosterKey')
   const normalizedKey = input.key.toLowerCase()
   if (merged.members.some((member) => member.environmentId === input.environmentId && member.key !== normalizedKey)) {
     throw new Error('environmentId is already used by another member')
   }
+  // An entry without the role settles what the device signed while it had it, given up since or not.
+  const kept = personal && !controller && !givesUp ? countedRecordsOf(merged, normalizedKey) : []
   const record = signMeshRecord(rosterPem, {
     typ: 'entry' as const,
     meshId: document.meshId,
     issuer: identity.publicKeyFingerprint,
-    issuedAt: Date.now(),
+    issuedAt: personal ? nextIssuedAt(document.records) : Date.now(),
     key: normalizedKey,
     publicKey: input.publicKey.toLowerCase(),
     environmentId: input.environmentId,
     name: input.name,
     kind: input.kind || 'node',
-    admin: input.admin === true,
+    admin,
+    ...(personal ? { controller } : {}),
+    ...(kept.length ? { keep: kept } : {}),
     epoch: nextEntryEpoch(document.records, normalizedKey),
     // A member's roster key is kept even while it is not an admin, so the owner can make it one.
     ...(input.rosterKey ? { rosterKey: input.rosterKey.toLowerCase() } : {}),
@@ -512,18 +590,15 @@ export function removeMeshMember(nodeHome: string, input: { key: string; epoch: 
   const self = merged.members.find((member) => member.key === identity.publicKeyFingerprint)
   const target = merged.members.find((member) => member.key === targetKey)
   if (!self?.admin && !self?.owner) throw new Error('this device cannot change the roster')
-  if ((target?.admin || target?.owner) && !self.owner) throw new Error('an admin cannot remove an admin')
-  const verifier = nodeMeshVerifier()
-  const resolvedKeep = input.keep ?? (target?.admin
-    ? merged.records
-      .filter((row) => row.typ !== 'delegation' && row.issuer.toLowerCase() === targetKey)
-      .map((row) => rosterRecordId(verifier, row))
-    : undefined)
+  const personal = merged.type === 'personal'
+  if (personal && targetKey === self.key) throw new Error('a device leaves a mesh instead of removing itself')
+  if (!personal && (target?.admin || target?.owner) && !self.owner) throw new Error('an admin cannot remove an admin')
+  const resolvedKeep = input.keep ?? (personal || target?.admin ? countedRecordsOf(merged, targetKey) : undefined)
   const record = signMeshRecord(rosterPem, {
     typ: 'removal' as const,
     meshId: document.meshId,
     issuer: identity.publicKeyFingerprint,
-    issuedAt: Date.now(),
+    issuedAt: personal ? nextIssuedAt(document.records) : Date.now(),
     key: targetKey,
     epoch: input.epoch,
     ...(resolvedKeep !== undefined ? { keep: resolvedKeep } : {}),
@@ -531,6 +606,19 @@ export function removeMeshMember(nodeHome: string, input: { key: string; epoch: 
   const status = commit(nodeHome, document, [...document.records, record])
   cleanupRemovedMember(nodeHome, targetKey)
   return status
+}
+
+/** What a member's next entry says when only its role changes. */
+function memberInput(member: RosterMember): MeshMemberInput {
+  return {
+    key: member.key,
+    publicKey: member.publicKey,
+    environmentId: member.environmentId,
+    name: member.name,
+    kind: member.kind,
+    ...(member.rosterKey ? { rosterKey: member.rosterKey } : {}),
+    ...(member.routes.length ? { routes: member.routes } : {}),
+  }
 }
 
 /**
@@ -547,22 +635,10 @@ export function setMeshMemberAdmin(nodeHome: string, key: string, admin: boolean
   if (!target || target.owner) throw new Error('member not found')
   if (target.admin === admin) return meshStatus(nodeHome)
   if (admin && !target.rosterKey) throw new Error('this member has no roster key; it must join again from an app that offers one')
-  const input: MeshMemberInput = {
-    key: target.key,
-    publicKey: target.publicKey,
-    environmentId: target.environmentId,
-    name: target.name,
-    kind: target.kind,
-    admin,
-    ...(target.rosterKey ? { rosterKey: target.rosterKey } : {}),
-    ...(target.routes.length ? { routes: target.routes } : {}),
-  }
+  const input = { ...memberInput(target), admin }
   if (!admin) {
-    const verifier = nodeMeshVerifier()
     const { document, rosterPem } = requireDocument(nodeHome)
-    const keep = merged.records
-      .filter((row) => row.typ !== 'delegation' && row.issuer.toLowerCase() === target.key)
-      .map((row) => rosterRecordId(verifier, row))
+    const keep = countedRecordsOf(merged, target.key)
     const removal = signMeshRecord(rosterPem, {
       typ: 'removal' as const,
       meshId: document.meshId,
@@ -611,7 +687,8 @@ function cleanupRemovedMember(nodeHome: string, targetKey: string): void {
     // best effort: removal proceeds even if grant cleanup fails
   }
   try {
-    openPeerArtifacts(nodeHome).markRemoved(targetKey)
+    // The same device may still be in another mesh this one is in.
+    if (!findMeshMember(nodeHome, (member) => member.key === targetKey)) openPeerArtifacts(deviceHome(nodeHome)).markRemoved(targetKey)
   } catch {
     // best effort: removal proceeds even if artifact cleanup fails
   }
@@ -636,6 +713,10 @@ export function syncMeshRecords(nodeHome: string, records: MeshRecord[]): MeshSt
   }
   const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
   if (beforeMembers.has(self) && !afterMembers.has(self)) {
+    if (isPersonalMeshHome(nodeHome)) {
+      forgetPersonalMesh(nodeHome)
+      return { inMesh: false, message: 'not in a mesh' }
+    }
     // Removed from the mesh: it is dropped, not archived, and the latest profile becomes active.
     clearActiveMesh(nodeHome)
     return restoreLatestProfile(nodeHome, document.meshId)
@@ -652,7 +733,14 @@ function commit(nodeHome: string, document: MeshRosterDocument, records: MeshRec
     ownerRosterPublicKey: document.ownerRosterPublicKey,
     records: merged.records,
   }
+  const before = merged.type === 'personal' ? mergeMeshDocument(document)?.members ?? [] : []
   writeDocument(nodeHome, sanitized, merged)
+  if (merged.type === 'personal') {
+    const controls = new Set(merged.members.filter((member) => member.controller).map((member) => member.key))
+    const had = new Set(before.filter((member) => member.controller).map((member) => member.key))
+    for (const key of had) if (!controls.has(key)) notifyMeshGrantsRevoked(nodeHome, key)
+    if (had.size !== controls.size || [...had].some((key) => !controls.has(key))) notifyMeshOffersChanged(nodeHome)
+  }
   return meshStatus(nodeHome)
 }
 
@@ -698,4 +786,144 @@ export function mergeInAnyOrder(document: MeshRosterDocument, orders: MeshRecord
       verifier: nodeMeshVerifier(),
     }).rosterHash,
   )
+}
+
+/**
+ * Create a personal mesh with this desktop as its first controller. It gets
+ * a home of its own, next to every other mesh this device is in.
+ */
+export function createPersonalMesh(nodeHome: string, input: { meshName: string; name?: string }): { home: string; status: MeshStatus } {
+  const meshName = input.meshName.trim().slice(0, 64)
+  if (!meshName) throw new Error('a mesh needs a name')
+  const identity = loadOrCreateIdentity(nodeHome, input.name)
+  const roster = generateEd25519KeyPair()
+  const rosterHex = Buffer.from(roster.publicKeyRaw).toString('hex')
+  const meshId = personalMeshId(nodeMeshVerifier(), identity.publicKeyFingerprint, rosterHex)
+  const record = signMeshRecord(roster.privateKeyPem, {
+    typ: 'entry' as const,
+    meshId,
+    issuer: identity.publicKeyFingerprint,
+    issuedAt: Date.now(),
+    key: identity.publicKeyFingerprint,
+    publicKey: Buffer.from(rawPublicKeyFromPem(identity.publicKeyPem)).toString('hex'),
+    environmentId: identity.environmentId,
+    name: input.name || identity.label || 'device',
+    kind: 'desktop',
+    admin: true,
+    controller: true,
+    epoch: 1,
+    rosterKey: rosterHex,
+    meshName,
+  })
+  return installPersonalMesh(nodeHome, { meshId, ownerRosterPublicKey: rosterHex, records: [record] }, {
+    rosterPem: roster.privateKeyPem,
+    worker: true,
+  })
+}
+
+/** Keep a personal mesh this device created or joined, and go online in it. */
+export function installPersonalMesh(nodeHome: string, document: MeshRosterDocument, input: { rosterPem?: string; worker: boolean }): { home: string; status: MeshStatus } {
+  const merged = mergeMeshDocument(document)
+  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  if (merged?.type !== 'personal' || !merged.members.some((member) => member.key === self)) throw new Error('roster document is not valid')
+  const home = personalMeshHome(nodeHome, merged.meshId)
+  if (input.rosterPem) saveRosterKey(home, input.rosterPem)
+  // A device keeps at least one role, whatever the two ends chose.
+  const controller = merged.members.some((member) => member.key === self && member.controller === true)
+  writePersonalMeshSettings(home, { worker: input.worker || !controller, left: false })
+  const status = installMeshDocument(home, document)
+  enableMeshSetting(nodeHome)
+  return { home, status }
+}
+
+/**
+ * Give a device of a personal mesh the controller role, or take it away. This
+ * device can only give up its own: getting it back takes another controller.
+ */
+export function setMeshMemberController(home: string, key: string, controller: boolean): MeshStatus {
+  const { merged } = requireDocument(home)
+  if (merged.type !== 'personal') throw new Error('this mesh has no roles')
+  const target = merged.members.find((member) => member.key === key.toLowerCase())
+  if (!target) throw new Error('member not found')
+  if (target.controller === controller) return meshStatus(home)
+  if (target.kind === 'phone' && !controller) throw new Error('a phone only controls')
+  const input = { ...memberInput(target), controller }
+  if (target.key !== loadOrCreateIdentity(home).publicKeyFingerprint) return addMeshMember(home, input)
+
+  if (controller) throw new Error('only another controller can make this device a controller')
+  if (!readPersonalMeshSettings(home).worker) throw new Error('a device keeps at least one role')
+  if (!merged.members.some((member) => member.admin && member.key !== target.key)) throw new Error('the mesh needs another controller to manage it')
+  // The old key goes, so whoever takes this device over later finds nothing that ever signed for the mesh.
+  const roster = generateEd25519KeyPair()
+  const staged = stageMeshEntry(home, { ...input, rosterKey: Buffer.from(roster.publicKeyRaw).toString('hex') }, true)
+  const status = commit(home, staged.document, staged.document.records)
+  deleteRosterKey(home)
+  saveRosterKey(home, roster.privateKeyPem)
+  return status
+}
+
+/** Let the controllers of a personal mesh use this device, or stop it. Decided here only. */
+export function setPersonalMeshWorker(home: string, worker: boolean): void {
+  if (!isPersonalMeshHome(home)) throw new Error('this mesh has no roles')
+  if (readPersonalMeshSettings(home).worker === worker) return
+  const self = loadOrCreateIdentity(home).publicKeyFingerprint
+  const member = meshStatus(home).members?.find((row) => row.key === self)
+  if (!worker && member?.controller !== true) throw new Error('a device keeps at least one role')
+  writePersonalMeshSettings(home, { worker })
+  if (!worker) notifyAllMeshGrantsRevoked(home, 'this device is no longer a worker')
+  notifyMeshOffersChanged(home)
+}
+
+/**
+ * Keep a promise made before the worker role alone decided who uses this
+ * device: with Allow Control off nobody could, so the role is taken away
+ * once in every mesh written back then. A device that is no controller there
+ * leaves that mesh instead, since it keeps at least one role.
+ */
+export function settlePersonalMeshWorker(nodeHome: string, controlAllowed: boolean): void {
+  for (const home of personalMeshHomes(nodeHome)) {
+    const { worker, settled } = readPersonalMeshSettings(home)
+    if (settled) continue
+    const self = loadOrCreateIdentity(home).publicKeyFingerprint
+    const controller = meshStatus(home).members?.some((row) => row.key === self && row.controller === true)
+    writePersonalMeshSettings(home, !worker || controlAllowed ? {} : controller ? { worker: false } : { left: true })
+  }
+}
+
+/** Go offline in a personal mesh. Its state is kept, and the other devices keep this one until it is removed there. */
+export function leavePersonalMesh(home: string): void {
+  if (!isPersonalMeshHome(home)) throw new Error('not a personal mesh')
+  writePersonalMeshSettings(home, { left: true })
+  notifyAllMeshGrantsRevoked(home, 'this device left the mesh')
+}
+
+export function returnToPersonalMesh(home: string): MeshStatus {
+  if (!isPersonalMeshHome(home)) throw new Error('not a personal mesh')
+  writePersonalMeshSettings(home, { left: false })
+  return meshStatus(home)
+}
+
+/** Drop a personal mesh from this device, with its roster key. */
+export function forgetPersonalMesh(home: string): void {
+  if (!isPersonalMeshHome(home)) throw new Error('not a personal mesh')
+  notifyAllMeshGrantsRevoked(home, 'this device is no longer in the mesh')
+  deleteRosterKey(home)
+  rmSync(home, { recursive: true, force: true })
+}
+
+/** Every mesh this device is in or may return to without a code: the managed one, then the personal ones. */
+export function listMeshes(nodeHome: string): MeshSummaryView[] {
+  return [deviceHome(nodeHome), ...personalMeshHomes(nodeHome)].flatMap((home) => {
+    const status = meshStatus(home)
+    if (!status.inMesh || !status.meshId || !status.type) return []
+    const owner = status.members?.find((member) => member.owner)?.name
+    const name = status.name ?? owner
+    return [{
+      meshId: status.meshId,
+      type: status.type,
+      ...(name ? { name } : {}),
+      memberCount: status.members?.length ?? 0,
+      left: isPersonalMeshHome(home) && readPersonalMeshSettings(home).left,
+    }]
+  })
 }

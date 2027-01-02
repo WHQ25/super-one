@@ -16,12 +16,12 @@ import {
   type RpcExtensionDispatch,
 } from '@superone/runtime/server'
 import { openNodeDatabase, type NodeDatabase } from '@superone/runtime/db'
-import { clientSessionLabel, meshRpcPort, meshStatus } from '@superone/runtime/mesh'
+import { clientSessionLabel, inAnyMesh, meshHomeById, meshRpcPort, onlineMeshHomes } from '@superone/runtime/mesh'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { desktopMeshTargets } from './desktop-mesh-targets'
 import { setActiveMeshDomain } from './mesh-domain-ref'
 import { readMeshDisabledCapabilities } from '@superone/runtime/mesh/local-limits'
-import { notifyMeshOffersChanged } from '@superone/runtime/mesh/grant-watch'
+import { notifyAllMeshGrantsRevoked, notifyMeshOffersChanged } from '@superone/runtime/mesh/grant-watch'
 import { desktopHostProbes, type DeviceRuntimeDetectors } from './desktop-host-probes'
 import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
 import { ControlLeaseService } from '@superone/runtime/lease'
@@ -299,9 +299,9 @@ export class DesktopDomain {
         nodeHome: paths.nodeHome,
         memberFingerprint: identity.publicKeyFingerprint,
         experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
-        inMesh: () => meshStatus(paths.nodeHome).inMesh,
-        isHeld: (key) => {
-          const hold = auth.meshSessionHold(key)
+        inMesh: () => inAnyMesh(paths.nodeHome),
+        isHeld: (key, home) => {
+          const hold = auth.meshSessionHold(key, home)
           return !!(hold?.suspended || hold?.paused)
         },
         offered: () => hostOfferedCapabilities(context),
@@ -354,13 +354,24 @@ export class DesktopDomain {
   openMemberRoute(client: import('@superone/runtime/server').AuthenticatedClient) { return this.phonePorts.rpcRouter?.open(client) }
 
   /** Carries a member's own connection to an environment this desktop passes on to it. */
-  memberTunnel(caller: string) {
+  memberTunnel(caller: string, meshId?: string) {
     const carrier = this.phonePorts.memberCarrier
     if (!carrier) return undefined
     return (stream: TunnelStream, environmentId: string) => {
-      if (!this.experimentalMeshEnabled()) return stream.reset('forbidden')
-      carryMemberTunnel({ nodeHome: this.nodeHome, caller, environmentId, stream, dial: carrier.dial })
+      const home = this.experimentalMeshEnabled() ? meshHomeById(this.nodeHome, meshId) : null
+      if (!home) return stream.reset('forbidden')
+      carryMemberTunnel({ nodeHome: home, caller, environmentId, stream, dial: carrier.dial })
     }
+  }
+
+  /**
+   * Follow Allow Control: off turns away every paired controller, each keeping
+   * its own switch, and the members of the managed mesh. Who uses this desktop
+   * in a personal mesh is its worker role there.
+   */
+  setAccessAllowed(allowed: boolean): void {
+    this.auth.setAccessPaused(!allowed)
+    if (!allowed) notifyAllMeshGrantsRevoked(this.nodeHome, 'Allow Control is off')
   }
 
   /** A controller lost access (revoked, suspended, paused): its leases and draft grants end with it. */
@@ -505,7 +516,7 @@ function desktopRpcHooks(deps: DesktopDomainDeps, nodeHome: string): RpcHostHook
     disabledCapabilities: () => readMeshDisabledCapabilities(nodeHome),
     // A device runtime found after the first exchange is told to members like any other change of offers.
     hostProbes: desktopHostProbes({
-      changed: () => notifyMeshOffersChanged(nodeHome),
+      changed: () => { for (const home of onlineMeshHomes(nodeHome)) notifyMeshOffersChanged(home) },
       meshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
       ...(deps.deviceRuntimes ? { detect: deps.deviceRuntimes } : {}),
     }),

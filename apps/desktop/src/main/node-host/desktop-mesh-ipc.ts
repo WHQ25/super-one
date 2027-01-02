@@ -5,18 +5,28 @@ import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
 import { writeMeshGrants } from '@superone/runtime/mesh/delegations'
 import { signMoveJoins, signMoveLeaves, runInstructedJoin, type MeshMoveInstruction } from '@superone/runtime/mesh/move'
 import {
-  createMesh,
+  createPersonalMesh,
   forgetMeshProfile,
+  forgetPersonalMesh,
   handoverMesh,
+  inAnyMesh,
   leaveMesh,
+  leavePersonalMesh,
   listMeshProfiles,
+  meshHomeById,
   meshStatus,
   readActiveMeshMeta,
   removeMeshMember,
+  returnToPersonalMesh,
   setMeshMemberAdmin,
+  setMeshMemberController,
+  setPersonalMeshWorker,
   switchMeshProfile,
   writeActiveMeshMeta,
 } from '@superone/runtime/mesh/store'
+import { isPersonalMeshHome, keptPersonalMeshHome, onlineMeshHomes } from '@superone/runtime/mesh/homes'
+import { meshMemberConnected } from '@superone/runtime/mesh/peer-links'
+import { republishMeshRouteHints } from '@superone/runtime/mesh/route-hints'
 import { reachableOnlyThrough, relayLinks, type MeshLink } from '@superone/shared/mesh/route-choice'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import type {
@@ -27,8 +37,10 @@ import type {
   MeshLeaveMode,
   MeshLeavePreview,
   MeshRemoteGrants,
+  MeshRoles,
 } from '@superone/shared/mesh/devices-view'
 import { readAppSettings } from '../app-settings-service'
+import { t } from '../i18n'
 import { extractJsonObject } from '../environment/ssh-bootstrap'
 import {
   buildCliMeshJoinCommand,
@@ -37,6 +49,7 @@ import {
   openDesktopMeshAdmitRoom,
   parseMeshJoinInput,
   runDesktopMeshJoin,
+  setActiveMeshAdmitController,
 } from './desktop-mesh-admit'
 import { installDesktopMeshHooks } from './desktop-roster-keystore'
 import { readMeshDevicesView } from './mesh-devices-view'
@@ -57,14 +70,17 @@ let meshLanBridge: {
   getLanEndpoints: () => string[]
   getTailscaleEndpoints?: () => string[]
   registerLanPair: MeshLanPairRegister
-  onMeshChanged?: () => void
+  onMeshChanged?: () => void | Promise<void>
+  connectedPhones?: () => string[]
 } | null = null
 
 export function configureMeshLanBridge(bridge: {
   getLanEndpoints: () => string[]
   getTailscaleEndpoints?: () => string[]
   registerLanPair: MeshLanPairRegister
-  onMeshChanged?: () => void
+  onMeshChanged?: () => void | Promise<void>
+  /** Keys of the mesh phones connected now. */
+  connectedPhones?: () => string[]
 }): void {
   meshLanBridge = bridge
 }
@@ -96,35 +112,90 @@ function assertMeshFeatureEnabled(): void {
   }
 }
 
+const NO_MESH: MeshDevicesSnapshot = { inMesh: false, roster: [], grants: [], dictation: [] }
+
+/** The mesh the Devices page was last given, by id; every mesh stays online whichever it is. */
+let selectedMeshId: string | null = null
+
+/** What the Devices page shows: the selected mesh, else the first this desktop is in. */
+function selectedMeshView(): MeshDevicesSnapshot {
+  const nodeHome = desktopMeshNodeHome()
+  const selected = selectedMeshId ? meshHomeById(nodeHome, selectedMeshId) : null
+  const home = selected ?? onlineMeshHomes(nodeHome).find((id) => meshStatus(id).inMesh) ?? nodeHome
+  const connected = new Set(meshLanBridge?.connectedPhones?.() ?? [])
+  const view = readMeshDevicesView(home, localDesktopName(), (member) =>
+    member.kind === 'phone' ? connected.has(member.key) : meshMemberConnected(home, member.key))
+  selectedMeshId = view.meshId ?? null
+  return view
+}
+
+/** Home of the mesh the Devices page shows, for a change made there. It is never another one, also when this desktop left that mesh since. */
+function selectedMeshHome(): string {
+  if (!selectedMeshId) selectedMeshView()
+  const home = meshHomeById(desktopMeshNodeHome(), selectedMeshId ?? undefined)
+  if (!home) throw new Error('This desktop is no longer in the mesh shown')
+  return home
+}
+
+/** The mesh slot managed meshes share, for what only they have. */
+function managedMeshHome(): string {
+  return desktopMeshNodeHome()
+}
+
 export function getDesktopMeshDevicesView(): MeshDevicesSnapshot {
-  if (readAppSettings().experimentalMeshEnabled !== true) {
-    return { inMesh: false, roster: [], grants: [], dictation: [] }
-  }
-  return readMeshDevicesView(desktopMeshNodeHome(), localDesktopName())
+  return readAppSettings().experimentalMeshEnabled === true ? selectedMeshView() : NO_MESH
+}
+
+/** Show another mesh on the Devices page. */
+export function selectDesktopMesh(meshId: string): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  cancelActiveMeshAdmit()
+  selectedMeshId = meshId.toLowerCase()
+  return selectedMeshView()
 }
 
 export async function ensureDesktopMesh(): Promise<MeshDevicesSnapshot> {
-  if (readAppSettings().experimentalMeshEnabled !== true) {
-    return { inMesh: false, roster: [], grants: [], dictation: [] }
-  }
-  const nodeHome = desktopMeshNodeHome()
-  const name = localDesktopName()
-  if (!meshStatus(nodeHome).inMesh) {
-    createMesh(nodeHome, { name, kind: 'desktop' })
-  }
+  if (readAppSettings().experimentalMeshEnabled !== true) return NO_MESH
+  if (!inAnyMesh(desktopMeshNodeHome())) return createDesktopMesh()
   await ensureNodeHost().catch(() => {})
-  meshLanBridge?.onMeshChanged?.()
-  return readMeshDevicesView(nodeHome, name)
+  await meshLanBridge?.onMeshChanged?.()
+  return selectedMeshView()
 }
 
-export async function createDesktopMesh(): Promise<MeshDevicesSnapshot> {
+/** Create a personal mesh next to the ones this desktop is in, and show it. */
+export async function createDesktopMesh(name?: string): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
-  const name = localDesktopName()
-  createMesh(nodeHome, { name, kind: 'desktop' })
+  const meshName = name?.trim() || t('settings.remote.mesh.selector.defaultName')
+  const { status } = createPersonalMesh(desktopMeshNodeHome(), { meshName, name: localDesktopName() })
+  selectedMeshId = status.meshId ?? null
+  await meshesChanged()
+  return selectedMeshView()
+}
+
+/** This desktop joined, left or returned to a mesh: what runs for the meshes it is in follows. */
+async function meshesChanged(): Promise<void> {
+  resyncMeshPeers()
   await ensureNodeHost().catch(() => {})
-  meshLanBridge?.onMeshChanged?.()
-  return readMeshDevicesView(nodeHome, name)
+  await reconcileNodeHost().catch(() => {})
+  await meshLanBridge?.onMeshChanged?.()
+}
+
+/** Give a device of the shown personal mesh the controller role, or take it away. */
+export function setDesktopMeshMemberController(memberFingerprint: string, controller: boolean): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  setMeshMemberController(selectedMeshHome(), String(memberFingerprint ?? '').toLowerCase(), controller)
+  resyncMeshPeers()
+  return selectedMeshView()
+}
+
+/** Let the controllers of the shown personal mesh use this desktop, or stop it. */
+export function setDesktopMeshWorker(worker: boolean): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  const home = selectedMeshHome()
+  setPersonalMeshWorker(home, worker)
+  republishMeshRouteHints(home)
+  resyncMeshPeers()
+  return selectedMeshView()
 }
 
 async function environmentHost() {
@@ -144,7 +215,7 @@ async function moveMembers(
     const member = members.find((row) => row.key === instruction.member)
     if (!member) return
     try {
-      done.set(member.key, await host.rpcToEnvironment(member.environmentId, 'mesh.move', step(instruction)))
+      done.set(member.key, await host.rpcInMesh(member.environmentId, managedMeshHome(), 'mesh.move', step(instruction)))
     } catch {
       failed.push(member.name)
     }
@@ -176,7 +247,7 @@ async function knownMeshLinks(nodeHome: string): Promise<{ links: MeshLink[]; me
 /** What leaving the active mesh does: who the rest cannot reach without this desktop, and who it brought. */
 export async function previewDesktopMeshLeave(): Promise<MeshLeavePreview> {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = managedMeshHome()
   const status = meshStatus(nodeHome)
   const nameOf = (key: string) => status.members?.find((member) => member.key === key)?.name ?? key.slice(0, 8)
   const { links, members, self } = await knownMeshLinks(nodeHome)
@@ -191,8 +262,13 @@ export async function previewDesktopMeshLeave(): Promise<MeshLeavePreview> {
 export async function leaveDesktopMesh(mode: MeshLeaveMode = 'alone'): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
   cancelActiveMeshAdmit()
-  const nodeHome = desktopMeshNodeHome()
-  const name = localDesktopName()
+  const selected = selectedMeshHome()
+  if (isPersonalMeshHome(selected)) {
+    leavePersonalMesh(selected)
+    await meshesChanged()
+    return selectedMeshView()
+  }
+  const nodeHome = managedMeshHome()
   const returnTo = listMeshProfiles(nodeHome)[0]?.meshId
   let notMoved: string[] = []
   if (mode === 'with-brought' && returnTo) {
@@ -204,15 +280,15 @@ export async function leaveDesktopMesh(mode: MeshLeaveMode = 'alone'): Promise<M
   leaveMesh(nodeHome)
   resyncMeshPeers(true)
   await reconcileNodeHost().catch(() => {})
-  return { ...readMeshDevicesView(nodeHome, name), ...(notMoved.length ? { notMoved } : {}) }
+  return { ...selectedMeshView(), ...(notMoved.length ? { notMoved } : {}) }
 }
 
 /** The owner makes a member an admin, or an admin a plain member. */
 export function setDesktopMeshMemberAdmin(memberFingerprint: string, admin: boolean): MeshDevicesSnapshot {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = managedMeshHome()
   setMeshMemberAdmin(nodeHome, String(memberFingerprint ?? '').toLowerCase(), admin)
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 /** An admin phone's instruction to join another mesh, run here alone. */
@@ -223,6 +299,7 @@ export async function runInstructedDesktopJoin(instruction: MeshMoveInstruction)
   await runInstructedJoin(nodeHome, instruction, desktopJoinOptions(localDesktopName()))
   resyncMeshPeers(true)
   await ensureNodeHost().catch(() => {})
+  await meshLanBridge?.onMeshChanged?.()
 }
 
 export function setDesktopMeshGrants(input: {
@@ -231,7 +308,7 @@ export function setDesktopMeshGrants(input: {
   grants: Array<{ capability: string; scope?: Record<string, unknown> | null }>
 }): MeshDevicesSnapshot {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = selectedMeshHome()
   const identity = loadOrCreateIdentity(nodeHome)
   // A change is told to connected members by the offers watch (`mesh-peer-sync.ts`).
   const result = writeMeshGrants(nodeHome, {
@@ -240,22 +317,15 @@ export function setDesktopMeshGrants(input: {
     grants: Array.isArray(input.grants) ? input.grants : [],
   }, identity.publicKeyFingerprint)
   if (!result.ok) throw new Error(result.reason ?? 'Could not update grants')
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 function remoteMember(memberFingerprint: string) {
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = selectedMeshHome()
   const key = String(memberFingerprint ?? '').toLowerCase()
   const member = meshStatus(nodeHome).members?.find((row) => row.key === key)
   if (!member) throw new Error('Member not found in mesh')
   return { nodeHome, member, self: loadOrCreateIdentity(nodeHome).publicKeyFingerprint }
-}
-
-async function remoteLink(environmentId: string) {
-  const { getEnvironmentHost } = await import('../environment/environment-host')
-  const link = getEnvironmentHost().meshMemberLink(environmentId)
-  if (!link) throw new Error('This device is not connected to that member')
-  return link
 }
 
 function remoteGrantsView(raw: unknown, self: string, memberName: string): MeshRemoteGrants {
@@ -278,9 +348,9 @@ function remoteGrantsView(raw: unknown, self: string, memberName: string): MeshR
 /** What a connected member grants this desktop, read on that member. */
 export async function readDesktopMeshRemoteGrants(memberFingerprint: string): Promise<MeshRemoteGrants> {
   assertMeshFeatureEnabled()
-  const { member, self } = remoteMember(memberFingerprint)
-  const link = await remoteLink(member.environmentId)
-  return remoteGrantsView(await link.rpc('access.listGrants', {}), self, member.name)
+  const { nodeHome, member, self } = remoteMember(memberFingerprint)
+  const host = await environmentHost()
+  return remoteGrantsView(await host.rpcInMesh(member.environmentId, nodeHome, 'access.listGrants'), self, member.name)
 }
 
 /** Replace what a connected member grants this desktop, under this desktop's pairing authorization on that member. */
@@ -289,20 +359,20 @@ export async function setDesktopMeshRemoteGrants(input: {
   grants: Array<{ capability: string; scope?: Record<string, unknown> | null }>
 }): Promise<MeshRemoteGrants> {
   assertMeshFeatureEnabled()
-  const { member, self } = remoteMember(input.memberFingerprint)
-  const link = await remoteLink(member.environmentId)
-  const result = await link.rpc('access.setGrants', {
+  const { nodeHome, member, self } = remoteMember(input.memberFingerprint)
+  const host = await environmentHost()
+  const result = await host.rpcInMesh(member.environmentId, nodeHome, 'access.setGrants', {
     memberFingerprint: self,
     grants: Array.isArray(input.grants) ? input.grants : [],
   }) as { ok?: boolean; reason?: string }
   if (result?.ok === false) throw new Error(result.reason ?? 'Could not update grants')
   resyncMeshPeers()
-  return remoteGrantsView(await link.rpc('access.listGrants', {}), self, member.name)
+  return remoteGrantsView(await host.rpcInMesh(member.environmentId, nodeHome, 'access.listGrants'), self, member.name)
 }
 
 export async function removeDesktopMeshMember(memberFingerprint: string): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = selectedMeshHome()
   const key = String(memberFingerprint ?? '').toLowerCase()
   const status = meshStatus(nodeHome)
   const target = status.members?.find((member) => member.key === key)
@@ -311,7 +381,7 @@ export async function removeDesktopMeshMember(memberFingerprint: string): Promis
   currentDesktopDomain()?.auth.revokeClientSession(`mesh:${key}`)
   resyncMeshPeers()
   await reconcileNodeHost().catch(() => {})
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 export function setDesktopMeshMemberSuspended(memberFingerprint: string, suspended: boolean): MeshDevicesSnapshot {
@@ -339,55 +409,67 @@ export function setDesktopMeshMemberSuspended(memberFingerprint: string, suspend
     }
   }
   resyncMeshPeers()
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 export function setDesktopMeshDisabledCapabilities(disabled: readonly string[]): MeshDevicesSnapshot {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = selectedMeshHome()
   writeMeshDisabledCapabilities(nodeHome, disabled)
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 export function setDesktopMeshMemberBlocks(memberFingerprint: string, blocked: readonly string[]): MeshDevicesSnapshot {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = selectedMeshHome()
   setMeshMemberBlocks(nodeHome, memberFingerprint, blocked)
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 export async function switchDesktopMeshProfile(meshId: string): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
   cancelActiveMeshAdmit()
-  const nodeHome = desktopMeshNodeHome()
+  const personal = keptPersonalMeshHome(desktopMeshNodeHome(), meshId)
+  selectedMeshId = meshId.toLowerCase()
+  if (personal) {
+    returnToPersonalMesh(personal)
+    await meshesChanged()
+    return selectedMeshView()
+  }
+  const nodeHome = managedMeshHome()
   switchMeshProfile(nodeHome, meshId)
   resyncMeshPeers(true)
   await reconcileNodeHost().catch(() => {})
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 export function forgetDesktopMeshProfile(meshId: string): MeshDevicesSnapshot {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const personal = keptPersonalMeshHome(desktopMeshNodeHome(), meshId)
+  if (personal) {
+    forgetPersonalMesh(personal)
+    return selectedMeshView()
+  }
+  const nodeHome = managedMeshHome()
   forgetMeshProfile(nodeHome, meshId)
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }
 
 async function openAdmitRoom(opts: {
   relayUrl: string
   kind?: 'phone' | 'desktop'
+  controller?: boolean
   onEvent: (event: MeshAdmitEvent) => void
 }): Promise<ReturnType<typeof openDesktopMeshAdmitRoom>> {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
-  if (!meshStatus(nodeHome).inMesh) {
-    createMesh(nodeHome, { name: localDesktopName(), kind: 'desktop' })
-  }
-  await ensureNodeHost().catch(() => {})
+  if (!inAnyMesh(desktopMeshNodeHome())) await createDesktopMesh()
+  else await ensureNodeHost().catch(() => {})
+  const nodeHome = selectedMeshHome()
   return openDesktopMeshAdmitRoom({
     nodeHome,
     relayUrl: opts.relayUrl,
     ...(opts.kind ? { kind: opts.kind } : {}),
+    ...(opts.controller === undefined ? {} : { controller: opts.controller }),
     ...(meshLanBridge ? {
       lanEndpoints: meshLanBridge.getLanEndpoints(),
       tailscaleEndpoints: meshLanBridge.getTailscaleEndpoints?.() ?? [],
@@ -416,12 +498,15 @@ export async function startDesktopMeshAdmit(opts: {
 export async function joinSshNodeToDesktopMesh(opts: {
   relayUrl: string
   connectionId: string
+  /** Personal mesh: the host's roles; it is only a worker unless chosen otherwise. */
+  roles?: MeshRoles
 }): Promise<MeshDevicesSnapshot> {
   let settle: { resolve: () => void; reject: (error: Error) => void } | null = null
   const admitted = new Promise<void>((resolve, reject) => { settle = { resolve, reject } })
   admitted.catch(() => {})
   const { invite } = await openAdmitRoom({
     relayUrl: opts.relayUrl,
+    ...(opts.roles ? { controller: opts.roles.controller } : {}),
     onEvent: (event) => {
       if (event.type === 'admitted') settle?.resolve()
       else settle?.reject(new Error(event.message || `join ${event.reason}`))
@@ -432,7 +517,7 @@ export async function joinSshNodeToDesktopMesh(opts: {
     const host = getEnvironmentHost()
     const name = host.connections.listKnown().find((k) => k.connectionId === opts.connectionId)?.label
     const result = await host.runOnSshNode(opts.connectionId, (node) =>
-      buildCliMeshJoinCommand(invite, { ...node, ...(name ? { name } : {}) }))
+      buildCliMeshJoinCommand(invite, { ...node, ...(name ? { name } : {}), ...(opts.roles ? { worker: opts.roles.worker } : {}) }))
     if (result.code !== 0) {
       const reply = extractJsonObject(result.stdout)
       const message = typeof reply?.message === 'string' ? reply.message : result.stderr.trim()
@@ -443,7 +528,11 @@ export async function joinSshNodeToDesktopMesh(opts: {
     cancelActiveMeshAdmit()
     throw error
   }
-  return readMeshDevicesView(desktopMeshNodeHome(), localDesktopName())
+  return selectedMeshView()
+}
+
+export function setDesktopMeshAdmitController(controller: boolean): void {
+  setActiveMeshAdmitController(controller)
 }
 
 export function cancelDesktopMeshAdmit(): void {
@@ -458,8 +547,7 @@ export function cancelDesktopMeshAdmit(): void {
 export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
   cancelActiveMeshAdmit()
-  const nodeHome = desktopMeshNodeHome()
-  const name = localDesktopName()
+  const nodeHome = managedMeshHome()
   const carry = new Set((input.carry ?? []).map((key) => String(key).toLowerCase()))
   const members = (meshStatus(nodeHome).members ?? []).filter((member) => carry.has(member.key))
   const notMoved: string[] = []
@@ -476,34 +564,36 @@ export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevices
     prepared = asked.done
     notMoved.push(...asked.failed)
   }
+  let joined: string | null = null
   const committed: string[] = []
   // A mesh this desktop is in is archived only once the join commits (`replaceMeshDocument`).
   await runDesktopMeshJoin({
     nodeHome,
-    localName: name,
+    localName: localDesktopName(),
     input,
     carried: [...prepared.values()].map((reply) => (reply as { request: never }).request),
     beforeApply: async ({ document, adminFingerprint }) => {
+      joined = document.meshId
       const ready = instructions.filter((instruction) => prepared.has(instruction.member))
       const moved = await moveMembers(members, ready, (instruction) => ({ step: 'commit', instruction, document, adminFingerprint }))
       committed.push(...moved.done.keys())
       notMoved.push(...moved.failed)
     },
   })
+  selectedMeshId = joined
   if (committed.length > 0) writeActiveMeshMeta(nodeHome, { brought: committed })
-  resyncMeshPeers(true)
-  await ensureNodeHost().catch(() => {})
-  return { ...readMeshDevicesView(nodeHome, name), ...(notMoved.length ? { notMoved } : {}) }
+  await meshesChanged()
+  return { ...selectedMeshView(), ...(notMoved.length ? { notMoved } : {}) }
 }
 
 export function handoverDesktopMesh(toFingerprint: string): MeshDevicesSnapshot {
   assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
+  const nodeHome = managedMeshHome()
   const key = String(toFingerprint ?? '').toLowerCase()
   const status = meshStatus(nodeHome)
   const target = status.members?.find((member) => member.key === key)
   if (!target) throw new Error('Member not found in mesh')
   if (!target.rosterKey) throw new Error('Target member must be an admin with a roster key')
   handoverMesh(nodeHome, { to: key, toRosterKey: target.rosterKey })
-  return readMeshDevicesView(nodeHome, localDesktopName())
+  return selectedMeshView()
 }

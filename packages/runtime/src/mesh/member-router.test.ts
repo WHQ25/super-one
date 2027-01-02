@@ -102,7 +102,7 @@ describe('member router creating a session from a draft this host keeps', () => 
 
     expect(await route.dispatch('env-node', 'session.create', create, ctx)).toEqual({ result: { sessionId: 's' } })
     expect(assertControl).toHaveBeenCalledWith('draft-1', 'paired-1', 'lease-1')
-    expect(rpc).toHaveBeenCalledWith('session.create', { projectId: 'p', sessionId: 's', harnessId: 'codex' }, 'env-node', expect.any(String), undefined)
+    expect(rpc).toHaveBeenCalledWith('session.create', { projectId: 'p', sessionId: 's', harnessId: 'codex' }, 'env-node', expect.any(String), undefined, undefined)
   })
 
   it('refuses the create when this host no longer holds the lease for the caller', async () => {
@@ -122,7 +122,7 @@ describe('member router creating a session from a draft this host keeps', () => 
     const plain = { projectId: 'p', sessionId: 's', harnessId: 'codex' }
 
     expect(await route.dispatch('env-node', 'session.create', plain, ctx)).toEqual({ result: { sessionId: 's' } })
-    expect(rpc).toHaveBeenCalledWith('session.create', plain, 'env-node', expect.any(String), undefined)
+    expect(rpc).toHaveBeenCalledWith('session.create', plain, 'env-node', expect.any(String), undefined, undefined)
   })
 })
 
@@ -145,7 +145,7 @@ describe('member router and the control lease of a session write', () => {
   ])('sends %s on without one, as the session host takes it', async (method, payload) => {
     const { rpc, route } = open()
     expect(await route.dispatch('env-node', method, payload, ctx)).toEqual({ result: { ok: true } })
-    expect(rpc).toHaveBeenCalledWith(method, payload, 'env-node', expect.any(String), undefined)
+    expect(rpc).toHaveBeenCalledWith(method, payload, 'env-node', expect.any(String), undefined, undefined)
   })
 
   it.each(['session.send', 'session.close', 'session.remove', 'session.patchSettings', 'session.interrupt'])('refuses %s without one', async (method) => {

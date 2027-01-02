@@ -6,8 +6,11 @@ import { resolveMeshDbPath } from './db-path'
 import {
   addMeshMember,
   enableMeshSetting,
+  installPersonalMesh,
+  mergeMeshDocument,
   replaceMeshDocument,
   readMeshDocument,
+  storeRosterKey,
   syncMeshRecords,
   type MeshRosterDocument,
   type MeshStatus,
@@ -56,7 +59,21 @@ export function signMeshJoin(privateKeyPem: string, body: MeshJoinBody): string 
   return signPayload(privateKeyPem, Buffer.from(meshJoinSigningBytes(body)))
 }
 
-export function acceptMeshJoin(nodeHome: string, signed: MeshJoinBody & { signature: string }): { status: MeshStatus; entry: MeshEntry } {
+/**
+ * Whether a device that joins a personal mesh controls the others, unless the
+ * person who adds it says otherwise. A node may be open to the internet, so
+ * it is only used by the others; a phone runs nothing, so it only controls.
+ */
+export function joinsAsController(kind: string, chosen?: boolean): boolean {
+  return kind === 'phone' || (chosen ?? kind !== 'node')
+}
+
+export function acceptMeshJoin(
+  nodeHome: string,
+  signed: MeshJoinBody & { signature: string },
+  /** Personal mesh: the role chosen for the device; absent takes the one its kind starts with. */
+  controller?: boolean,
+): { status: MeshStatus; entry: MeshEntry } {
   const { signature, ...rawBody } = signed
   const body = joinBodyFields(rawBody)
   if (!/^[A-Za-z0-9_-]{6,128}$/.test(body.code)) throw new Error('confirmation code is invalid')
@@ -74,17 +91,28 @@ export function acceptMeshJoin(nodeHome: string, signed: MeshJoinBody & { signat
     environmentId: body.environmentId,
     name: body.name,
     kind: body.kind,
+    controller: joinsAsController(body.kind, controller),
     ...(body.rosterKey ? { rosterKey: body.rosterKey } : {}),
     ...(body.routes ? { routes: body.routes } : {}),
   })
+  const epoch = status.members?.find((member) => member.key === fingerprint)?.epoch
   const entry = readMeshDocument(nodeHome)?.records.find(
-    (record): record is MeshEntry => record.typ === 'entry' && record.key.toLowerCase() === fingerprint,
+    (record): record is MeshEntry => record.typ === 'entry' && record.key.toLowerCase() === fingerprint && record.epoch === epoch,
   )
   if (!entry) throw new Error('entry was not recorded')
   return { status, entry }
 }
 
-export function applyAcceptedJoin(nodeHome: string, document: MeshRosterDocument, adminFingerprint: string): MeshStatus {
+/** Install the roster a join returned. A personal mesh goes online next to the others; a managed one takes the managed slot. */
+export function applyAcceptedJoin(
+  nodeHome: string,
+  document: MeshRosterDocument,
+  adminFingerprint: string,
+  options: { rosterPem?: string; worker?: boolean } = {},
+): MeshStatus {
+  if (mergeMeshDocument(document)?.type === 'personal') {
+    return installPersonalMesh(nodeHome, document, { worker: options.worker ?? true, ...(options.rosterPem ? { rosterPem: options.rosterPem } : {}) }).status
+  }
   const status = replaceMeshDocument(nodeHome, document)
   enableMeshSetting(nodeHome)
   const adminKey = adminFingerprint.toLowerCase()
@@ -97,7 +125,7 @@ export function applyAcceptedJoin(nodeHome: string, document: MeshRosterDocument
   } finally {
     db.close()
   }
-  return status
+  return options.rosterPem ? storeRosterKey(nodeHome, options.rosterPem) : status
 }
 
 export function learnMeshRecords(nodeHome: string, records: MeshRecord[]): MeshStatus {

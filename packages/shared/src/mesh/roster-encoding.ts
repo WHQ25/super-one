@@ -32,6 +32,12 @@ export interface MeshEntry extends MeshSigned {
   epoch: number
   rosterKey?: string
   routes?: MeshRouteHint[]
+  /** Personal mesh: whether the device controls the others. */
+  controller?: boolean
+  /** Personal mesh: the mesh's name, on its first entry. */
+  meshName?: string
+  /** Personal mesh: on an entry that takes the controller role away, as `MeshRemoval.keep`. */
+  keep?: string[]
 }
 
 export interface MeshRemoval extends MeshSigned {
@@ -68,6 +74,8 @@ export interface RosterMember {
   kind: string
   admin: boolean
   owner: boolean
+  /** Personal mesh: controls the other devices. Absent in a managed mesh, where grants decide. */
+  controller?: boolean
   epoch: number
   rosterKey?: string
   routes: MeshRouteHint[]
@@ -79,8 +87,23 @@ export interface RosterRejection {
   reason: string
 }
 
+/**
+ * Who decides what a member may do. `personal`: its signed role, the same
+ * for every device, and every controller desktop or phone manages the mesh.
+ * `managed`: each device's own grants, under one owner and its admins.
+ */
+export type MeshType = 'personal' | 'managed'
+/** Mesh types this version reads, named with a join request: an older version would be admitted and then refuse the roster. */
+export const MESH_TYPES: readonly MeshType[] = ['managed', 'personal']
+
+/** Managed meshes that exist keep working; creating one waits for the features of a company's mesh. */
+export const MANAGED_MESH_CREATION: boolean = false
+
 export interface MergedRoster {
   meshId: string
+  type: MeshType
+  /** Personal mesh: its name. */
+  name?: string
   members: RosterMember[]
   rosterHash: string
   frozen: boolean
@@ -207,6 +230,9 @@ export function validateMeshRecord(record: MeshRecord, meshId: string): string |
     if (typeof record.kind !== 'string' || !record.kind) return 'malformed'
     if (typeof record.admin !== 'boolean' || !Number.isInteger(record.epoch) || record.epoch < 1) return 'malformed'
     if (record.admin && !isHex64(record.rosterKey ?? '')) return 'malformed'
+    if (record.controller !== undefined && typeof record.controller !== 'boolean') return 'malformed'
+    if (record.meshName !== undefined && typeof record.meshName !== 'string') return 'malformed'
+    if (record.keep && (!Array.isArray(record.keep) || record.keep.some((item) => typeof item !== 'string'))) return 'malformed'
     if (record.rosterKey && record.rosterKey.toLowerCase() === record.publicKey.toLowerCase()) return 'malformed'
     if (record.routes && (!Array.isArray(record.routes) || record.routes.some((item) => !isRecord(item) || typeof item.url !== 'string'))) {
       return 'malformed'

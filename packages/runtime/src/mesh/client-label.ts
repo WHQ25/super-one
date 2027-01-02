@@ -1,5 +1,5 @@
 import type { AuthService } from '../server/auth-service'
-import { meshStatus } from './store'
+import { findMeshMember } from './store'
 
 /** A client session's name: its pairing label, or for a mesh member its roster name. */
 export function clientSessionLabel(
@@ -10,5 +10,5 @@ export function clientSessionLabel(
   const label = auth.listClientSessions().find((c) => c.clientSessionId === clientSessionId)?.label
   if (label) return label
   const fingerprint = auth.meshFingerprint(clientSessionId)
-  return fingerprint ? meshStatus(nodeHome).members?.find((member) => member.key === fingerprint)?.name ?? null : null
+  return fingerprint ? findMeshMember(nodeHome, (member) => member.key === fingerprint)?.member.name ?? null : null
 }

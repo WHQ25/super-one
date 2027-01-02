@@ -389,7 +389,7 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
                 throw new SecureChannelError('channel_protocol', 'mesh channel is off')
               }
               const expectedTo = channelOpts.mesh.expectedTo?.()
-              const expectedMeshId = channelOpts.mesh.expectedMeshId?.()
+              const expectedMeshId = channelOpts.mesh.expectedMeshId?.((msg as { meshId: string }).meshId)
               const mesh = acceptMeshClientHello({
                 hello: msg,
                 serverPrivateKey: channelOpts.mesh.serverPrivateKey(),
@@ -424,6 +424,7 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
               clearTimeout(setupTimer)
               activeSockets.set(ws, client)
               opts.onClientConnected?.(client.clientSessionId)
+              if (result.decision.meshId) client.meshId = result.decision.meshId
               rpc = createRpcHandler(wire, (code, reason) => ws.close(code, reason), client, route)
             } else {
               meshUnadmitted = result.decision.status

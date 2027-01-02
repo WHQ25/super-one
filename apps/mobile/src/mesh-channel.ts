@@ -26,25 +26,65 @@ export function mobileMeshVerifier(): MeshVerifier {
 export const PHONE_MESH_CHANNEL_KEY = 'phoneMeshChannel'
 
 /**
+ * What this phone keeps of each mesh it joined, the latest first. The latest
+ * is the stored record itself and the earlier ones are in its `others`, so a
+ * record from before a phone could be in several meshes reads the same.
+ */
+export function phoneMeshRecords(raw: string | null | undefined): Array<Record<string, unknown>> {
+  try {
+    const { others, ...latest } = JSON.parse(raw ?? '') as Record<string, unknown>
+    return [latest, ...(Array.isArray(others) ? others.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object') : [])]
+  } catch {
+    return []
+  }
+}
+
+/** What this phone keeps of one mesh. */
+export async function storedPhoneMesh(kv: Kv, meshId: string | undefined): Promise<Record<string, unknown> | undefined> {
+  return phoneMeshRecords(await kv.get(PHONE_MESH_CHANNEL_KEY)).find((record) => record.meshId === meshId)
+}
+
+function storedRecords(records: Array<Record<string, unknown>>): string {
+  const [latest, ...others] = records
+  return JSON.stringify({ ...latest, ...(others.length ? { others } : {}) })
+}
+
+/**
  * The mesh credential to dial `link` with, or null to stay on its pairing key.
  * A mesh link names its desktop by room; a pairing link by `pairingTargetId`.
  */
 export async function storedPhoneMeshCredential(kv: Kv, link: HostLink, pairingTargetId?: string): Promise<MeshChannelCredential | null> {
-  return phoneMeshCredentialFromStored(
+  const target = link.credential.keyId.startsWith('mesh:') ? link.roomId : pairingTargetId
+  const credentials = storedCredentials(
     await kv.get(PHONE_MESH_CHANNEL_KEY),
     experimentalMeshFromStored(await kv.get(EXPERIMENTAL_MESH_STORAGE_KEY)),
-    link.credential.keyId.startsWith('mesh:') ? link.roomId : pairingTargetId,
+    target,
   )
+  if (credentials.length < 2) return credentials[0] ?? null
+  // The desktop may have left one of the meshes, or the phone been removed from it: the next dial tries another.
+  const tried = unanswered.get(target ?? '') ?? new Set<string>()
+  unanswered.set(target ?? '', tried)
+  let next = credentials.find(({ meshId }) => !tried.has(meshId))
+  if (!next) {
+    tried.clear()
+    next = credentials[0]!
+  }
+  const { meshId } = next
+  tried.add(meshId)
+  // Being removed from one mesh does not end the connection while another is left.
+  return { ...next, verifyRemoval: () => false, onAccepted: () => { tried.delete(meshId) } }
 }
 
-export function phoneMeshCredentialFromStored(
-  raw: string | null | undefined,
-  enabled: boolean,
-  targetDesktopId?: string,
-): MeshChannelCredential | null {
-  if (!enabled || !raw) return null
+/** By desktop, the meshes whose last dial it has not accepted. */
+const unanswered = new Map<string, Set<string>>()
+
+/** A credential for each mesh this phone shares with the desktop, the latest joined first. */
+export function storedCredentials(raw: string | null | undefined, enabled: boolean, targetDesktopId?: string): MeshChannelCredential[] {
+  return enabled ? phoneMeshRecords(raw).flatMap((record) => credentialOfRecord(record, targetDesktopId) ?? []) : []
+}
+
+function credentialOfRecord(parsed: Record<string, unknown>, targetDesktopId?: string): MeshChannelCredential | null {
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>
     if (parsed.v !== 2 || typeof parsed.meshId !== 'string' || typeof parsed.to !== 'string') return null
     if (typeof parsed.serverPublicKey !== 'string' || typeof parsed.clientPrivateKey !== 'string') return null
     if (!Array.isArray(parsed.chain)) return null
@@ -96,10 +136,8 @@ export async function readStoredPhoneMeshKeyPair(
 ): Promise<{ secretKey: Uint8Array; publicKey: Uint8Array } | null> {
   try {
     const store = kv ?? (await import('./storage')).mobileKv
-    const raw = await store.get(PHONE_MESH_CHANNEL_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    if (parsed.v !== 2 || parsed.meshId !== meshId) return null
+    const parsed = await storedPhoneMesh(store, meshId)
+    if (parsed?.v !== 2) return null
     if (typeof parsed.clientPrivateKey !== 'string' || typeof parsed.publicKey !== 'string') return null
     const secretKey = hexToBytes(parsed.clientPrivateKey)
     const publicKey = hexToBytes(parsed.publicKey)
@@ -130,8 +168,8 @@ export async function readStoredPhoneRosterKeyPair(
 ): Promise<{ secretKey: Uint8Array; publicKey: Uint8Array } | null> {
   try {
     const store = kv ?? (await import('./storage')).mobileKv
-    const parsed = JSON.parse((await store.get(PHONE_MESH_CHANNEL_KEY)) ?? '') as Record<string, unknown>
-    if (parsed.meshId !== meshId || typeof parsed.rosterPrivateKey !== 'string' || typeof parsed.rosterPublicKey !== 'string') return null
+    const parsed = await storedPhoneMesh(store, meshId)
+    if (typeof parsed?.rosterPrivateKey !== 'string' || typeof parsed.rosterPublicKey !== 'string') return null
     return { secretKey: hexToBytes(parsed.rosterPrivateKey), publicKey: hexToBytes(parsed.rosterPublicKey) }
   } catch {
     return null
@@ -149,13 +187,12 @@ export async function addPhoneMeshTargets(
   kv?: Kv,
 ): Promise<void> {
   const store = kv ?? (await import('./storage')).mobileKv
-  const raw = await store.get(PHONE_MESH_CHANNEL_KEY)
-  if (!raw) return
-  const record = JSON.parse(raw) as Record<string, unknown>
-  if (record.meshId !== meshId) return
+  const records = phoneMeshRecords(await store.get(PHONE_MESH_CHANNEL_KEY))
+  const record = records.find((row) => row.meshId === meshId)
+  if (!record) return
   const targets = { ...((record.targets ?? {}) as Record<string, { to: string; serverPublicKey: string }>) }
   for (const desktop of desktops) targets[desktop.key] = { to: desktop.key, serverPublicKey: desktop.publicKey.toLowerCase() }
-  await store.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify({ ...record, targets }))
+  await store.set(PHONE_MESH_CHANNEL_KEY, storedRecords(records.map((row) => (row === record ? { ...row, targets } : row))))
 }
 
 export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promise<void> {
@@ -163,18 +200,9 @@ export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promi
   const generated = input.clientPrivateKey ? null : ed25519Key().keygen()
   const clientPrivateKey = input.clientPrivateKey ?? generated!.secretKey
   const publicKey = input.publicKey ?? generated?.publicKey
-  let existingTargets: Record<string, { to: string; serverPublicKey: string }> = {}
-  try {
-    const existingRaw = await store.get(PHONE_MESH_CHANNEL_KEY)
-    if (existingRaw) {
-      const prev = JSON.parse(existingRaw) as Record<string, unknown>
-      if (prev.meshId === input.meshId && prev.targets && typeof prev.targets === 'object') {
-        existingTargets = prev.targets as Record<string, { to: string; serverPublicKey: string }>
-      }
-    }
-  } catch {
-    // An unreadable or malformed record starts the join without earlier targets.
-  }
+  // An unreadable record starts the join without earlier targets or meshes.
+  const known = phoneMeshRecords(await store.get(PHONE_MESH_CHANNEL_KEY))
+  const existingTargets = (known.find((row) => row.meshId === input.meshId)?.targets ?? {}) as Record<string, { to: string; serverPublicKey: string }>
   const serverPublicKeyHex = bytesToHex(input.serverPublicKey)
   const record: Record<string, unknown> = {
     v: 2,
@@ -195,6 +223,6 @@ export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promi
     record.rosterPrivateKey = bytesToHex(input.rosterKeyPair.secretKey)
     record.rosterPublicKey = bytesToHex(input.rosterKeyPair.publicKey)
   }
-  await store.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify(record))
+  await store.set(PHONE_MESH_CHANNEL_KEY, storedRecords([record, ...known.filter((row) => row.meshId !== input.meshId)]))
   await store.set(EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshStoredValue(true))
 }

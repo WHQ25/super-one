@@ -1,4 +1,5 @@
 import { createConnectionRpc, createFramedWire, type AuthenticatedClient, type RpcContext } from '@superone/runtime/server'
+import { meshHomeById } from '@superone/runtime/mesh/store'
 import { ADMIN_PAIRING_SCOPES } from '@superone/shared/environment'
 import log from '../logger'
 import type { DesktopDomain } from './desktop-domain'
@@ -9,6 +10,8 @@ export interface PhoneLink {
   deviceId: string
   /** The pairing's key id; the actor's fingerprint. */
   keyId: string
+  /** The mesh a member connected in. */
+  meshId?: string
   transport: 'lan' | 'relay'
   /** Seal one protocol frame for this link's channel and send it. */
   write(frame: Uint8Array): void
@@ -23,7 +26,7 @@ export interface PhoneConnection {
   close(): void
 }
 
-export function phoneClient(link: Pick<PhoneLink, 'deviceId' | 'keyId'>): AuthenticatedClient {
+export function phoneClient(link: Pick<PhoneLink, 'deviceId' | 'keyId' | 'meshId'>): AuthenticatedClient {
   if (link.keyId.startsWith('mesh:')) {
     const fingerprint = link.keyId.slice('mesh:'.length)
     return {
@@ -34,6 +37,7 @@ export function phoneClient(link: Pick<PhoneLink, 'deviceId' | 'keyId'>): Authen
       mesh: true,
       meshFingerprint: fingerprint,
       meshKind: 'phone',
+      ...(link.meshId ? { meshId: link.meshId } : {}),
       hostActionConsumer: false,
     }
   }
@@ -71,7 +75,9 @@ export function openPhoneConnection(domain: DesktopDomain, link: PhoneLink): Pho
     isRevoked: () => {
       if (!client.mesh || !client.meshFingerprint) return false
       if (!domain.experimentalMeshEnabled()) return true
-      const hold = domain.auth.meshSessionHold(client.meshFingerprint)
+      const home = meshHomeById(domain.nodeHome, client.meshId)
+      if (!home) return true
+      const hold = domain.auth.meshSessionHold(client.meshFingerprint, home)
       return hold?.suspended === true || hold?.paused === true
     },
     close: link.close,

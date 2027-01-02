@@ -1,6 +1,6 @@
 import { ed25519Key, readPairQr, type Kv } from '@superone/relay-client'
 import { bytesToBase64Url, hexToBytes, meshSigningBytes } from '@superone/shared/mesh'
-import { PHONE_MESH_CHANNEL_KEY } from './mesh-channel'
+import { storedPhoneMesh } from './mesh-channel'
 
 /**
  * An admin phone has a desktop of its mesh join another mesh on its behalf.
@@ -35,7 +35,7 @@ export interface RosterMemberView {
   rosterKey?: string
 }
 
-/** This phone's keys in its mesh, from the secure store. */
+/** This phone's keys in one of its meshes, from the secure store. */
 export interface PhoneMeshKeys {
   meshId: string
   publicKey: string
@@ -43,10 +43,10 @@ export interface PhoneMeshKeys {
   rosterPublicKey: string
 }
 
-export async function readPhoneMeshKeys(kv: Kv): Promise<PhoneMeshKeys | null> {
+export async function readPhoneMeshKeys(kv: Kv, meshId: string | undefined): Promise<PhoneMeshKeys | null> {
   try {
-    const parsed = JSON.parse((await kv.get(PHONE_MESH_CHANNEL_KEY)) ?? '') as Record<string, unknown>
-    if (typeof parsed.meshId !== 'string' || typeof parsed.publicKey !== 'string') return null
+    const parsed = await storedPhoneMesh(kv, meshId)
+    if (!parsed || typeof parsed.meshId !== 'string' || typeof parsed.publicKey !== 'string') return null
     if (typeof parsed.rosterPrivateKey !== 'string' || typeof parsed.rosterPublicKey !== 'string') return null
     const rosterSecretKey = hexToBytes(parsed.rosterPrivateKey)
     if (rosterSecretKey?.length !== 32) return null

@@ -1,6 +1,6 @@
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
 import { MeshDesktopInspector } from './MeshDesktopInspector'
-import type { MeshNodeInspectorActions } from './MeshInspectorShared'
+import type { ControlSwitch, MeshNodeInspectorActions } from './MeshInspectorShared'
 import { MeshPhoneInspector } from './MeshPhoneInspector'
 import { MeshRemoteNodeInspector } from './MeshRemoteNodeInspector'
 import { resolveDeviceCategory, type MeshTreeNode } from './mesh-tree-model'
@@ -10,7 +10,7 @@ export type { MeshNodeInspectorActions }
 export function MeshNodeInspector(props: {
   node: MeshTreeNode
   mesh: MeshDevicesSnapshot
-  controlAllowed: boolean
+  controlSwitch: ControlSwitch
   localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
@@ -23,7 +23,7 @@ export function MeshNodeInspector(props: {
         node={props.node}
         mesh={props.mesh}
         localHarnessIds={props.localHarnessIds}
-        controlAllowed={props.controlAllowed}
+        controlSwitch={props.controlSwitch}
         busy={props.busy}
         actions={props.actions}
       />
@@ -47,7 +47,7 @@ export function MeshNodeInspector(props: {
       node={props.node}
       mesh={props.mesh}
       localHarnessIds={props.localHarnessIds}
-      controlAllowed={props.controlAllowed}
+      controlSwitch={props.controlSwitch}
       busy={props.busy}
       actions={props.actions}
     />

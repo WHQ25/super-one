@@ -56,6 +56,8 @@ import { logGitFailure, logSlowGit } from './git/git-diagnostics'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { deferredPhoneConnection } from './node-host/deferred-phone-connection'
 import type { PhoneConnection, PhoneLink } from './node-host/phone-endpoint'
+import { inPersonalMesh, meshHomeById } from '@superone/runtime/mesh/store'
+import { isMeshRoles } from '@superone/shared/mesh/devices-view'
 import { meshActiveDomain } from './node-host/mesh-domain-ref'
 import { activateWorktree, assignBranch, getCheckedOutBranches, getHandoffPreview, getWorktreeInfo, gitErrorMessage, handoffToLocal } from './git/worktree-ops'
 import { invalidateLocalGitReads, mainCheckoutOfLinkedWorktree } from './git/git-read-cache'
@@ -1619,10 +1621,13 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   setLegacyScheduleCancellation(sessionId => scheduledSendService.clear(sessionId))
   const environmentHost = getEnvironmentHost()
   nodeOwnsSchedules = connectionId => environmentHost.servesScheduledSends(connectionId)
-  phoneRpcRouter ??= createMemberRpcRouter((environmentId, caller) => environmentHost.phoneRouteTarget(environmentId, caller), {
+  phoneRpcRouter ??= createMemberRpcRouter((environmentId, caller, home) => environmentHost.phoneRouteTarget(environmentId, caller, home), {
     changed: (resource, lease) => environmentHost.publishPhoneControl(resource, lease,
       lease?.delegate?.startsWith('phone:') ? { kind: 'phone', label: phoneLabel(lease.delegate.slice('phone:'.length)) } : null),
-    meshHome: () => meshActiveDomain()?.nodeHome ?? null,
+    meshHome: (meshId) => {
+      const domain = meshActiveDomain()
+      return domain ? meshHomeById(domain.nodeHome, meshId) : null
+    },
     pairedClients: true,
     drafts: localDraftStore(),
   })
@@ -1673,12 +1678,14 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
     if (readAppSettings().experimentalMeshEnabled !== true) return null
     return domain.identity.publicKeyFingerprint
   }
+  remoteCallbacks.inPersonalMesh = () => readAppSettings().experimentalMeshEnabled === true && inPersonalMesh(domain.nodeHome)
   const { configureMeshLanBridge } = await import('./node-host/desktop-mesh-ipc')
   const { decryptPayload, encryptPayload } = await import('@superone/relay-client')
   configureMeshLanBridge({
     getLanEndpoints: () => remoteControlService.getLanEndpoints(),
     getTailscaleEndpoints: () => remoteControlService.getTailscaleEndpoints(),
-    onMeshChanged: () => { void remoteControlService.refreshMeshLanAdvertiser() },
+    onMeshChanged: () => remoteControlService.meshesChanged(),
+    connectedPhones: () => remoteControlService.connectedPhoneKeys(),
     registerLanPair: (channelId, tempKeyHex, onFrame) => {
       const key = Buffer.from(tempKeyHex, 'hex')
       remoteControlService.setLanPairHandler((ws, incomingChannel) => {
@@ -1711,7 +1718,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
       return () => remoteControlService.setLanPairHandler(null)
     },
   })
-  void remoteControlService.refreshMeshLanAdvertiser()
+  void remoteControlService.meshesChanged()
   const { openPhoneConnection } = await import('./node-host/phone-endpoint')
   nativePhoneOpen = link => openPhoneConnection(domain, link)
   await apply(settings, sessionManager, {
@@ -5428,8 +5435,16 @@ function registerIpcHandlers(): void {
   })
   ipcMain.handle(AgentIpcChannels.MESH_DEVICES_VIEW, async () =>
     (await import('./node-host/desktop-mesh-ipc')).getDesktopMeshDevicesView())
-  ipcMain.handle(AgentIpcChannels.MESH_CREATE, async () =>
-    (await import('./node-host/desktop-mesh-ipc')).createDesktopMesh())
+  ipcMain.handle(AgentIpcChannels.MESH_CREATE, async (_e, name: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).createDesktopMesh(typeof name === 'string' ? name : undefined))
+  ipcMain.handle(AgentIpcChannels.MESH_SELECT, async (_e, meshId: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).selectDesktopMesh(String(meshId ?? '')))
+  ipcMain.handle(AgentIpcChannels.MESH_SET_MEMBER_CONTROLLER, async (_e, fingerprint: unknown, controller: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshMemberController(String(fingerprint ?? ''), controller === true))
+  ipcMain.handle(AgentIpcChannels.MESH_SET_WORKER, async (_e, worker: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshWorker(worker === true))
+  ipcMain.handle(AgentIpcChannels.MESH_SET_ADMIT_CONTROLLER, async (_e, controller: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshAdmitController(controller === true))
   ipcMain.handle(AgentIpcChannels.MESH_LEAVE, async (_e, mode: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).leaveDesktopMesh(mode === 'with-brought' ? 'with-brought' : 'alone'))
   ipcMain.handle(AgentIpcChannels.MESH_LEAVE_PREVIEW, async () =>
@@ -5464,10 +5479,11 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).cancelDesktopMeshAdmit())
   ipcMain.handle(AgentIpcChannels.MESH_JOIN, async (_e, input: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).joinDesktopMesh(input as never))
-  ipcMain.handle(AgentIpcChannels.MESH_JOIN_SSH_NODE, async (_e, connectionId: unknown) =>
+  ipcMain.handle(AgentIpcChannels.MESH_JOIN_SSH_NODE, async (_e, connectionId: unknown, roles: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).joinSshNodeToDesktopMesh({
       relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
       connectionId: String(connectionId ?? ''),
+      ...(isMeshRoles(roles) ? { roles } : {}),
     }))
   ipcMain.handle(AgentIpcChannels.MESH_HANDOVER, async (_e, toFingerprint: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).handoverDesktopMesh(String(toFingerprint ?? '')))
@@ -5777,11 +5793,12 @@ function registerIpcHandlers(): void {
       : { ...config, channelScheme: REMOTE_CHANNEL_SCHEME }
     writeFileSync(getRemoteConfigPath(), JSON.stringify(next))
     await ensurePhoneDomain()
-    remoteControlService.start(next)
-    // Allow Control covers desktops that run tasks here too.
+    // Allow Control covers paired desktops that run tasks here too.
     if (nodeHostLoaded) {
-      void import('./node-host/node-host-controller').then(({ setNodeHostAccessAllowed }) => setNodeHostAccessAllowed(next.enabled))
+      const { setNodeHostAccessAllowed } = await import('./node-host/node-host-controller')
+      setNodeHostAccessAllowed(next.enabled)
     }
+    void remoteControlService.start(next)
   })
   ipcMain.handle(AgentIpcChannels.REMOTE_LIST_PAIRED, (): PairedDevice[] => {
     const online = remoteControlService.getOnlineDevices()

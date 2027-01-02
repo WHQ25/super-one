@@ -2,7 +2,8 @@ import type { ClaimHostActionResult } from '@superone/shared/environment'
 import { capabilityOfTool } from '@superone/shared/environment/capability-registry'
 import { recordCapabilityActivity } from '@superone/runtime/mesh/grants'
 import { effectiveCapabilityGrants } from '@superone/runtime/mesh/local-limits'
-import { meshStatus } from '@superone/runtime/mesh/store'
+import { meshGrantingMost } from '@superone/runtime/mesh/online-meshes'
+import { findMeshMember, inAnyMesh } from '@superone/runtime/mesh/store'
 import { invocationDigest, runMemberTool } from '@superone/runtime/mesh/target'
 import log from '../logger'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
@@ -26,25 +27,26 @@ export async function checkLocalMeshPeerGrants(
   const domain = getActiveMeshDomain()
   if (!domain || !domain.experimentalMeshEnabled()) return refused('this device takes no calls from mesh members')
   let peerKey: string
+  let home: string
   let decision: ReturnType<typeof runMemberTool>
   let reported: readonly string[] = []
   try {
-    const status = meshStatus(domain.nodeHome)
-    if (!status.inMesh) return refused('this device is in no mesh')
+    if (!inAnyMesh(domain.nodeHome)) return refused('this device is in no mesh')
     const { getEnvironmentHost } = await import('./environment-host')
     const host = getEnvironmentHost()
     const envId = host.environmentIdOf(connectionId)
-    const peer = envId ? status.members?.find((member) => member.environmentId === envId) : undefined
-    if (!peer) return refused('the caller is no member of this mesh')
-    peerKey = peer.key
+    const found = envId ? meshGrantingMost(domain.nodeHome, (member) => member.environmentId === envId) : null
+    if (!found) return refused('the caller is no member of this mesh')
+    peerKey = found.member.key
+    home = found.home
     // What the action is, as it was received: a later claim of this id is taken only for the same action.
     const named = host.claimMemberInvocation(peerKey, claimed.actionId, invocationDigest(claimed))
     reported = named?.reported ?? []
     decision = runMemberTool({
       tool: claimed.toolName,
-      grants: effectiveCapabilityGrants(domain.nodeHome, peerKey),
+      grants: effectiveCapabilityGrants(home, peerKey),
       named,
-      grantsOf: (member) => effectiveCapabilityGrants(domain.nodeHome, member),
+      grantsOf: (member) => effectiveCapabilityGrants(home, member),
     })
   } catch (err) {
     log.warn('[host-action] mesh grant check failed; refusing', err)
@@ -54,7 +56,7 @@ export async function checkLocalMeshPeerGrants(
     // Run because another member asked: that member is the caller this desktop answers to, and the session
     // host is who it says asked first.
     const via = decision.ok ? decision.via : null
-    recordCapabilityActivity(domain.nodeHome, {
+    recordCapabilityActivity(home, {
       directCaller: via ?? peerKey,
       reported: via ? reported : [peerKey],
       capability: capabilityOfTool(claimed.toolName) ?? claimed.toolName,
@@ -75,7 +77,7 @@ export async function forgetMeshNamedAction(claimed: ClaimHostActionResult, conn
     const { getEnvironmentHost } = await import('./environment-host')
     const host = getEnvironmentHost()
     const envId = host.environmentIdOf(connectionId)
-    const peer = envId ? meshStatus(domain.nodeHome).members?.find((member) => member.environmentId === envId) : undefined
+    const peer = envId ? findMeshMember(domain.nodeHome, (member) => member.environmentId === envId)?.member : undefined
     if (peer) host.forgetMemberInvocation(peer.key, claimed.actionId)
   } catch {
     // Kept until it expires.

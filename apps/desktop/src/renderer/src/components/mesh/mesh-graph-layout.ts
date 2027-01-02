@@ -83,7 +83,15 @@ function edgeKindOf(child: MeshTreeNode): MeshGraphEdgeKind {
   return child.online ? 'legacy-online' : 'legacy-offline'
 }
 
+/** Arrows drawn on a device's line. In a personal mesh, two devices that control each other have none. */
+export function drawnControlArrows(child: MeshTreeNode): { arrowFrom: boolean; arrowTo: boolean } {
+  const arrows = edgeControlArrows(child)
+  return child.control && arrows.arrowFrom && arrows.arrowTo ? { arrowFrom: false, arrowTo: false } : arrows
+}
+
+/** `arrowFrom`: the device may use this one. `arrowTo`: this one may use the device. */
 export function edgeControlArrows(child: MeshTreeNode): { arrowFrom: boolean; arrowTo: boolean } {
+  if (child.control) return { arrowFrom: child.control.ofSelf, arrowTo: child.control.bySelf }
   const arrowFrom =
     child.grants.length > 0 ||
     child.nodeKind === 'legacy-phone' ||
@@ -207,7 +215,7 @@ interface PendingNode {
 function computeRadialLayout(tree: ReachableDeviceTree): RadialGraphLayout {
   const direct = tree.root.children
   if (tree.totalReachableCount > TOPO_AUTO_THRESHOLD && direct.length > 0) {
-    return computePlanetMoonLayout(tree, edgeKindOf, edgeControlArrows, buildEdgePath, computeBounds)
+    return computePlanetMoonLayout(tree, edgeKindOf, drawnControlArrows, buildEdgePath, computeBounds)
   }
 
   const rootPlaced: PositionedGraphNode = {
@@ -385,7 +393,7 @@ function computeRadialLayout(tree: ReachableDeviceTree): RadialGraphLayout {
     const parent = placedById.get(item.parentId)
     if (!parent) continue
     const { pathD, midX, midY } = buildEdgePath(parent.x, parent.y, item.x, item.y, parent.ring === 0)
-    const { arrowFrom, arrowTo } = edgeControlArrows(item.node)
+    const { arrowFrom, arrowTo } = drawnControlArrows(item.node)
     edges.push({
       id: `${parent.node.id}->${item.node.id}`,
       fromId: parent.node.id,

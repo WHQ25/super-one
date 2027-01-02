@@ -17,7 +17,7 @@ import { verifyPayload } from '@superone/runtime/crypto/crypto-util'
 import { cancelCodexAccountLoginForClient } from '@superone/runtime/server/rpc-codex'
 import type { NodeHostController, NodeHostControllerPath, NodeHostPairingToken } from '@superone/shared/agent-types'
 import { networkAddressScope } from '@superone/shared/private-network-address'
-import { createMeshChannelAccept, meshStatus, pemFromRawPublicKey, syncMeshRecords } from '@superone/runtime/mesh'
+import { createMeshChannelAccept, inAnyMesh } from '@superone/runtime/mesh'
 import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
 import { noteDesktopMeshConsumer } from './desktop-mesh-targets'
 import type { DesktopDomain } from './desktop-domain'
@@ -118,7 +118,7 @@ export class DesktopNodeHost {
         ? domain.openMemberRoute(client)
         : undefined,
       memberTunnel: client => client.mesh === true && client.meshKind === 'desktop' && client.meshFingerprint
-        ? domain.memberTunnel(client.meshFingerprint)
+        ? domain.memberTunnel(client.meshFingerprint, client.meshId)
         : undefined,
       // A paired controller already runs terminals here; see DESKTOP_NODE_CAPABILITIES.
       loopbackTunnel: { enabled: () => true },
@@ -128,21 +128,8 @@ export class DesktopNodeHost {
           nodeHome: domain.nodeHome,
           privateKeyPem: identity.privateKeyPem,
           enabled: () => domain.experimentalMeshEnabled(),
-          hold: (fingerprint) => auth.meshSessionHold(fingerprint),
-          onClientRoster: (roster) => {
-            if (Array.isArray(roster)) syncMeshRecords(domain.nodeHome, roster as never)
-          },
-          onAccepted: (decision) => {
-            if (!decision.fingerprint) return
-            const member = meshStatus(domain.nodeHome).members?.find((row) => row.key === decision.fingerprint)
-            if (!member) return
-            const raw = Buffer.from(member.publicKey, 'hex')
-            auth.upsertMeshSession({
-              fingerprint: decision.fingerprint,
-              publicKeyPem: pemFromRawPublicKey(raw),
-              kind: member.kind,
-            })
-          },
+          hold: (fingerprint, home) => auth.meshSessionHold(fingerprint, home),
+          sessions: auth,
         }),
       },
       ...(listen.allowRemoteAddress ? { allowRemoteAddress: listen.allowRemoteAddress } : {}),
@@ -178,7 +165,7 @@ export class DesktopNodeHost {
         })
       : null
     relay?.start()
-    const meshOwnerInfo = listen.relayUrl && domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh
+    const meshOwnerInfo = listen.relayUrl && domain.experimentalMeshEnabled() && inAnyMesh(domain.nodeHome)
       ? createMeshRelayOwner(identity)
       : null
     const meshRelay = listen.relayUrl && meshOwnerInfo
@@ -278,11 +265,6 @@ export class DesktopNodeHost {
     return this.auth.setClientSessionSuspended(id, !enabled)
   }
 
-  /** The master switch: off turns every controller away; each keeps its own switch. */
-  setAccessAllowed(allowed: boolean): void {
-    this.auth.setAccessPaused(!allowed)
-  }
-
   /** Unpair a controller and close its connections. */
   removeController(id: string): boolean {
     return this.auth.revokeClientSession(id)
@@ -294,7 +276,7 @@ export class DesktopNodeHost {
   }
 
   syncMeshRelay(): void {
-    const meshOwnerInfo = this.listen.relayUrl && this.domain.experimentalMeshEnabled() && meshStatus(this.domain.nodeHome).inMesh
+    const meshOwnerInfo = this.listen.relayUrl && this.domain.experimentalMeshEnabled() && inAnyMesh(this.domain.nodeHome)
       ? createMeshRelayOwner(this.identity)
       : null
     if (!meshOwnerInfo) {

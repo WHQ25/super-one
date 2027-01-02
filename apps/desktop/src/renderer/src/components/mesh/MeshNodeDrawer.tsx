@@ -13,17 +13,20 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
 import { MeshDeviceIcon } from './MeshDeviceIcon'
 import { MeshNodeActionsMenu } from './MeshNodeActionsMenu'
+import type { ControlSwitch } from './MeshInspectorShared'
 import { MeshNodeInspector, type MeshNodeInspectorActions } from './MeshNodeInspector'
+import { MeshPersonalInspector } from './MeshPersonalInspector'
 import { resolveDeviceCategory, type MeshTreeNode } from './mesh-tree-model'
 
 export function MeshNodeDrawer(props: {
   node: MeshTreeNode | null
   mesh: MeshDevicesSnapshot
-  controlAllowed: boolean
   /** Harnesses on this desktop, offered when a grant narrows Agent. */
   localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
+  selfName: string
+  controlSwitch: ControlSwitch
   onReconnect: (key: string) => void
   onClose: () => void
 }) {
@@ -52,7 +55,7 @@ export function MeshNodeDrawer(props: {
 
   const status = node.nodeKind === 'self' ? null : nodeStatusLabel(node, t)
   const route = node.nodeKind === 'self' || !node.routePath ? null : t(`settings.environments.path.${node.routePath}`)
-  const via = node.nodeKind === 'mesh-passed-on' && node.viaName ? t('settings.remote.mesh.viaDevice', { name: node.viaName }) : null
+  const via = (node.nodeKind === 'mesh-passed-on' || node.roles) && node.viaName ? t('settings.remote.mesh.viaDevice', { name: node.viaName }) : null
 
   return (
     <aside
@@ -84,7 +87,7 @@ export function MeshNodeDrawer(props: {
                   {t('settings.remote.mesh.ownerBadge')}
                 </Badge>
               )}
-              {!node.owner && node.admin && (
+              {!node.owner && !node.roles && node.admin && (
                 <Badge variant="outline" className="h-4 gap-0.5 px-1.5 text-[10px]">
                   <Shield className="size-2.5" />
                   {t('settings.remote.mesh.adminBadge')}
@@ -119,15 +122,25 @@ export function MeshNodeDrawer(props: {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 [scrollbar-gutter:stable]">
-        <MeshNodeInspector
+        {node.roles ? (
+          <MeshPersonalInspector
+            key={node.id}
+            node={node}
+            mesh={props.mesh}
+            selfName={props.selfName}
+            localHarnessIds={props.localHarnessIds}
+            busy={props.busy}
+            actions={props.actions}
+          />
+        ) : <MeshNodeInspector
           key={node.id}
           node={node}
           localHarnessIds={props.localHarnessIds}
           mesh={props.mesh}
-          controlAllowed={props.controlAllowed}
+          controlSwitch={props.controlSwitch}
           busy={props.busy}
           actions={props.actions}
-        />
+        />}
       </div>
     </aside>
   )

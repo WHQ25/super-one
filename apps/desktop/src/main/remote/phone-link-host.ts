@@ -50,6 +50,8 @@ export type PhoneKey = {
   secretHex: string
   /** False while this desktop keeps the phone out without unpairing it. */
   enabled: boolean
+  /** The mesh a member connected in. */
+  meshId?: string
 }
 export type ResolvePhoneKey = (keyId: string) => PhoneKey | null
 
@@ -79,7 +81,7 @@ export function phoneAllowed(resolve: ResolvePhoneKey, device: PhoneKey): boolea
  */
 export function channelDeviceAllowed(resolve: ResolvePhoneKey, device: PhoneKey, mesh?: PhoneMeshAccept): boolean {
   const fingerprint = device.keyId.startsWith('mesh:') ? device.keyId.slice('mesh:'.length) : null
-  if (fingerprint) return mesh?.enabled() === true && mesh.admits?.(fingerprint) === true && device.enabled
+  if (fingerprint) return mesh?.enabled() === true && mesh.admits?.(fingerprint, device.meshId) === true && device.enabled
   return stillPaired(resolve, device) && phoneAllowed(resolve, device)
 }
 
@@ -97,10 +99,10 @@ export interface PhoneMeshAccept {
   enabled(): boolean
   serverPrivateKey(): Uint8Array
   expectedTo?(): string | undefined
-  expectedMeshId?(): string | undefined
+  expectedMeshId?(asked?: string): string | undefined
   seenNonce?(nonceHex: string): boolean
   decide(proof: { chain: unknown[]; sig: string; clientMessage: Uint8Array; meshId?: string; to?: string }): MeshClientDecision
-  admits?(fingerprint: string): boolean
+  admits?(fingerprint: string, meshId?: string): boolean
   onAccepted?(decision: MeshClientDecision): void
   onClientRoster?(roster: unknown[]): void
 }
@@ -128,7 +130,8 @@ export class PhoneHandshake {
       if (!this.mesh?.enabled()) return { kind: 'failed', reason: 'mesh channel is off' }
       try {
         const expectedTo = this.mesh.expectedTo?.()
-        const expectedMeshId = this.mesh.expectedMeshId?.()
+        const asked = (msg as { meshId?: unknown }).meshId
+        const expectedMeshId = this.mesh.expectedMeshId?.(typeof asked === 'string' ? asked : undefined)
         const accepted = acceptMeshClientHello({
           hello: msg,
           serverPrivateKey: this.mesh.serverPrivateKey(),
@@ -178,6 +181,7 @@ export class PhoneHandshake {
             deviceName: result.decision.name || 'Mesh member',
             secretHex: '',
             enabled: result.decision.status === 'ok',
+            ...(result.decision.meshId ? { meshId: result.decision.meshId } : {}),
           },
         }
       } catch (err) {

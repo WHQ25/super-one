@@ -5,6 +5,7 @@ import { networkAddressScope } from '@superone/shared/private-network-address'
 import { loadOrCreateIdentity } from '../server/identity'
 import { notifyMeshOffersChanged } from './grant-watch'
 import { nodeMeshVerifier, signMeshRecord } from './sign'
+import { isPersonalMeshHome, onlineMeshHomes, readPersonalMeshSettings } from './homes'
 import { meshStatus } from './store'
 
 /**
@@ -33,6 +34,8 @@ export interface MeshRouteHints {
   issuer: string
   issuedAt: number
   routes: MeshRouteAddress[]
+  /** Personal mesh: whether the controllers may use the member. Only told; the member itself decides on every call. */
+  worker?: boolean
   sig: string
 }
 
@@ -119,7 +122,13 @@ function readHints(value: unknown): MeshRouteHints | null {
     if (!route || canonicalJson(route) !== canonicalJson(item)) return null
     routes.push(route)
   }
-  return { typ: 'routes', meshId: raw.meshId, issuer: raw.issuer, issuedAt: raw.issuedAt, routes, sig: raw.sig }
+  if (raw.worker !== undefined && typeof raw.worker !== 'boolean') return null
+  return { typ: 'routes', meshId: raw.meshId, issuer: raw.issuer, issuedAt: raw.issuedAt, routes, ...(raw.worker === undefined ? {} : { worker: raw.worker }), sig: raw.sig }
+}
+
+/** Whether two hints of one member say the same, their dates apart. */
+function sameHints(left: Pick<MeshRouteHints, 'routes' | 'worker'>, right: Pick<MeshRouteHints, 'routes' | 'worker'>): boolean {
+  return left.worker === right.worker && canonicalJson(left.routes) === canonicalJson(right.routes)
 }
 
 /**
@@ -152,8 +161,8 @@ export function acceptMeshRouteHints(nodeHome: string, from: string, value: unkn
     if (current && current.issuedAt >= hints.issuedAt) continue
     if (!verifier.verify(publicKey, meshSigningBytes(hints), signature)) continue
     known.set(hints.issuer, hints)
-    // The same addresses under a newer date are nothing to tell anyone.
-    if (current && canonicalJson(current.routes) === canonicalJson(hints.routes)) continue
+    // The same under a newer date is nothing to tell anyone.
+    if (current && sameHints(current, hints)) continue
     const last = announced.at.get(hints.issuer)
     if (last !== undefined && now - last < HINT_ANNOUNCE_MS) {
       announced.waiting.add(hints.issuer)
@@ -201,13 +210,14 @@ export function publishMeshRouteHints(nodeHome: string, routes: readonly MeshRou
     .slice(0, MAX_ROUTES)
   const known = hintsOf(nodeHome)
   const current = known.get(identity.publicKeyFingerprint)
-  if (current ? current.meshId === status.meshId && canonicalJson(current.routes) === canonicalJson(own) : own.length === 0) return false
+  const said = { routes: own, ...(isPersonalMeshHome(nodeHome) ? { worker: readPersonalMeshSettings(nodeHome).worker } : {}) }
+  if (current ? current.meshId === status.meshId && sameHints(current, said) : own.length === 0 && said.worker === undefined) return false
   known.set(identity.publicKeyFingerprint, signMeshRecord(identity.privateKeyPem, {
     typ: 'routes' as const,
     meshId: status.meshId,
     issuer: identity.publicKeyFingerprint,
     issuedAt: Math.max(Date.now(), (current?.issuedAt ?? 0) + 1),
-    routes: own,
+    ...said,
   }))
   notifyMeshOffersChanged(nodeHome)
   return true
@@ -237,6 +247,16 @@ export function exchangeMeshRouteHints(nodeHome: string, memberKey: string, valu
 /** The addresses a member says it can be reached at; none when it has said nothing. */
 export function meshRouteAddressesOf(nodeHome: string, memberKey: string): MeshRouteAddress[] {
   return hintsOf(nodeHome).get(memberKey.toLowerCase())?.routes ?? []
+}
+
+/** Whether a member of a personal mesh says the controllers may use it; undefined when it has said nothing since this device started. */
+export function meshMemberIsWorker(home: string, memberKey: string): boolean | undefined {
+  return hintsOf(home).get(memberKey.toLowerCase())?.worker
+}
+
+/** Say this device's role again, at the addresses it named last. */
+export function republishMeshRouteHints(home: string): void {
+  publishMeshRouteHints(home, meshRouteAddressesOf(home, loadOrCreateIdentity(home).publicKeyFingerprint))
 }
 
 /** When this device last signed its own hints; 0 when it has published none. */
@@ -269,7 +289,7 @@ export function listenerMeshRoutes(bindHost: string, port: number, interfaces = 
 }
 
 /**
- * Keep this device's own hints in step with where it listens: read now and
+ * Keep this device's own hints, in every mesh it is in, in step with where it listens: read now and
  * on every interval, since an interface comes and goes without telling.
  * Stopping, or the mesh setting going off, publishes that it names none.
  */
@@ -279,11 +299,19 @@ export function keepMeshRouteHints(opts: {
   routes: () => MeshRouteAddress[]
   intervalMs?: number
 }): { refresh(): void; stop(): void } {
-  const publish = (routes: () => MeshRouteAddress[]) => {
+  const publish = (read: () => MeshRouteAddress[]) => {
+    let routes: MeshRouteAddress[] = []
     try {
-      publishMeshRouteHints(opts.nodeHome, opts.enabled() ? routes() : [])
+      if (opts.enabled()) routes = read()
     } catch {
-      // unreadable mesh state: nothing to publish to
+      return
+    }
+    for (const home of onlineMeshHomes(opts.nodeHome)) {
+      try {
+        publishMeshRouteHints(home, routes)
+      } catch {
+        // unreadable mesh state: nothing to publish to
+      }
     }
   }
   const refresh = () => publish(opts.routes)

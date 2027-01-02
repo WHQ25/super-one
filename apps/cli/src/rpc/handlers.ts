@@ -12,8 +12,8 @@ import {
   type RpcResult,
 } from '@superone/runtime/server'
 import { loadNodeAgentSettings } from '@superone/runtime/settings'
-import { meshStatus } from '@superone/runtime/mesh'
-import { meshTargetMembers } from '@superone/runtime/mesh/peer-links'
+import { onlineTargetMembers } from '@superone/runtime/mesh/online-meshes'
+import { findMeshMembers } from '@superone/runtime/mesh/store'
 import { buildEnvironmentMentionCandidates, type EnvironmentMentionSource } from '@superone/shared/environment-mention'
 import type { AutomationService, AutomationStore } from '@superone/runtime/automations'
 import type { NodeWebhookService, WebhookSecretStore, WebhookStore } from '@superone/runtime/webhooks'
@@ -174,8 +174,8 @@ function cliResourceHost(ctx: RpcContext): ResourceHost {
 function meshMentionSources(ctx: RpcContext): EnvironmentMentionSource[] {
   if (ctx.hooks.experimentalMeshEnabled?.() !== true) return []
   const { nodeHome, publicKeyFingerprint } = ctx.identity
-  const roster = new Map((meshStatus(nodeHome).members ?? []).map((member) => [member.key, member]))
-  return meshTargetMembers(nodeHome, publicKeyFingerprint).flatMap((target): EnvironmentMentionSource[] => {
+  const roster = new Map(findMeshMembers(nodeHome, () => true).map(({ member }) => [member.key, member]))
+  return onlineTargetMembers(nodeHome, publicKeyFingerprint).flatMap((target): EnvironmentMentionSource[] => {
     const member = roster.get(target.key)
     if (!member || target.grantsCaller.length === 0 || (member.kind !== 'desktop' && member.kind !== 'node')) return []
     return [{

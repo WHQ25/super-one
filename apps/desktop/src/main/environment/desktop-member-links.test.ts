@@ -7,10 +7,10 @@ import { setCryptoBackend } from '@superone/relay-client'
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { verifyPayload } from '@superone/runtime/crypto/crypto-util'
 import { openNodeDatabase } from '@superone/runtime/db/database'
-import { addMeshMember, createMesh, createMeshChannelAccept, meshRpcPort, meshStatus, pemFromRawPublicKey, rawPublicKeyFromPem } from '@superone/runtime/mesh'
+import { addMeshMember, createMesh, createMeshChannelAccept, meshRpcPort, rawPublicKeyFromPem } from '@superone/runtime/mesh'
 import { meshOfferChains, writeMeshGrants } from '@superone/runtime/mesh/delegations'
 import { recordMeshPeerReport, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
-import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
+import { createPersonalMesh, installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
 import { AuthService } from '@superone/runtime/server/auth-service'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { startNodeServer } from '@superone/runtime/server/node-server'
@@ -108,11 +108,8 @@ async function setup(options: { paired?: boolean; grants?: boolean; agent?: bool
       nodeHome: studio.home,
       privateKeyPem: studio.identity.privateKeyPem,
       enabled: () => true,
-      hold: (fingerprint) => auth.meshSessionHold(fingerprint),
-      onAccepted: (decision) => {
-        const found = meshStatus(studio.home).members?.find((row) => row.key === decision.fingerprint)
-        if (found) auth.upsertMeshSession({ fingerprint: found.key, publicKeyPem: pemFromRawPublicKey(Buffer.from(found.publicKey, 'hex')), kind: found.kind })
-      },
+      hold: (fingerprint, home) => auth.meshSessionHold(fingerprint, home),
+      sessions: auth,
     }),
   })
   let closing: Promise<void> | undefined
@@ -204,6 +201,11 @@ describe('a desktop\'s own links to members of its mesh', () => {
     expect(calls.some(call => call.method === 'session.hostActionsPoll')).toBe(false)
     expect(calls.some(call => call.method === 'provider.listModels' || call.method === 'harness.resources')).toBe(false)
     expect(() => host.phoneRouteTarget(studio.environmentId)).toThrow()
+    // A member's call stays in the mesh it came in by; this connection is of the other one.
+    expect(host.phoneRouteTarget(studio.environmentId, 'member', desktop.home).environmentId).toBe(studio.environmentId)
+    const elsewhere = createPersonalMesh(desktop.home, { meshName: 'Elsewhere' }).home
+    expect(() => host.phoneRouteTarget(studio.environmentId, 'member', elsewhere)).toThrow()
+    await expect(host.rpcInMesh(studio.environmentId, elsewhere, 'access.listGrants')).rejects.toThrow()
     expect(host.connections.listKnown({ pairedOnly: true })).toEqual([])
     expect(host.connections.listDesiredConnectionIds()).toEqual([])
     expect(calls.every((call) => call.caller === desktop.key && call.mesh)).toBe(true)
@@ -347,17 +349,17 @@ describe('a desktop\'s own links to members of its mesh', () => {
     // The member grants this desktop a capability, so the link is kept, and is this desktop's way to that member.
     expect(server.connectedClients()).toHaveLength(1)
     const before = opens()
-    await links.wake({ key: studio.key, environmentId: studio.environmentId }, 'browser', { connected: false, actionId: 'action-1' })
+    await links.wake(desktop.home, { key: studio.key, environmentId: studio.environmentId }, 'browser', { connected: false, actionId: 'action-1' })
     expect(calls.at(-1)).toMatchObject({ method: 'invocation.wake', payload: { capability: 'browser' }, caller: desktop.key, mesh: true })
     expect(opens()).toBe(before)
   })
 
   it('keep no link to a member this desktop holds nothing from, and ask nothing of it', async () => {
-    const { studio, calls, links, server } = await setup()
+    const { desktop, studio, calls, links, server } = await setup()
     await links.current()!.sync()
     expect(calls.map((call) => call.method)).toContain('mesh.offers')
     await vi.waitFor(() => expect(server.connectedClients()).toHaveLength(0))
-    await expect(links.wake({ key: studio.key, environmentId: studio.environmentId }, 'browser', { connected: false, actionId: 'action-1' })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(links.wake(desktop.home, { key: studio.key, environmentId: studio.environmentId }, 'browser', { connected: false, actionId: 'action-1' })).rejects.toMatchObject({ code: 'unavailable' })
     expect(calls.map((call) => call.method)).not.toContain('invocation.wake')
   })
 
@@ -381,9 +383,13 @@ describe('a desktop\'s own links to members of its mesh', () => {
     const sent = vi.fn(async (_method: string, _payload?: unknown, _environmentId?: string) => ({ connected: true }))
     let connected = true
     let opens = 0
+    const namedMeshes: Array<string | undefined> = []
     const links = new DesktopMemberLinks({
       paired: (environmentId) => environmentId === node.environmentId,
-      pairing: (environmentId) => (environmentId === node.environmentId && connected ? { client: { rpc: sent } } : null),
+      pairing: (environmentId, meshId) => {
+        namedMeshes.push(meshId)
+        return environmentId === node.environmentId && connected ? { client: { rpc: sent } } : null
+      },
       // The studio names no way to it: nothing here can reach it but the node.
       routesOf: (member) => (member.key === studio.key ? [] : [{ id: 'closed', relayLegs: 0, open: () => { opens += 1; return new WebSocket('ws://127.0.0.1:1/ws') } }]),
     })
@@ -391,16 +397,16 @@ describe('a desktop\'s own links to members of its mesh', () => {
     const target = { key: studio.key, environmentId: studio.environmentId }
 
     // Sent to the node, addressed to the studio, with the id the action will get.
-    await links.wake(target, 'browser', { connected: false, actionId: 'action-1' })
+    await links.wake(desktop.home, target, 'browser', { connected: false, actionId: 'action-1' })
     expect(sent).toHaveBeenLastCalledWith('invocation.wake', { capability: 'browser', actionId: 'action-1', connect: true }, studio.environmentId)
     // Asked for every action, and told not to connect once its consumer is here.
-    await links.wake(target, 'browser', { connected: true, actionId: 'action-2' })
+    await links.wake(desktop.home, target, 'browser', { connected: true, actionId: 'action-2' })
     expect(sent).toHaveBeenLastCalledWith('invocation.wake', { capability: 'browser', actionId: 'action-2', connect: false }, studio.environmentId)
     expect(opens).toBe(0)
 
     // With the pairing down there is no way to the node: the paired node is never dialed instead.
     connected = false
-    await expect(links.wake(target, 'browser', { connected: true, actionId: 'action-3' })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(links.wake(desktop.home, target, 'browser', { connected: true, actionId: 'action-3' })).rejects.toMatchObject({ code: 'unavailable' })
     expect(sent).toHaveBeenCalledTimes(2)
     expect(opens).toBe(0)
   })
@@ -411,12 +417,12 @@ describe('a desktop\'s own links to members of its mesh', () => {
     expect(paired.opens()).toBe(0)
     expect(paired.calls).toEqual([])
 
-    const { links, studio, server, disable } = await setup({ grants: true })
+    const { desktop, links, studio, server, disable } = await setup({ grants: true })
     await links.current()!.sync()
     expect(server.connectedClients()).toHaveLength(1)
     disable()
     expect(links.current()).toBeNull()
     await vi.waitFor(() => expect(server.connectedClients()).toHaveLength(0))
-    await expect(links.wake({ key: studio.key, environmentId: studio.environmentId }, 'browser', { connected: false, actionId: 'action-1' })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(links.wake(desktop.home, { key: studio.key, environmentId: studio.environmentId }, 'browser', { connected: false, actionId: 'action-1' })).rejects.toMatchObject({ code: 'unavailable' })
   })
 })

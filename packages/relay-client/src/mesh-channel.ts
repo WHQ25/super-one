@@ -27,6 +27,8 @@ export interface MeshClientDecision {
   roster?: unknown[]
   removal?: unknown
   fingerprint?: string
+  /** The mesh the client came for; never sent to the client. */
+  meshId?: string
   /** The admitted member's roster name; never sent to the client. */
   name?: string
 }
@@ -141,6 +143,8 @@ export interface MeshChannelCredential {
   verifyRemoval?: (removal: unknown) => boolean
   onServerRoster?: (roster: unknown[], rosterHead?: string) => void
   onRemoved?: (removal: unknown) => void
+  /** The member admitted this device with the credential. */
+  onAccepted?: () => void
 }
 
 export interface MeshHello {

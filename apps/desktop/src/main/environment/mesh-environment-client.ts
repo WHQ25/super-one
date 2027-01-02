@@ -39,12 +39,12 @@ export class MeshEnvironmentClient extends EnvironmentRpcClient {
     this.detached = true
   }
 
-  rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T> {
+  rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[], meshId?: string): Promise<T> {
     if (!this.connected) return Promise.reject(unavailable())
     if (environmentId !== undefined && environmentId !== this.target.environmentId) {
       return Promise.reject(unavailable())
     }
-    return this.connection.rpc<T>(method, payload, environmentId ?? this.target.environmentId, commandKey, reported)
+    return this.connection.rpc<T>(method, payload, environmentId ?? this.target.environmentId, commandKey, reported, meshId)
   }
 
   async getDescriptor(): Promise<ExecutionEnvironmentDescriptor> {

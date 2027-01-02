@@ -33,7 +33,7 @@ export interface MeshSessionHold {
 export function decideMeshClient(
   nodeHome: string,
   proof: MeshProof,
-  hold?: (fingerprint: string) => MeshSessionHold | null,
+  hold?: (fingerprint: string, home: string) => MeshSessionHold | null,
 ): MeshClientDecision {
   const document = readMeshDocument(nodeHome)
   if (!document) return { status: 'unknown_member' }
@@ -95,7 +95,7 @@ export function decideMeshClient(
     syncMeshRecords(nodeHome, chain)
   }
 
-  const state = hold?.(fingerprint) ?? null
+  const state = hold?.(fingerprint, nodeHome) ?? null
   if (state?.suspended) return { status: 'suspended', fingerprint, rosterHead: merged.rosterHash }
   if (state?.paused) return { status: 'paused', fingerprint, rosterHead: merged.rosterHash }
   return { status: 'ok', fingerprint, name: member.name, rosterHead: merged.rosterHash, roster: merged.records }

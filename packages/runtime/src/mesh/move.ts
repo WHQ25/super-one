@@ -3,18 +3,20 @@ import { loadOrCreateIdentity } from '../server/identity'
 import type { OpenPairRoomSocket } from '@superone/relay-client/pair-room'
 import { applyAcceptedJoin, signMeshJoin, type MeshJoinBody } from './admission'
 import { startMeshJoin, type MeshJoinOptions } from './join'
-import { limitedCapabilities, readMeshLocalLimits } from './local-limits'
+import { limitedCapabilities } from './local-limits'
 import { nodeMeshVerifier, rawPublicKeyFromPem, signMeshRecord } from './sign'
 import {
   activeRosterKey,
   mergeMeshDocument,
+  meshHomeById,
+  type MeshRosterDocument,
+  meshStatus,
+  type MeshStatus,
   readActiveMeshMeta,
   readMeshDocument,
   readMeshProfile,
   switchMeshProfile,
   writeActiveMeshMeta,
-  type MeshRosterDocument,
-  type MeshStatus,
 } from './store'
 
 /**
@@ -74,7 +76,7 @@ export function verifyMoveInstruction(nodeHome: string, raw: unknown, now = Date
   if (!rosterKey || !nodeMeshVerifier().verify(rosterKey, meshSigningBytes(instruction), sig)) {
     throw new Error('move instruction signature failed')
   }
-  if (limitedCapabilities(readMeshLocalLimits(nodeHome), issuerKey).has('access')) {
+  if (limitedCapabilities(nodeHome, issuerKey).has('access')) {
     throw new Error('this device blocks access for the mover')
   }
   return instruction
@@ -171,8 +173,10 @@ export function runInstructedJoin(
 ): Promise<unknown> {
   const join = instruction.join
   if (!join?.relayUrl || !join.tempKeyHex) return Promise.reject(new Error('instruction names no room to join'))
-  const routes = mergeMeshDocument(readMeshDocument(nodeHome)!)?.members
-    .find((member) => member.key === instruction.member)?.routes
+  // The mesh the instruction came by, which may be a personal one while the managed slot is empty.
+  const trusted = meshHomeById(nodeHome, instruction.trustMeshId)
+  const routes = trusted === null ? undefined : meshStatus(trusted).members
+    ?.find((member) => member.key === instruction.member)?.routes
   return startMeshJoin(nodeHome, {
     relayUrl: join.relayUrl,
     channelId: join.roomId,
@@ -182,7 +186,7 @@ export function runInstructedJoin(
     ...(routes?.length ? { routes } : {}),
     ...opts,
   }).done.then((joined) => {
-    writeActiveMeshMeta(nodeHome, { movedBy: instruction.issuer.toLowerCase() })
+    if (readMeshDocument(nodeHome)?.meshId === join.meshId) writeActiveMeshMeta(nodeHome, { movedBy: instruction.issuer.toLowerCase() })
     return joined
   })
 }

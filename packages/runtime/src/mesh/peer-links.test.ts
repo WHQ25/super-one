@@ -9,15 +9,20 @@ import type { AuthenticatedClient } from '../server/auth-service'
 import { loadOrCreateIdentity } from '../server/identity'
 import { dispatchRpc } from '../server/rpc-dispatch'
 import type { HostRpcContext } from '../server/rpc-context'
+import { watchMeshGrants } from './grant-watch'
 import { listCapabilityGrants } from './grants'
 import { addMeshMember, createMesh, meshRpcPort } from './index'
 import {
+  MESH_BIND_TTL_MS,
+  bindMeshClient,
   boundMeshClient,
   grantedToMember,
+  meshMemberConnected,
   meshTargetMembers,
-  MESH_BIND_TTL_MS,
+  recordMeshPeerReport,
   resetMeshPeerLinksForTests,
   signMeshBind,
+  unbindMeshClient,
   verifyMeshBind,
 } from './peer-links'
 
@@ -129,6 +134,22 @@ describe('mesh.bind and mesh.offers over a paired connection', () => {
       callerKey: client.meshFingerprint,
     })
     expect(rows.find((member) => member.key === hostKey)).toMatchObject({ offered: ['agent', 'browser'], callerGrants: ['agent'] })
+  })
+
+  it('counts a member as connected only while a connection of it is open', () => {
+    const { nodeHome, desktop } = meshHost()
+    const connected = () => meshMemberConnected(nodeHome, desktop.fingerprint)
+    expect(connected()).toBe(false)
+    bindMeshClient(nodeHome, 'paired', desktop.fingerprint)
+    expect(connected()).toBe(true)
+    unbindMeshClient(nodeHome, 'paired')
+    // Its last report may still be known; that is no connection.
+    recordMeshPeerReport(nodeHome, desktop.fingerprint, { offered: ['agent'], granted: [], chains: [] })
+    expect(connected()).toBe(false)
+    const stop = watchMeshGrants(nodeHome, desktop.fingerprint, () => {})
+    expect(connected()).toBe(true)
+    stop()
+    expect(connected()).toBe(false)
   })
 
   it('refuses mesh.bind on a mesh channel, which is bound by its handshake', async () => {

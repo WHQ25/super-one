@@ -20,7 +20,10 @@ import {
   type RosterRejection,
 } from './roster-encoding'
 
+import { mergePersonalRoster, personalGenesis } from './roster-personal'
+
 export * from './roster-encoding'
+export { personalMeshId } from './roster-personal'
 export * from './roster-delegation'
 
 interface Tagged {
@@ -171,6 +174,8 @@ function applyOwnerLayer(
 export function mergeRoster(inputRecords: readonly MeshRecord[], input: MergeRosterInput): MergedRoster {
   const verifier = input.verifier
   const meshId = input.meshId.toLowerCase()
+  const genesis = personalGenesis(inputRecords, input)
+  if (genesis) return mergePersonalRoster(inputRecords, input, genesis)
   const ownerRoster = input.ownerRosterPublicKey
   const ownerRosterHex = bytesToHex(ownerRoster)
   const rejected: RosterRejection[] = []
@@ -220,6 +225,7 @@ export function mergeRoster(inputRecords: readonly MeshRecord[], input: MergeRos
     }
     return {
       meshId,
+      type: 'managed',
       members: [],
       rosterHash: hashRosterState(verifier, [], [], []),
       frozen: false,
@@ -368,6 +374,7 @@ export function mergeRoster(inputRecords: readonly MeshRecord[], input: MergeRos
 
   return {
     meshId,
+    type: 'managed',
     members,
     rosterHash: hashRosterState(verifier, members, validRemovals, delegations),
     frozen,

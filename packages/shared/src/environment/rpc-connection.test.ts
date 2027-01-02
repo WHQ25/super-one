@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { RpcConnection } from './rpc-connection'
 
 function connection(coalesces?: (method: string) => boolean) {
-  const sent: Array<{ requestId: string; method: string; environmentId: string; protocolVersion: number; idempotencyKey?: string }> = []
+  const sent: Array<{ requestId: string; method: string; environmentId: string; protocolVersion: number; idempotencyKey?: string; meshId?: string }> = []
   let id = 0
   const conn = new RpcConnection((message) => { sent.push(message as never) }, {
     protocolVersion: 3,
@@ -91,6 +91,14 @@ describe('RpcConnection', () => {
     expect(sent.map((m) => m.method)).toEqual(['session.list', 'session.get', 'session.get'])
     conn.receive({ type: 'rpc_result', requestId: 'r1', result: [] })
     await expect(Promise.all([a, b])).resolves.toEqual([[], []])
+  })
+
+  it('names the mesh of a call, and never shares a read between two meshes', async () => {
+    const { conn, sent } = connection((method) => method === 'environment.descriptor')
+    const read = (meshId?: string) => void conn.request('environment.descriptor', {}, { environmentId: 'env', ...(meshId ? { meshId } : {}) }).catch(() => {})
+    for (const meshId of ['a', 'b', 'a', undefined]) read(meshId)
+    expect(sent.map((message) => message.meshId)).toEqual(['a', 'b', undefined])
+    conn.close(new Error('closed'))
   })
 
   it('delivers directed client events and keeps control loss on its own callback', () => {

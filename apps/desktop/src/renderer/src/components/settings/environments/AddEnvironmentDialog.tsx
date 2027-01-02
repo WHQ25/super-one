@@ -1,7 +1,7 @@
 import { defaultNodeRemotePort, nodeChannelForVariant } from '@superone/shared/environment/client-view'
 import { loadEnvironmentItems } from '@/lib/environment-list'
 import { useAppStore } from '@/stores/app'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Loader2, Server } from 'lucide-react'
 import type { EnvironmentInstallProgress } from '@superone/shared/environment'
@@ -36,6 +36,8 @@ interface AddEnvironmentDialogProps {
   description?: string
   /** A step run on the added node before the dialog closes, such as joining the mesh. */
   afterAdd?: { run: (connectionId: string) => Promise<void>; progressLabel: string }
+  /** Choices for that step, shown under the host. */
+  children?: ReactNode
 }
 
 /**
@@ -47,7 +49,7 @@ interface AddEnvironmentDialogProps {
  * desktop stores refresh credentials). Steady-state reconnect uses those stored
  * credentials — there is no user-facing "paste a pairing token" path.
  */
-export function AddEnvironmentDialog({ open, onOpenChange, onAdded, title, description, afterAdd }: AddEnvironmentDialogProps) {
+export function AddEnvironmentDialog({ open, onOpenChange, onAdded, title, description, afterAdd, children }: AddEnvironmentDialogProps) {
   const { t } = useTranslation()
   const appVariant = useAppStore(s => s.appVariant)
   const defaultRemotePort = String(defaultNodeRemotePort(nodeChannelForVariant(appVariant)))
@@ -334,6 +336,8 @@ export function AddEnvironmentDialog({ open, onOpenChange, onAdded, title, descr
             )}
           </div>
         )}
+
+        {children}
 
         {error && <p className="text-xs text-destructive break-words">{error}</p>}
 

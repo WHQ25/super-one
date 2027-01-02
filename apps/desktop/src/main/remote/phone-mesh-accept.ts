@@ -1,10 +1,4 @@
-import {
-  createMeshChannelAccept,
-  meshStatus,
-  pemFromRawPublicKey,
-  syncMeshRecords,
-  type MeshChannelAccept,
-} from '@superone/runtime/mesh'
+import { createMeshChannelAccept, type MeshChannelAccept } from '@superone/runtime/mesh'
 import type { PhoneMeshAccept } from './phone-link-host'
 
 export interface PhoneMeshDomain {
@@ -12,7 +6,7 @@ export interface PhoneMeshDomain {
   identity: { privateKeyPem: string }
   experimentalMeshEnabled(): boolean
   auth: {
-    meshSessionHold(fingerprint: string): { suspended: boolean; paused: boolean } | null
+    meshSessionHold(fingerprint: string, home: string): { suspended: boolean; paused: boolean } | null
     upsertMeshSession(input: { fingerprint: string; publicKeyPem: string; kind: string }): { clientSessionId: string }
   }
 }
@@ -38,20 +32,8 @@ export function currentPhoneMeshAccept(): PhoneMeshAccept | undefined {
       nodeHome: domain.nodeHome,
       privateKeyPem: domain.identity.privateKeyPem,
       enabled: () => domain.experimentalMeshEnabled(),
-      hold: (fingerprint) => domain.auth.meshSessionHold(fingerprint),
-      onAccepted: (decision) => {
-        if (!decision.fingerprint) return
-        const member = meshStatus(domain.nodeHome).members?.find((row) => row.key === decision.fingerprint)
-        if (!member) return
-        domain.auth.upsertMeshSession({
-          fingerprint: decision.fingerprint,
-          publicKeyPem: pemFromRawPublicKey(Buffer.from(member.publicKey, 'hex')),
-          kind: member.kind,
-        })
-      },
-      onClientRoster: (roster) => {
-        syncMeshRecords(domain.nodeHome, Array.isArray(roster) ? roster as never : [])
-      },
+      hold: (fingerprint, home) => domain.auth.meshSessionHold(fingerprint, home),
+      sessions: domain.auth,
     })
   }
   return cached

@@ -7,17 +7,14 @@ import { cancelCodexAccountLoginForClient } from '@superone/runtime/server/rpc-c
 import { createCliRpcHostHooks } from '../rpc/host-hooks'
 import {
   createMeshChannelAccept,
+  meshHomeById,
   meshRpcPort,
-  meshStatus,
-  pemFromRawPublicKey,
-  syncMeshRecords,
 } from '@superone/runtime/mesh'
-import type { MeshMemberLinks } from '@superone/runtime/mesh/member-links'
+import type { OnlineMeshLinks } from '@superone/runtime/mesh/online-meshes'
 import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { runInstructedJoin } from '@superone/runtime/mesh/move'
-import { keepMeshRelayRoom, ownMeshRelayRoute } from '@superone/runtime/mesh/relay-room'
+import { keepMeshRelayRoom, ownMeshRelayRoutes } from '@superone/runtime/mesh/relay-room'
 import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
-import { keepMeshWakeCancels } from '@superone/runtime/mesh/target-wake'
 import { openPairSocket } from '../mesh-command'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
@@ -77,8 +74,8 @@ export interface NodeServerOptions {
   webhookService: NodeWebhookService
   sessionProviders: SessionProviderStore
   bindHost: string
-  /** This node's own links to other members of its mesh; stopped with the server. */
-  memberLinks: MeshMemberLinks
+  /** This node's own links to the other members of its meshes; stopped with the server. */
+  memberLinks: OnlineMeshLinks
   bindPort: number
   startedAt?: number
   simulatedHarness?: boolean
@@ -100,20 +97,8 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     nodeHome: opts.identity.nodeHome,
     privateKeyPem: opts.identity.privateKeyPem,
     enabled: () => hooks.experimentalMeshEnabled?.() === true,
-    hold: (fingerprint) => opts.auth.meshSessionHold(fingerprint),
-    onAccepted: (decision) => {
-      if (!decision.fingerprint) return
-      const member = meshStatus(opts.identity.nodeHome).members?.find((row) => row.key === decision.fingerprint)
-      if (!member) return
-      opts.auth.upsertMeshSession({
-        fingerprint: member.key,
-        publicKeyPem: pemFromRawPublicKey(Buffer.from(member.publicKey, 'hex')),
-        kind: member.kind,
-      })
-    },
-    onClientRoster: (roster) => {
-      syncMeshRecords(opts.identity.nodeHome, Array.isArray(roster) ? roster as never : [])
-    },
+    hold: (fingerprint, home) => opts.auth.meshSessionHold(fingerprint, home),
+    sessions: opts.auth,
   })
 
   // Where a call for another environment goes out: over this node's own link to
@@ -121,11 +106,13 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   // other member of its mesh is answered as not this node.
   const { memberLinks } = opts
   const memberRouter = createMemberRpcRouter(
-    (environmentId) => memberLinks.link(environmentId),
-    { knows: (environmentId) => memberLinks.knows(environmentId), meshHome: () => opts.identity.nodeHome, drafts: opts.drafts },
+    (environmentId, _caller, home) => memberLinks.link(environmentId, home),
+    {
+      knows: (environmentId) => memberLinks.knows(environmentId),
+      meshHome: (meshId) => meshHomeById(opts.identity.nodeHome, meshId),
+      drafts: opts.drafts,
+    },
   )
-  // What a member asked a provider for through this node is taken back when this node stops passing the step on.
-  const stopWakeCancels = keepMeshWakeCancels({ nodeHome: opts.identity.nodeHome, link: (environmentId) => memberLinks.link(environmentId) })
 
   const server = await startRuntimeNodeServer<RpcContext>({
     identity: opts.identity,
@@ -221,15 +208,14 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     nodeHome: opts.identity.nodeHome,
     enabled: () => hooks.experimentalMeshEnabled?.() === true,
     routes: () => {
-      const relay = ownMeshRelayRoute(opts.identity.nodeHome)
-      return [...listenerMeshRoutes(opts.bindHost, listenPort), ...(relay ? [{ kind: 'relay' as const, url: relay }] : [])]
+      const relays = ownMeshRelayRoutes(opts.identity.nodeHome)
+      return [...listenerMeshRoutes(opts.bindHost, listenPort), ...relays.map((url) => ({ kind: 'relay' as const, url }))]
     },
   })
   const close = server.close.bind(server)
   server.close = async () => {
     meshRouteHints.stop()
     meshRelayRoom.stop()
-    stopWakeCancels()
     memberLinks.stop()
     memberRouter.close()
     await close()

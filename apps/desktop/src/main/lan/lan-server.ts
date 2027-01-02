@@ -412,6 +412,7 @@ export class LanServer {
     state.rpc ??= this.callbacks.openPhoneConnection?.({
       deviceId: state.deviceId,
       keyId: state.device!.keyId,
+      meshId: state.device!.meshId,
       transport: 'lan',
       write: (out) => {
         const data = this.callbacks.phoneLink.sealHostFrame(channel, { t: 'rpc' }, out)

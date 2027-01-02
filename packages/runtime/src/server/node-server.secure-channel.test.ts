@@ -254,12 +254,11 @@ describe('node server encrypted channel', () => {
   it('answers a mesh roster frame on a version-1 channel as any pre-attach frame while the mesh is off', async () => {
     const rosters: unknown[][] = []
     const { wsUrl, credential } = await setup({
-      mesh: (nodeHome, privateKeyPem) => createMeshChannelAccept({
+      mesh: (nodeHome, privateKeyPem) => Object.assign(createMeshChannelAccept({
         nodeHome,
         privateKeyPem,
         enabled: () => false,
-        onClientRoster: (roster) => { rosters.push(roster) },
-      }),
+      }), { onClientRoster: (roster: unknown[]) => { rosters.push(roster) } }),
     })
     const { ws, channel } = await openChannel(wsUrl, credential)
     const replies: Array<Record<string, unknown>> = []

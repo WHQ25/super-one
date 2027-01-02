@@ -18,6 +18,7 @@ import type {
   MeshAdmitSession,
   MeshJoinInput,
 } from '@superone/shared/mesh/devices-view'
+import type { MeshType } from '@superone/shared/mesh/roster-encoding'
 import { shellQuote } from '../environment/ssh-bootstrap'
 import { openPairRoomSocket } from '../remote/pair-room-socket'
 
@@ -25,6 +26,8 @@ interface ActiveAdmit {
   room: PairRoom<{ key: string; carried: string[] }>
   unregisterLan?: () => void
   cancelled: boolean
+  /** Personal mesh: whether the device that joins becomes a controller. */
+  controller?: boolean
 }
 
 let activeAdmit: ActiveAdmit | null = null
@@ -45,6 +48,8 @@ export function buildMeshInviteUrl(input: Omit<MeshInvite, 'code' | 'lans' | 'ta
   to: string
   serverPublicKeyHex: string
   code?: string
+  /** Named for a personal mesh, so the joining device can offer its role. The roster it gets back decides. */
+  meshType?: MeshType
   lans?: string[]
   tailscale?: string[]
 }): string {
@@ -57,6 +62,7 @@ export function buildMeshInviteUrl(input: Omit<MeshInvite, 'code' | 'lans' | 'ta
   })
   if (input.relayUrl) params.set('relay', input.relayUrl)
   if (input.code) params.set('code', input.code)
+  if (input.meshType === 'personal') params.set('type', 'personal')
   for (const lan of input.lans ?? []) params.append('lan', lan)
   for (const ts of input.tailscale ?? []) params.append('tailscale', ts)
   return `superone://mesh?${params.toString()}`
@@ -68,6 +74,8 @@ export function buildCliMeshJoinCommand(input: MeshInvite, node: {
   remoteNodeHome?: string
   nodeBinDir?: string
   name?: string
+  /** Personal mesh: join without the worker role. */
+  worker?: boolean
 } = {}): string {
   const pathPrefix = node.nodeBinDir ? `export PATH=${shellQuote(node.nodeBinDir)}:$PATH && ` : ''
   const args: Array<[string, string]> = [
@@ -80,7 +88,7 @@ export function buildCliMeshJoinCommand(input: MeshInvite, node: {
   if (node.remoteNodeHome) args.push(['--home', node.remoteNodeHome])
   if (node.name) args.push(['--name', node.name])
   const flags = args.map(([flag, value]) => `${flag} ${shellQuote(value)}`).join(' ')
-  return `${pathPrefix}${shellQuote(node.remoteExec || 'superone')} mesh join ${flags}`
+  return `${pathPrefix}${shellQuote(node.remoteExec || 'superone')} mesh join ${flags}${node.worker === false ? ' --no-worker' : ''}`
 }
 
 export function parseMeshJoinInput(input: MeshJoinInput): MeshInvite {
@@ -113,6 +121,11 @@ export function parseMeshJoinInput(input: MeshJoinInput): MeshInvite {
   return { relayUrl, channelId, tempKeyHex, meshId, code }
 }
 
+/** The role the device joining now will get; it may change until the device joins. */
+export function setActiveMeshAdmitController(controller: boolean): void {
+  if (activeAdmit) activeAdmit.controller = controller
+}
+
 export function cancelActiveMeshAdmit(): void {
   if (!activeAdmit) return
   activeAdmit.cancelled = true
@@ -125,6 +138,7 @@ export function openDesktopMeshAdmitRoom(opts: {
   nodeHome: string
   relayUrl: string
   kind?: 'phone' | 'desktop'
+  controller?: boolean
   lanEndpoints?: string[]
   tailscaleEndpoints?: string[]
   registerLanPair?: (
@@ -147,13 +161,17 @@ export function openDesktopMeshAdmitRoom(opts: {
   const keys = newPairRoomKeys()
   const code = opts.kind === 'phone' ? randomBytes(16).toString('hex') : generatePairCode()
   const serverPublicKeyHex = Buffer.from(rawPublicKeyFromPem(identity.publicKeyPem)).toString('hex')
+  const meshId = status.meshId
+  // Both ways in read the role when the device joins.
+  const controller = () => current.controller
   const room = opts.relayUrl
     ? startMeshAdmit(opts.nodeHome, {
         relayUrl: opts.relayUrl,
         channelId: keys.channelId,
         tempKeyHex: keys.tempKeyHex,
         code,
-        meshId: status.meshId,
+        meshId,
+        controller,
         openSocket: openPairRoomSocket,
       })
     : null
@@ -161,6 +179,7 @@ export function openDesktopMeshAdmitRoom(opts: {
   const current: ActiveAdmit = {
     room: room ?? { send: () => {}, done: new Promise(() => {}), cancel: () => {} },
     cancelled: false,
+    controller: opts.controller,
   }
   activeAdmit = current
   const finishOk = (key: string) => {
@@ -187,10 +206,9 @@ export function openDesktopMeshAdmitRoom(opts: {
     opts.onEvent({ type: 'failed', reason, message })
   }
   if (opts.registerLanPair) {
-    const meshId = status.meshId
     current.unregisterLan = opts.registerLanPair(keys.channelId, keys.tempKeyHex, (frame, reply) => {
       if (current.cancelled) return
-      const outcome = admitMeshJoinFrame(opts.nodeHome, { channelId: keys.channelId, meshId, code }, frame, reply)
+      const outcome = admitMeshJoinFrame(opts.nodeHome, { channelId: keys.channelId, meshId, code, controller }, frame, reply)
       if (!outcome) return
       if (outcome.ok) finishOk(outcome.value.key)
       else finishErr(outcome.error)
@@ -216,6 +234,7 @@ export function openDesktopMeshAdmitRoom(opts: {
     ...invite,
     to: identity.publicKeyFingerprint,
     serverPublicKeyHex,
+    meshType: status.type,
     lans: opts.lanEndpoints,
     tailscale: opts.tailscaleEndpoints,
   }
@@ -253,6 +272,7 @@ export async function runDesktopMeshJoin(opts: {
     ...parsed,
     relayUrl: candidate.url,
     ...desktopJoinOptions(opts.localName),
+    ...(opts.input.worker === undefined ? {} : { worker: opts.input.worker }),
     ...(opts.carried?.length ? { carried: opts.carried } : {}),
     ...(opts.beforeApply ? { beforeApply: opts.beforeApply } : {}),
   }).done)

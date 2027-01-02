@@ -2,7 +2,7 @@ import { grantScopeFor, intersectScopes, scopeEnforceable, type ScopedGrant } fr
 import { canonicalJson, chainCapability, hexToBytes, meshSigningBytes, type MeshDelegation } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
 import { notifyMeshGrantsRevoked, watchMeshGrants } from './grant-watch'
-import { applyLocalLimits, effectiveCapabilityGrants, limitedCapabilities, readMeshLocalLimits } from './local-limits'
+import { applyLocalLimits, effectiveCapabilityGrants, limitedCapabilities } from './local-limits'
 import { isDelegation } from './peer-links'
 import { nodeMeshVerifier } from './sign'
 import { meshStatus } from './store'
@@ -94,7 +94,7 @@ function passedOnGrants(nodeHome: string, memberKey: string): ScopedGrant[] {
       }
     }
   }
-  return applyLocalLimits(grants.map((grant) => ({ ...grant, scope: grant.scope ?? null })), limitedCapabilities(readMeshLocalLimits(nodeHome), member))
+  return applyLocalLimits(grants.map((grant) => ({ ...grant, scope: grant.scope ?? null })), limitedCapabilities(nodeHome, member))
 }
 
 /** Everything that admits a member's call on this host: what it is granted here, and what is passed on to it. */

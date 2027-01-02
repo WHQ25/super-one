@@ -2,6 +2,7 @@ import type { AuthScope } from '@superone/shared/environment'
 import { ADMIN_PAIRING_SCOPES, ALL_AUTH_SCOPES, AUTH_CREDENTIAL_LIFETIMES } from '@superone/shared/environment'
 import type { TransactionalSqliteDatabase } from '../sqlite'
 import type { NodeIdentity } from './identity'
+import { isPersonalMeshHome } from '../mesh/homes'
 import {
   createSignedToken,
   fingerprintPublicKeyPem,
@@ -49,6 +50,8 @@ export interface AuthenticatedClient {
   /** Set on a mesh-key session. Legacy pairing sessions leave this unset, which means no grant filter. */
   mesh?: boolean
   meshFingerprint?: string
+  /** The mesh this connection is for: what the member may do here is read in that mesh alone. */
+  meshId?: string
   /** Harnesses a narrowed session grant still allows. Null means every harness. */
   meshHarnessAllow?: string[] | null
   /** Set when this client runs a Host Action consumer. Unset on a mesh session means it does not. */
@@ -89,11 +92,10 @@ export class AuthService {
   }
 
   isRevoked(clientSessionId: string): boolean {
-    if (this.accessPaused) return true
     const row = this.db
       .prepare(`SELECT revoked_at FROM client_sessions WHERE client_session_id = ?`)
       .get(clientSessionId) as { revoked_at: number | null } | undefined
-    if (row) return row.revoked_at != null
+    if (row) return this.accessPaused || row.revoked_at != null
     const mesh = this.db
       .prepare(`SELECT suspended, paused FROM mesh_client_sessions WHERE client_session_id = ?`)
       .get(clientSessionId) as { suspended: number; paused: number } | undefined
@@ -125,7 +127,6 @@ export class AuthService {
     fingerprint: string,
     fallback?: { publicKeyPem?: string; kind?: string },
   ): AuthenticatedClient | null {
-    if (this.accessPaused) return null
     let row = this.db
       .prepare(
         `SELECT client_session_id, public_key_pem, kind, suspended, paused
@@ -173,12 +174,17 @@ export class AuthService {
     return row?.kind ?? null
   }
 
-  meshSessionHold(fingerprint: string): { suspended: boolean; paused: boolean } | null {
+  /**
+   * Whether a member is kept out of the mesh at `home`. `setAccessPaused`
+   * covers managed meshes; in a personal one the worker role decides.
+   */
+  meshSessionHold(fingerprint: string, home: string): { suspended: boolean; paused: boolean } | null {
     const row = this.db
       .prepare(`SELECT suspended, paused FROM mesh_client_sessions WHERE member_fingerprint = ?`)
       .get(fingerprint) as { suspended: number; paused: number } | undefined
-    if (!row) return this.accessPaused ? { suspended: false, paused: true } : null
-    return { suspended: row.suspended === 1, paused: this.accessPaused || row.paused === 1 }
+    const closed = this.accessPaused && !isPersonalMeshHome(home)
+    if (!row) return closed ? { suspended: false, paused: true } : null
+    return { suspended: row.suspended === 1, paused: closed || row.paused === 1 }
   }
 
   setMeshSessionHold(fingerprint: string, hold: { suspended?: boolean; paused?: boolean }): void {
@@ -720,8 +726,10 @@ export class AuthService {
   }
 
   /**
-   * Turn every client away, or let them back in, without touching their
-   * sessions: the same non-terminal refusal as a suspended session.
+   * Turn every paired client away, or let them back in, without touching their
+   * sessions: the same non-terminal refusal as a suspended session. Members of
+   * a managed mesh are refused too (`meshSessionHold`); the caller ends the
+   * connections they have.
    */
   setAccessPaused(paused: boolean): void {
     if (this.accessPaused === paused) return
@@ -731,16 +739,6 @@ export class AuthService {
       if (session.revokedAt !== null) continue
       try {
         this.onRevoke?.(session.clientSessionId)
-      } catch {
-        // best effort: a failing revoke listener must not stop the rest
-      }
-    }
-    const meshRows = this.db
-      .prepare(`SELECT client_session_id FROM mesh_client_sessions`)
-      .all() as Array<{ client_session_id: string }>
-    for (const row of meshRows) {
-      try {
-        this.onRevoke?.(row.client_session_id)
       } catch {
         // best effort: a failing revoke listener must not stop the rest
       }

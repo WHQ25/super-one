@@ -37,8 +37,8 @@ export interface MeshMemberConnection {
   readonly relayLegs: number
   /** Milliseconds the channel and generation handshakes took, a first measure of the route. */
   readonly connectMs: number
-  /** `reported`: the members a call came through before this device, when it sends another member's call on. */
-  rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T>
+  /** `reported`: the members a call came through before this device, when it sends another member's call on. `meshId`: the mesh the call is made in. */
+  rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[], meshId?: string): Promise<T>
   /** Readers on this authenticated channel share the same stream and detail demultiplexer. */
   readonly streams?: Pick<RpcConnection, 'openStream' | 'closeStream' | 'hasStream' | 'watchDetail' | 'unwatchDetail'>
   onPush?(listener: (event: ClientStreamMessage['event']) => void): () => void
@@ -216,11 +216,12 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
     environmentId: opts.member.environmentId,
     relayLegs: opts.relayLegs,
     connectMs: Date.now() - startedAt,
-    rpc: (method, payload = {}, environmentId = opts.member.environmentId, commandKey, reported) => connection.request(method, payload, {
+    rpc: (method, payload = {}, environmentId = opts.member.environmentId, commandKey, reported, meshId) => connection.request(method, payload, {
       environmentId,
       // One key for the logical call, so a mutation sent on is not applied twice.
       ...(isNodeMutatingCall(method, payload) ? { idempotencyKey: commandKey ?? randomUUID() } : {}),
       ...(reported?.length ? { reported } : {}),
+      ...(meshId ? { meshId } : {}),
       ...(rpcWaitsForUser(method) ? {} : { timeoutMs: rpcTimeoutMs }),
     }),
     streams: connection,

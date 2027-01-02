@@ -1,9 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CAPABILITY_IDS, capabilitiesInEverything } from '@superone/shared/environment'
 import { grantScopeFor, scopeEnforceable } from '@superone/shared/environment/capability-scope'
+import { fileCache } from './file-cache'
 import { notifyAllMeshGrantsRevoked, notifyMeshGrantsRevoked, notifyMeshOffersChanged } from './grant-watch'
 import { listCapabilityGrants, listPassedOnGrants, type StoredGrant } from './grants'
+import { deviceHome, isPersonalMeshHome, onlineMeshHomes, readPersonalMeshSettings } from './homes'
+import { meshHeldPaths, meshSetAsidePaths } from './peer-links'
 import { meshStatus } from './store'
 
 /**
@@ -38,28 +41,10 @@ function normalizeBlocks(raw: unknown): Record<string, string[]> {
   return out
 }
 
-/** Cache a value derived from a file until its mtime changes; grant checks run on every call. */
-function fileCache<T>(read: (file: string) => T): (file: string) => T {
-  const cache = new Map<string, { mtimeMs: number; value: T }>()
-  return (file) => {
-    let mtimeMs = -1
-    try {
-      mtimeMs = statSync(file).mtimeMs
-    } catch {
-      // missing file: cache under mtime -1
-    }
-    const hit = cache.get(file)
-    if (hit && hit.mtimeMs === mtimeMs) return hit.value
-    const value = read(file)
-    cache.set(file, { mtimeMs, value })
-    return value
-  }
-}
-
-const cachedLimits = fileCache((file): MeshLocalLimits => {
-  if (!existsSync(file)) return { disabledCapabilities: [], memberBlocks: {} }
+/** The limits written in one home; what holds in a mesh is `enforcedMeshLimits`. */
+export const readMeshLocalLimits = fileCache(limitsPath, (nodeHome): MeshLocalLimits => {
   try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8')) as { disabledCapabilities?: unknown; memberBlocks?: unknown }
+    const parsed = JSON.parse(readFileSync(limitsPath(nodeHome), 'utf8')) as { disabledCapabilities?: unknown; memberBlocks?: unknown }
     return {
       disabledCapabilities: normalizeCapabilities(parsed?.disabledCapabilities),
       memberBlocks: normalizeBlocks(parsed?.memberBlocks),
@@ -69,8 +54,14 @@ const cachedLimits = fileCache((file): MeshLocalLimits => {
   }
 })
 
-export function readMeshLocalLimits(nodeHome: string): MeshLocalLimits {
-  return cachedLimits(limitsPath(nodeHome))
+/** The limits that hold in one mesh: those of the device itself count in each of its personal meshes too. */
+export function enforcedMeshLimits(home: string): MeshLocalLimits {
+  const own = readMeshLocalLimits(home)
+  if (!isPersonalMeshHome(home)) return own
+  const device = readMeshLocalLimits(deviceHome(home))
+  const memberBlocks = { ...device.memberBlocks }
+  for (const [key, blocked] of Object.entries(own.memberBlocks)) memberBlocks[key] = [...new Set([...memberBlocks[key] ?? [], ...blocked])]
+  return { disabledCapabilities: [...new Set([...device.disabledCapabilities, ...own.disabledCapabilities])], memberBlocks }
 }
 
 export function writeMeshLocalLimits(nodeHome: string, patch: Partial<MeshLocalLimits>): MeshLocalLimits {
@@ -84,14 +75,16 @@ export function writeMeshLocalLimits(nodeHome: string, patch: Partial<MeshLocalL
   writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
   // A tightened limit ends the live streams it no longer allows.
   const grew = (before: readonly string[], after: readonly string[]) => after.some((cap) => !before.includes(cap))
-  if (grew(current.disabledCapabilities, next.disabledCapabilities)) {
-    notifyAllMeshGrantsRevoked(nodeHome, 'limited on this device')
-  } else {
-    for (const [key, blocked] of Object.entries(next.memberBlocks)) {
-      if (grew(current.memberBlocks[key] ?? [], blocked)) notifyMeshGrantsRevoked(nodeHome, key, 'limited on this device')
+  for (const home of isPersonalMeshHome(nodeHome) ? [nodeHome] : onlineMeshHomes(nodeHome)) {
+    if (grew(current.disabledCapabilities, next.disabledCapabilities)) {
+      notifyAllMeshGrantsRevoked(home, 'limited on this device')
+    } else {
+      for (const [key, blocked] of Object.entries(next.memberBlocks)) {
+        if (grew(current.memberBlocks[key] ?? [], blocked)) notifyMeshGrantsRevoked(home, key, 'limited on this device')
+      }
     }
+    notifyMeshOffersChanged(home)
   }
-  notifyMeshOffersChanged(nodeHome)
   return next
 }
 
@@ -109,22 +102,37 @@ export function writeMeshDisabledCapabilities(nodeHome: string, disabled: readon
   return writeMeshLocalLimits(nodeHome, { disabledCapabilities: [...disabled] }).disabledCapabilities
 }
 
-/** Capabilities this device withholds from one member: switched off for all, or blocked for it. */
-export function limitedCapabilities(limits: MeshLocalLimits, memberKey: string): Set<string> {
+/** Capabilities this device withholds from one member of a mesh: switched off for all, or blocked for it. */
+export function limitedCapabilities(home: string, memberKey: string): Set<string> {
+  const limits = enforcedMeshLimits(home)
   return new Set([...limits.disabledCapabilities, ...(limits.memberBlocks[memberKey.toLowerCase()] ?? [])])
 }
 
-const cachedRoles = fileCache((_file: string) => new Map<string, boolean>())
+function roleOf(nodeHome: string, memberKey: string): { admin: boolean; controller: boolean } {
+  const member = meshStatus(nodeHome).members?.find((row) => row.key === memberKey)
+  return { admin: member?.owner === true || member?.admin === true, controller: member?.controller === true }
+}
 
-function holdsAdminRole(nodeHome: string, memberKey: string): boolean {
-  const roles = cachedRoles(join(nodeHome, 'secrets', 'mesh-roster.json'))
-  let role = roles.get(memberKey)
-  if (role === undefined) {
-    const member = meshStatus(nodeHome).members?.find((row) => row.key === memberKey)
-    role = member?.owner === true || member?.admin === true
-    roles.set(memberKey, role)
-  }
-  return role
+/**
+ * In a personal mesh a role stands in for stored grants: a controller uses
+ * the whole of a device that is a worker, settings included.
+ */
+function personalGrants(home: string, memberKey: string): StoredGrant[] {
+  const { worker, left } = readPersonalMeshSettings(home)
+  if (!worker || left || !roleOf(home, memberKey).controller) return []
+  return [{ capability: '*', scope: null }, { capability: 'access', scope: null }]
+}
+
+/**
+ * In a personal mesh a device carries every controller to the workers it is
+ * connected to itself. It passes on only what it holds from them directly, so
+ * a chain has one device in between and their number stays within the members'.
+ */
+function personalPassedOn(home: string, memberKey: string): Array<StoredGrant & { originMember: string }> {
+  if (readPersonalMeshSettings(home).left || !roleOf(home, memberKey).controller) return []
+  const direct = [...meshHeldPaths(home), ...meshSetAsidePaths(home)].filter((path) => path.path.length === 2 && path.origin !== memberKey)
+  const steps = new Map(direct.map((path) => [`${path.origin}|${path.capability}`, { originMember: path.origin, capability: path.capability, scope: path.scope ?? null }]))
+  return [...steps.values()]
 }
 
 /** Apply local limits to grants; "everything" is spelled out when a limit removes part of it. */
@@ -144,11 +152,14 @@ export function applyLocalLimits<T extends Pick<StoredGrant, 'capability' | 'sco
  */
 export function effectiveCapabilityGrants(nodeHome: string, memberKey: string): StoredGrant[] {
   const key = memberKey.toLowerCase()
-  const stored = listCapabilityGrants(nodeHome, key).filter((grant) => scopeEnforceable(grant.capability, grant.scope))
-  const implicit: StoredGrant[] = !stored.some((grant) => grant.capability === 'access') && holdsAdminRole(nodeHome, key)
+  const personal = isPersonalMeshHome(nodeHome)
+  const stored = personal
+    ? personalGrants(nodeHome, key)
+    : listCapabilityGrants(nodeHome, key).filter((grant) => scopeEnforceable(grant.capability, grant.scope))
+  const implicit: StoredGrant[] = !personal && !stored.some((grant) => grant.capability === 'access') && roleOf(nodeHome, key).admin
     ? [{ capability: 'access', scope: null }]
     : []
-  return applyLocalLimits([...stored, ...implicit], limitedCapabilities(readMeshLocalLimits(nodeHome), key))
+  return applyLocalLimits([...stored, ...implicit], limitedCapabilities(nodeHome, key))
 }
 
 /**
@@ -158,6 +169,6 @@ export function effectiveCapabilityGrants(nodeHome: string, memberKey: string): 
  */
 export function effectivePassedOnGrants(nodeHome: string, memberKey: string): Array<StoredGrant & { originMember: string }> {
   const key = memberKey.toLowerCase()
-  const stored = listPassedOnGrants(nodeHome, key).filter((grant) => scopeEnforceable(grant.capability, grant.scope))
-  return applyLocalLimits(stored, limitedCapabilities(readMeshLocalLimits(nodeHome), key))
+  const stored = isPersonalMeshHome(nodeHome) ? personalPassedOn(nodeHome, key) : listPassedOnGrants(nodeHome, key).filter((grant) => scopeEnforceable(grant.capability, grant.scope))
+  return applyLocalLimits(stored, limitedCapabilities(nodeHome, key))
 }

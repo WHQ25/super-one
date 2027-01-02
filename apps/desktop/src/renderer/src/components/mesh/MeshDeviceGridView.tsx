@@ -73,8 +73,8 @@ export function MeshDeviceGridView(props: {
               <div className="flex items-center gap-1.5">
                 <span className="truncate text-sm font-semibold text-foreground">{root.name}</span>
                 {root.owner && <Crown className="size-3.5 shrink-0 text-warning" />}
-                {!root.owner && root.admin && <Shield className="size-3.5 shrink-0 text-primary" />}
-                {props.inMesh && (
+                {!root.owner && !root.roles && root.admin && <Shield className="size-3.5 shrink-0 text-primary" />}
+                {props.inMesh && !root.roles && (
                   <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
                     {root.owner ? t('settings.remote.mesh.ownerBadge') : t('settings.remote.mesh.centerBadge')}
                   </Badge>
@@ -156,12 +156,12 @@ export function MeshDeviceGridView(props: {
                       <div className="flex items-center gap-1">
                         <span className="truncate text-[13px] font-medium text-foreground">{node.name}</span>
                         {node.owner && <Crown className="size-3 shrink-0 text-warning" />}
-                        {!node.owner && node.admin && <Shield className="size-3 shrink-0 text-primary" />}
+                        {!node.owner && !node.roles && node.admin && <Shield className="size-3 shrink-0 text-primary" />}
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground">
                         <span className="truncate">
                           {node.viaName
-                            ? `via ${node.viaName}`
+                            ? t('settings.remote.mesh.viaDevice', { name: node.viaName })
                             : node.suspended
                               ? t('settings.remote.mesh.suspendedBadge')
                               : node.needsUpgrade

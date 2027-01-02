@@ -8,7 +8,7 @@ import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import type { ClaimHostActionResult } from '@superone/shared/environment'
 import { verifyPayload } from '@superone/runtime/crypto/crypto-util'
 import { openNodeDatabase } from '@superone/runtime/db/database'
-import { addMeshMember, createMesh, createMeshChannelAccept, meshStatus, pemFromRawPublicKey, rawPublicKeyFromPem } from '@superone/runtime/mesh'
+import { addMeshMember, createMesh, createMeshChannelAccept, rawPublicKeyFromPem } from '@superone/runtime/mesh'
 import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
 import { AuthService } from '@superone/runtime/server/auth-service'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
@@ -87,11 +87,8 @@ async function setup() {
       nodeHome: host.home,
       privateKeyPem: host.identity.privateKeyPem,
       enabled: () => true,
-      hold: (fingerprint) => auth.meshSessionHold(fingerprint),
-      onAccepted: (decision) => {
-        const found = meshStatus(host.home).members?.find((row) => row.key === decision.fingerprint)
-        if (found) auth.upsertMeshSession({ fingerprint: found.key, publicKeyPem: pemFromRawPublicKey(Buffer.from(found.publicKey, 'hex')), kind: found.kind })
-      },
+      hold: (fingerprint, home) => auth.meshSessionHold(fingerprint, home),
+      sessions: auth,
     }),
   })
   closers.push(() => server.close())
@@ -136,13 +133,14 @@ describe('a session host that asked this desktop to run tools', () => {
     expect(invocations.resolve(connectionId)).toMatchObject({ environmentId: host.environmentId })
     expect(invocations.resolve(connectionId)!.gateway.syncZone()).toEqual({ syncRoot: '/sync', os: 'linux' })
     await invocations.link(host.environmentId)!.rpc('invocation.raiseInteraction', { actionId: 'a1', question: 'Run?' })
-    expect(calls.at(-1)).toMatchObject({ method: 'invocation.raiseInteraction', caller: desktop.key })
+    // The consumer keeps polling on the same connection, so the last call may be its own.
+    expect(calls.find((call) => call.method === 'invocation.raiseInteraction')).toMatchObject({ caller: desktop.key })
 
     // Asked again while the host answers on the connection, it opens nothing more.
     await invocations.connect(host.key)
     expect(opens()).toBe(1)
     expect(server.connectedClients()).toHaveLength(1)
-    expect(calls.at(-1)).toMatchObject({ method: 'environment.health' })
+    expect(calls.some((call) => call.method === 'environment.health')).toBe(true)
   }, 30_000)
 
   it('stops serving when the connection closes, and connects again when asked again', async () => {

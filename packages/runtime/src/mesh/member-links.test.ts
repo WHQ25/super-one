@@ -33,8 +33,8 @@ import { invocationDigest, NamedInvocations, runMemberTool } from './target'
 import { createMeshTargetWake, keepMeshWakeCancels } from './target-wake'
 import { routedPaths } from './route-authority'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, publishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
-import { pemFromRawPublicKey, rawPublicKeyFromPem, signMeshRecord } from './sign'
-import { addMeshMember, createMesh, installMeshDocument, meshStatus, readMeshDocument, removeMeshMember, syncMeshRecords } from './store'
+import { rawPublicKeyFromPem, signMeshRecord } from './sign'
+import { addMeshMember, createMesh, installMeshDocument, meshStatus, readMeshDocument, removeMeshMember } from './store'
 
 beforeAll(() => { setCryptoBackend(nodeChannelCrypto()) })
 
@@ -183,12 +183,8 @@ async function node(member: Member, options: {
       nodeHome: member.home,
       privateKeyPem: member.identity.privateKeyPem,
       enabled: () => true,
-      hold: (fingerprint) => auth.meshSessionHold(fingerprint),
-      onAccepted: (decision) => {
-        const found = meshStatus(member.home).members?.find((row) => row.key === decision.fingerprint)
-        if (found) auth.upsertMeshSession({ fingerprint: found.key, publicKeyPem: pemFromRawPublicKey(Buffer.from(found.publicKey, 'hex')), kind: found.kind })
-      },
-      onClientRoster: (roster) => { syncMeshRecords(member.home, roster as never) },
+      hold: (fingerprint, home) => auth.meshSessionHold(fingerprint, home),
+      sessions: auth,
     }),
     openRoute: (client) => router.open(client),
   })

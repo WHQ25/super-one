@@ -1024,9 +1024,10 @@ the sockets close and refresh, access tokens and tickets fail as non-terminal
 `unauthorized` (`client session suspended`), so C keeps its credential, backs
 off, and reconnects once the switch is back on. Removing or suspending a controller
 also ends its leases. Allow Control (the phone
-link's switch) is the master switch over both: off pauses every session the
-same way (`AuthService.setAccessPaused`) and stops the phone link; each device's
-own switch applies again once it is on. A phone's switch (`paired_devices.disabled`)
+link's switch) is the master switch over both: off pauses every paired session
+the same way (`AuthService.setAccessPaused`) and turns paired phones away; each
+device's own switch applies again once it is on. Members of a personal mesh are
+not under it (§19). A phone's switch (`paired_devices.disabled`)
 refuses its channel without `kicked`, which would make the phone forget the
 pairing. Pairing again with the same device key replaces that device's earlier
 session, and C reports its OS at pairing (`client_sessions.device_platform`) so
@@ -1879,10 +1880,41 @@ lists nor serves `mesh.*`, `access.*`, `client.markSeen`, `client.markUnseen`,
 is refused, and no tool schema carries `environmentId`. The desktop Devices settings tab and the phone settings
 section mount only while the setting is on.
 
+A mesh is personal or managed (`MeshType`), and only personal ones are
+created (`MANAGED_MESH_CREATION`). In a personal mesh a device has the
+Controller role (signed in the roster by another managing device; the device
+itself can only give it up, replacing its roster key), the Worker
+role (its own `mesh-settings.json`) or both. What a device announces with its
+route hints is whether it is a Worker. The role alone decides: Allow Control
+covers paired devices and a managed mesh, never a personal one
+(`AuthService.meshSessionHold`), so the desktop keeps its LAN server and node
+host for a personal mesh while the switch is off. Settings written before that
+are settled once at startup (`settlePersonalMeshWorker`): with Allow Control
+off the Worker role is given up, or the mesh left where it is the only role. A
+Controller has `*` and `access` on every Worker, and grants cannot be written
+(`packages/shared/src/mesh/roster-personal.ts`, `local-limits.ts`). Members
+exchange rosters in the handshake. Each `mesh.offers` and its reply also carry
+`rosterHash`; where the two differ the rosters are exchanged (`mesh.sync`) and
+the offers told again, so a role that changes counts on the connections already
+open. Each
+personal mesh has a home of its own under `secrets/meshes/<meshId>/` and all
+of them are online together, next to at most one managed mesh, which uses the
+node home (`packages/runtime/src/mesh/homes.ts`). The hello's `meshId` picks
+the mesh, and what a client may do is read from that mesh only; once this
+device is no longer in it, no other mesh answers (`meshHomeById`). A paired
+client may bind in several meshes over one connection, so a call made in one
+names it as `meshId` on the envelope (`RpcCommandEnvelope`), also when it is
+sent on for another member. A call that names a mesh the connection is not
+bound in, or that this device has left, is refused with `failed_precondition`;
+one that names none is in the mesh bound last (`connection-rpc.ts`). Limits the device sets on itself, kept in the node
+home, apply in every mesh, next to a mesh's own (`enforcedMeshLimits`). The
+rest of this section describes grants and admins, which a managed mesh has.
+
 A member has an Ed25519 roster key distinct from the node instance key that
 signs access tokens. The roster document lives in sqlite `mesh_roster` and in
 a file. When the sqlite row is newer than the file, the next roster read
-rewrites the file from it. Receiving another member's roster does not install
+rewrites the file from it. Every writer writes the file first, so a process
+reads and verifies the roster again only when the file changes. Receiving another member's roster does not install
 a first roster when this host has none.
 
 Every device enters a mesh by joining with a code; there is no conversion of
@@ -1892,7 +1924,7 @@ membership: joining neither revokes them nor moves their sessions.
 Joining reuses the pairing room. The new device signs the room transcript.
 The admitting admin is stored with only `access` on the new device and
 receives no grant on the admin. A code that does not match or is not six
-digits records nothing. A device already in a mesh keeps it, roster key
+digits records nothing. A device already in a managed mesh that joins another keeps it, roster key
 included, until the join commits; the joined roster then replaces it
 (`replaceMeshDocument`). Rejoining the same mesh keeps the roster key.
 

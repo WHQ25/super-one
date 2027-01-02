@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
-import { Switch } from '@superone/ui/components/ui/switch'
 import {
   MemberSharingPanel,
+  PairedDeviceControl,
+  type ControlSwitch,
   type MeshNodeInspectorActions,
 } from './MeshInspectorShared'
 import type { MeshTreeNode } from './mesh-tree-model'
@@ -11,7 +12,7 @@ import type { MeshTreeNode } from './mesh-tree-model'
 export function MeshPhoneInspector(props: {
   node: MeshTreeNode
   mesh: MeshDevicesSnapshot
-  controlAllowed: boolean
+  controlSwitch: ControlSwitch
   localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
@@ -31,21 +32,14 @@ export function MeshPhoneInspector(props: {
   return (
     <div className="space-y-4" data-mesh-inspector="legacy" data-mesh-category="phone">
       {node.pairedPhone && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-foreground">
-              {t('settings.remote.thisDevice.desktop.allow', { name: node.name })}
-            </div>
-            {node.pairedPhone.needsRepair && (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">{t('resources.remote.needsRepairHint')}</p>
-            )}
-          </div>
-          <Switch
-            checked={node.pairedPhone.enabled && props.controlAllowed}
-            disabled={!props.controlAllowed || busy}
-            onCheckedChange={(enabled) => actions.onSetLegacyPhoneEnabled(node.pairedPhone!.id, enabled)}
-          />
-        </div>
+        <PairedDeviceControl
+          name={node.name}
+          enabled={node.pairedPhone.enabled}
+          {...(node.pairedPhone.needsRepair ? { hint: t('resources.remote.needsRepairHint') } : {})}
+          controlSwitch={props.controlSwitch}
+          busy={busy}
+          onChange={(enabled) => actions.onSetLegacyPhoneEnabled(node.pairedPhone!.id, enabled)}
+        />
       )}
     </div>
   )

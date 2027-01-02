@@ -15,6 +15,63 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Mesh: add personal meshes with Controller and Worker roles so a device can stay online in multiple meshes with separate rosters, settings, and databases while managed meshes continue to work (new managed mesh creation is paused). Allow Control covers paired devices and managed meshes only, keeping personal mesh hosts available when off (#540).
+- Mesh: connect a desktop directly to a node shared by another desktop over its own encrypted channel, admitted by signed grants and closed on revocation (older hosts, phones, and longer routes keep using the router).
+- Sidebar: label shared nodes with their own name and show who shares them in the hover card (#533).
+- Environments: report per-GPU core count and memory, and sample GPU load on demand (#540).
+- MCP: offer a masked API key input in the provider config dialog on create (unless using an environment variable) and keep stored keys intact when an update omits the key (#538).
+- Bots: support schema v2 behavior pipeline inheritance, per-behavior version selectors, immutable release snapshots, and background catalog reconciliation so custom pipelines keep upstream subscriptions and local forks while isolating running events from draft edits.
+- Bots: default the Behaviors panel to subscribed events (with the event filter able to reveal the rest), wire pin/rename/delete and paginated active/child/settled lists in Bot Home, and settle idle Home sessions marked `readyToSettle` when a new Home session starts.
+
+### Fixed
+
+- Remote nodes: align managed Codex runtimes with the CLI pin on node start, refresh model lists when the Codex binary changes, and keep following updates when `codex` is enabled from `PATH` (#522).
+- Mesh: keep direct connections intact during sharer redials, resubscribe open chats on route switches, and retry shared device descriptor reads while redialing (#540).
+- Mesh: list all machines a node holds an Agent grant on under `@agent` using live offers (#536), let mesh-member phones use desktop-shared devices (#535), keep offline shared environments listed in the sidebar (#533), keep routed session lists subscribed, route lease-free session metadata writes without a phone control lease (#530), scope routed transcript windows per session, retry links after readmission with on-demand refresh, and report missing admin grants in Settings for session-only shared nodes.
+- Chat: show the merged workdir chip when Device Mesh is on, keep the handoff divider pinned when sending the first successor message, and expand the bot composer when content sits above the editor.
+- Bots: keep automatic evolution reviews silent when they finish with no changes.
+- Desktop: allow macOS USDZ preview sandboxing to access its temporary work directory when `TMPDIR` is under `/Users`.
+
+### Performance
+
+- Bots: skip repeated synchronous Git verification and upstream sync calls when behavior refs and templates are unchanged (#526).
+
+## [0.93.0-alpha] - 2027-01-02
+
+### Added
+
+- Mesh: add personal meshes with Controller and Worker roles, allowing a device to participate in multiple online meshes with separate rosters, settings, and databases while keeping managed meshes working (new managed mesh creation is paused). Allow Control now applies only to paired devices and managed meshes, leaving personal mesh LAN and node hosts active when it is off (#540).
+- Mesh: connect a desktop viewer to a node shared by another desktop over its own encrypted channel using the paired-node client, admitted by the sharing desktop's signed steps within its grant and closed when revoked (older hosts, phones, and longer routes keep using the router).
+- Sidebar: display shared nodes by their own name and show who shares them (`Shared by <Desktop>`) in the hover card (#533).
+- Environments: report per-GPU core count and memory, and sample GPU load on demand (#540).
+- MCP: always offer a masked API key input in the config confirmation dialog when creating a provider (unless sourced from an environment variable), allow empty keys for local providers, and keep existing stored keys when an update leaves the key empty (#538).
+- Bots: add schema v2 behavior pipeline declarations with base inheritance, per-behavior version selectors, immutable off-working-tree release snapshots, and lazy background catalog reconciliation so custom pipelines preserve upstream subscriptions and local forks while isolating running events from draft edits.
+- Bots: default the Behaviors panel to events that have behavior nodes, with the event filter able to reveal the remaining events.
+- Bots: wire pin, rename, and delete actions on Bot Home session rows through shared dialogs, and replace the fixed 8-row cap with paginated active roots, lazy child work sessions, and combined settled sessions.
+- Bots: automatically settle Home sessions marked `readyToSettle` via `bot_home_post` when a new Home session starts after at least one hour of inactivity (skipping General, the new session, fork sources, and sessions with pending interactions, active tasks, or attached workers).
+
+### Fixed
+
+- Remote nodes: align managed Codex runtimes with the CLI pin on node start, refresh node model catalogs when the Codex binary changes, and keep following updates when `codex` is enabled from `PATH` (#522).
+- Mesh: preserve a shared device's direct connection instead of replacing it with a forwarded route during sharer redials, resubscribe open chats immediately on route replacement, and retry reading shared device descriptors while the sharer is redialing (#540).
+- Mesh: list every machine a node holds an Agent grant on under `@agent` by querying current offers instead of trusting non-expiring signed chains (#536), and allow mesh-member phones to use devices passed on by a desktop while continuing to refuse non-member paired phones (#535).
+- Mesh: keep disconnected shared environments listed under Offline (persisted in `mesh-environments.json` without credentials), look up mesh entries only for mesh connections (#533), keep routed node session lists subscribed across reconnects and revocations, route lease-free session metadata writes and forwarded notices without requiring a phone control lease (#530), scope routed desktop transcript windows per session, retry links after readmission with on-demand refresh and route/offer status in Settings, and report missing admin grants when opening a session-only shared node in Settings.
+- Chat: show the merged workdir chip when Device Mesh is enabled, keep the handoff divider pinned when sending the first successor message, and expand the bot composer whenever quotes, annotations, comments, context chips, or top dock content appear above the editor.
+- Bots: keep automatic evolution reviews silent when they finish with no changes (manual `/learn` reviews still reply).
+- Desktop: allow macOS USDZ preview `sandbox-exec` to access its temporary work directory when `TMPDIR` is under `/Users` while keeping `/Users`, `/Volumes`, and `/Network` denied.
+
+### Performance
+
+- Bots: skip repeated synchronous Git verification and upstream sync calls on every routed event when behavior refs and templates are unchanged (#526).
+
+### Tests
+
+- Bots, Mesh & CLI: run bot behavior host tests in-process, eliminate timing-sensitive waits in bot, mesh, and CLI miniapp intercept tests, serve mesh methods in legacy scope checks, and adjust timeouts for git-heavy bot tests (#524).
+
+## [0.92.1] - 2027-01-01
+
+### Added
+
 - Bots: a Behavior can choose several active Home sessions in one decision and dispatch each task on its own, so approval, cancellation and replies stay on that task. Completions are kept, so a Behavior can collect results and send follow-up work.
 - Bots: a Bot DM shows a live line for every session that is still working. It prefers the current todo, then a short tool summary, and opens into those sessions with their duration and step.
 
@@ -24,29 +81,10 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
-- Remote nodes: a node moves its Codex runtime to the version its CLI pins after an upgrade, so new models appear in the picker. The model list refreshes when the Codex binary changes, and a `codex` found on PATH follows later Codex updates (#522).
 - Mesh: shared agent environments show in the sidebar. Calls through a forwarding desktop use the verified provider, direct links replace borrowed routes, and Mesh can fill the catalog without remote node upgrades (#517).
 - Mesh: opening a session list no longer stalls desktop input. Mailbox ids are computed once, the sidebar pages before it loads session records, and project notices are coalesced (#519).
 - Session handoff: mobile rows no longer show a successor badge. The divider keeps even space above and below, and the predecessor title loads with the transcript.
 - Bots: pause and archive stay in order with the session events around them.
-
-## [0.92.1-alpha] - 2027-01-01
-
-### Added
-
-- Bots: Behaviors can select several active Home sessions in one `ctx.decisions` call and dispatch each with `ctx.sessions.dispatch`, so approval, cancellation and replies stay scoped to that task. Completion events are persisted for follow-up work.
-- Bots: Bot DMs show a live working line across concurrent sessions. In-progress todos come before a short tool summary. The line expands into the sessions, with duration and step, and opens the session.
-
-### Changed
-
-- Bots: remove the Automatic Self-Evolution switch. Settled-session reviews stay on the evolution behavior, run with the host provider, discard a failed empty session, back off after a failure, and fold extra settled sessions into the active review.
-
-### Fixed
-
-- Mesh: show shared agent environments in the sidebar. Project and control calls through a forwarding desktop use the verified provider identity, direct links replace borrowed routes, and Mesh can drive the catalog without remote node upgrades (#517).
-- Mesh: a session list no longer blocks input. Remote mailbox ids are computed once per query, the sidebar pages before hydrating records, and project notices are coalesced (#519).
-- Session handoff: drop the successor badge on mobile session rows, keep even space around the handoff divider, and load the predecessor title with the transcript.
-- Bots: enqueue pause and archive before concurrent session events so they stay in order.
 
 ## [0.92.0] - 2027-01-01
 

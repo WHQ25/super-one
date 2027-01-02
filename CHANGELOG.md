@@ -15,6 +15,35 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Sidebar: keep collapsed projects, parent sessions, and environments folded across desktop and mobile, surfacing only sessions waiting on user input, with bottom-right red/green status dots on collapsed folder and device icons.
+- Mobile: when Device Mesh is enabled, show joined meshes under My Meshes with a Join New Mesh action and mesh cards that aggregate member desktop status and auto-connect to the best reachable host.
+
+### Fixed
+
+- Mesh: resolve desktop relay routes on personal mesh create/join with fallback to known relays, keep links open between controller-only personal mesh peers with presence tracking, and diff roster commits against the prior stored roster so peers stay synced and online.
+- Browser: limit certificate warnings to main frame navigations so untrusted subresources fail without replacing the tab with a warning page.
+
+## [0.93.1-alpha] - 2027-01-02
+
+### Added
+
+- Sidebar: keep collapsed projects, parent sessions, and environments folded across desktop and mobile so running and unread completions stay inside collapsed sections, surfacing only sessions waiting on user input, and show bottom-right red/green corner dots (attention over running) on collapsed folder and device icons.
+- Mobile: when the experimental Device Mesh setting is enabled, list joined meshes under My Meshes on the pairing screen with a Join New Mesh action and mesh cards that aggregate member desktop status and auto-connect to the best reachable host (keeping legacy device pairings intact when turned off).
+
+### Fixed
+
+- Mesh: record desktop relay routes on personal mesh create/join, fall back to known relays for desktops without routes or hints, keep outbound links open between controller-only personal mesh devices with presence tracking, and diff roster commits against the previous stored roster so peers stay synced and online.
+- Browser: limit certificate warnings to main frame navigations so untrusted subresources are rejected without replacing a working tab with a full-page warning.
+
+### Tests
+
+- Desktop: wait one timer turn after jsdom files so `@tiptap/react` editor teardown finishes before jsdom globals are removed (#542).
+- Sidebar: align `ProjectSidebarRow.stories.test.tsx` with the updated collapsed folding behavior.
+
+## [0.93.0] - 2027-01-02
+
+### Added
+
 - Mesh: add personal meshes with Controller and Worker roles so a device can stay online in multiple meshes with separate rosters, settings, and databases while managed meshes continue to work (new managed mesh creation is paused). Allow Control covers paired devices and managed meshes only, keeping personal mesh hosts available when off (#540).
 - Mesh: connect a desktop directly to a node shared by another desktop over its own encrypted channel, admitted by signed grants and closed on revocation (older hosts, phones, and longer routes keep using the router).
 - Sidebar: label shared nodes with their own name and show who shares them in the hover card (#533).
@@ -35,38 +64,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Performance
 
 - Bots: skip repeated synchronous Git verification and upstream sync calls when behavior refs and templates are unchanged (#526).
-
-## [0.93.0-alpha] - 2027-01-02
-
-### Added
-
-- Mesh: add personal meshes with Controller and Worker roles, allowing a device to participate in multiple online meshes with separate rosters, settings, and databases while keeping managed meshes working (new managed mesh creation is paused). Allow Control now applies only to paired devices and managed meshes, leaving personal mesh LAN and node hosts active when it is off (#540).
-- Mesh: connect a desktop viewer to a node shared by another desktop over its own encrypted channel using the paired-node client, admitted by the sharing desktop's signed steps within its grant and closed when revoked (older hosts, phones, and longer routes keep using the router).
-- Sidebar: display shared nodes by their own name and show who shares them (`Shared by <Desktop>`) in the hover card (#533).
-- Environments: report per-GPU core count and memory, and sample GPU load on demand (#540).
-- MCP: always offer a masked API key input in the config confirmation dialog when creating a provider (unless sourced from an environment variable), allow empty keys for local providers, and keep existing stored keys when an update leaves the key empty (#538).
-- Bots: add schema v2 behavior pipeline declarations with base inheritance, per-behavior version selectors, immutable off-working-tree release snapshots, and lazy background catalog reconciliation so custom pipelines preserve upstream subscriptions and local forks while isolating running events from draft edits.
-- Bots: default the Behaviors panel to events that have behavior nodes, with the event filter able to reveal the remaining events.
-- Bots: wire pin, rename, and delete actions on Bot Home session rows through shared dialogs, and replace the fixed 8-row cap with paginated active roots, lazy child work sessions, and combined settled sessions.
-- Bots: automatically settle Home sessions marked `readyToSettle` via `bot_home_post` when a new Home session starts after at least one hour of inactivity (skipping General, the new session, fork sources, and sessions with pending interactions, active tasks, or attached workers).
-
-### Fixed
-
-- Remote nodes: align managed Codex runtimes with the CLI pin on node start, refresh node model catalogs when the Codex binary changes, and keep following updates when `codex` is enabled from `PATH` (#522).
-- Mesh: preserve a shared device's direct connection instead of replacing it with a forwarded route during sharer redials, resubscribe open chats immediately on route replacement, and retry reading shared device descriptors while the sharer is redialing (#540).
-- Mesh: list every machine a node holds an Agent grant on under `@agent` by querying current offers instead of trusting non-expiring signed chains (#536), and allow mesh-member phones to use devices passed on by a desktop while continuing to refuse non-member paired phones (#535).
-- Mesh: keep disconnected shared environments listed under Offline (persisted in `mesh-environments.json` without credentials), look up mesh entries only for mesh connections (#533), keep routed node session lists subscribed across reconnects and revocations, route lease-free session metadata writes and forwarded notices without requiring a phone control lease (#530), scope routed desktop transcript windows per session, retry links after readmission with on-demand refresh and route/offer status in Settings, and report missing admin grants when opening a session-only shared node in Settings.
-- Chat: show the merged workdir chip when Device Mesh is enabled, keep the handoff divider pinned when sending the first successor message, and expand the bot composer whenever quotes, annotations, comments, context chips, or top dock content appear above the editor.
-- Bots: keep automatic evolution reviews silent when they finish with no changes (manual `/learn` reviews still reply).
-- Desktop: allow macOS USDZ preview `sandbox-exec` to access its temporary work directory when `TMPDIR` is under `/Users` while keeping `/Users`, `/Volumes`, and `/Network` denied.
-
-### Performance
-
-- Bots: skip repeated synchronous Git verification and upstream sync calls on every routed event when behavior refs and templates are unchanged (#526).
-
-### Tests
-
-- Bots, Mesh & CLI: run bot behavior host tests in-process, eliminate timing-sensitive waits in bot, mesh, and CLI miniapp intercept tests, serve mesh methods in legacy scope checks, and adjust timeouts for git-heavy bot tests (#524).
 
 ## [0.92.1] - 2027-01-01
 

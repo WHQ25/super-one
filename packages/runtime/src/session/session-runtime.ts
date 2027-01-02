@@ -245,6 +245,9 @@ export function takesInputMidTurn(harnessId: string): boolean {
   return harnessId === 'claude' || harnessId === 'codex'
 }
 
+/** How long a client that just connected has to start asking for its Host Actions before it counts as running no consumer. */
+const CONSUMER_START_GRACE_MS = 15_000
+
 /**
  * Electron-free Session runtime (Phase 3+).
  * Persistence and leases are host ports — SQLite adapters live in apps/cli.
@@ -454,6 +457,7 @@ export class SessionRuntime {
           },
           isDisposing: () => this.disposing,
           consumerLive: (clientSessionId) => this.hostActionConsumerLive(clientSessionId),
+          consumerMissing: (clientSessionId) => this.hostActionConsumerMissing(clientSessionId),
           meshTargets: opts?.meshTargets,
           peers: opts?.peers,
           raiseSessionInteraction: (input) => this.presentMeshConfirmation(input),
@@ -2785,11 +2789,12 @@ export class SessionRuntime {
    */
   noteHostActionConsumer(clientSessionId: string, live: boolean): void {
     this.notedConsumers ??= new Map()
-    this.notedConsumers.set(clientSessionId, live)
+    this.notedConsumers.set(clientSessionId, live ? Date.now() : null)
     if (!live) this.hostActionChannel?.forgetConsumer(clientSessionId)
   }
 
-  private notedConsumers: Map<string, boolean> | null = null
+  /** When each noted client last connected; null while it is away. */
+  private notedConsumers: Map<string, number | null> | null = null
 
   /**
    * Whether a member's Host Action consumer is connected now: the member is
@@ -2798,11 +2803,19 @@ export class SessionRuntime {
    * consumer on that.
    */
   hostActionConsumerConnected(clientSessionId: string): boolean {
-    return this.notedConsumers?.get(clientSessionId) === true && this.hostActionChannel?.consumerPolling(clientSessionId) === true
+    return this.notedConsumers?.get(clientSessionId) != null && this.hostActionChannel?.consumerPolling(clientSessionId) === true
   }
 
   private hostActionConsumerLive(clientSessionId: string): boolean {
-    return this.notedConsumers?.get(clientSessionId) ?? true
+    return this.notedConsumers?.get(clientSessionId) !== null
+  }
+
+  /** Whether a noted client is connected and had time to start a consumer, and nothing asks for its actions. */
+  private hostActionConsumerMissing(clientSessionId: string): boolean {
+    const connectedAt = this.notedConsumers?.get(clientSessionId)
+    return connectedAt != null
+      && Date.now() - connectedAt >= CONSUMER_START_GRACE_MS
+      && this.hostActionChannel?.consumerPolling(clientSessionId) !== true
   }
 
   /**

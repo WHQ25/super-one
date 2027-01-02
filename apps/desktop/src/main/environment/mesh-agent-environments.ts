@@ -108,6 +108,15 @@ export class MeshAgentEnvironments {
     return this.entries.get(connectionId)?.live?.supervisor !== undefined
   }
 
+  /**
+   * Whether this desktop answers the host's Host Actions on this connection: one of its own, or a member link
+   * with the host itself at the other end. A member in between that sends each call on does not pass them on.
+   */
+  answersHostActions(connectionId: string): boolean {
+    const client = this.entries.get(connectionId)?.live?.client
+    return client !== undefined && !(client instanceof MeshEnvironmentClient && client.routed)
+  }
+
   /** A member with separate administration rights can use the standard provider methods. */
   agentCatalogClient(connectionId: string): MeshEnvironmentClient | NodeRpcClient | null {
     const entry = this.entries.get(connectionId)

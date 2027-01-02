@@ -99,8 +99,12 @@ it('prefers a direct Agent link, falls back once, and ignores a late reply after
   await vi.waitFor(() => expect(environments.records()).toMatchObject([{ label: 'Build' }]))
   const sharedBy = () => environments.get(`mesh-${server.key}`)?.sharedBy
   expect(sharedBy()).toBe('Mac')
+  // A call for the session's controller is not passed on by the member in between, and is by the host itself.
+  const answers = () => environments.answersHostActions(`mesh-${server.key}`)
+  expect(answers()).toBe(false)
   update(direct, origin)
   expect(sharedBy()).toBeUndefined()
+  expect(answers()).toBe(true)
   expect(environments.records()).toMatchObject([{ label: 'Build' }])
   update(direct, null)
   expect(sharedBy()).toBe('Mac')

@@ -55,6 +55,12 @@ export interface HostActionChannelDeps {
    */
   consumerLive?(clientSessionId: string): boolean
   /**
+   * Whether that executor is connected but nothing on its connections asks
+   * for its actions. Unlike one that is away, waiting does not bring it
+   * back, so every tool sent to it fails before its deadline.
+   */
+  consumerMissing?(clientSessionId: string): boolean
+  /**
    * Mesh members that can run a targeted tool. Absent on a host that is not
    * in a mesh: `environmentId` then stays an ordinary argument.
    */
@@ -246,6 +252,10 @@ export class HostActionChannel {
     const needsExecutor = toolClass === 'desktop-resource' || toolClass === 'desktop-specific' || toolClass === null
     if (!target && needsExecutor && this.deps.consumerLive && !this.deps.consumerLive(executor ?? '')) {
       return Promise.reject(coded('no live executor', 'unavailable'))
+    }
+
+    if (!target && this.deps.consumerMissing?.(executor ?? '')) {
+      return Promise.reject(coded("the desktop controlling this session is connected but does not run its tools; it may need an update or a reconnect", 'unavailable'))
     }
 
     if (wake) {

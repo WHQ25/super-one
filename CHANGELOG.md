@@ -13,6 +13,28 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mesh: run host tools over direct member links instead of timing out after 120 seconds, respecting per-call grants, and fail immediately when a connected mesh desktop does not poll for tools (#548).
+- Sidebar: keep pending prompt text with remote session summaries so unopened remote rows show what they wait on before the transcript loads (#546).
+- Mobile: track active and dialing meshes separately per connection so switching meshes uses the right credentials, filter desktop environment lists to the connected mesh, show the phone's own transport icon instead of the desktop's, hide offline environments in the focus switcher, and move mesh switching to the sidebar header with the connected device in the footer (#550).
+
+## [0.93.2-alpha] - 2027-01-02
+
+### Fixed
+
+- Mesh: claim and execute host tools over direct member links instead of waiting out the 120-second deadline (still gated by per-call desktop grants), and fail calls immediately when a connected mesh desktop does not poll for tools (#548).
+- Sidebar: store and compare pending prompt text alongside the count on remote session summaries so unopened remote rows show what they wait on before loading the transcript (#546).
+- Mobile: track live and dialing meshes separately so tapping one mesh no longer marks other meshes on the same desktop as connecting or reuses another mesh's credential, exclude environments only reachable via other meshes from the desktop listing, display the phone's own connection path instead of the desktop's, omit offline environments from the focus switcher, and show the current mesh at the top of the sidebar (as a menu when multiple exist) with the connected device in the footer (#550).
+
+### Tests
+
+- Bots: roll back to the draft commit hash instead of relying on whole-second revision order (#552).
+- Settings: provide `language` in the `BotsPage` i18n mock (#546).
+- Mesh: expect a direct member link to poll for host tools (#548).
+
+## [0.93.1] - 2027-01-02
+
 ### Added
 
 - Sidebar: keep collapsed projects, parent sessions, and environments folded across desktop and mobile, surfacing only sessions waiting on user input, with bottom-right red/green status dots on collapsed folder and device icons.
@@ -22,23 +44,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 - Mesh: resolve desktop relay routes on personal mesh create/join with fallback to known relays, keep links open between controller-only personal mesh peers with presence tracking, and diff roster commits against the prior stored roster so peers stay synced and online.
 - Browser: limit certificate warnings to main frame navigations so untrusted subresources fail without replacing the tab with a warning page.
-
-## [0.93.1-alpha] - 2027-01-02
-
-### Added
-
-- Sidebar: keep collapsed projects, parent sessions, and environments folded across desktop and mobile so running and unread completions stay inside collapsed sections, surfacing only sessions waiting on user input, and show bottom-right red/green corner dots (attention over running) on collapsed folder and device icons.
-- Mobile: when the experimental Device Mesh setting is enabled, list joined meshes under My Meshes on the pairing screen with a Join New Mesh action and mesh cards that aggregate member desktop status and auto-connect to the best reachable host (keeping legacy device pairings intact when turned off).
-
-### Fixed
-
-- Mesh: record desktop relay routes on personal mesh create/join, fall back to known relays for desktops without routes or hints, keep outbound links open between controller-only personal mesh devices with presence tracking, and diff roster commits against the previous stored roster so peers stay synced and online.
-- Browser: limit certificate warnings to main frame navigations so untrusted subresources are rejected without replacing a working tab with a full-page warning.
-
-### Tests
-
-- Desktop: wait one timer turn after jsdom files so `@tiptap/react` editor teardown finishes before jsdom globals are removed (#542).
-- Sidebar: align `ProjectSidebarRow.stories.test.tsx` with the updated collapsed folding behavior.
 
 ## [0.93.0] - 2027-01-02
 

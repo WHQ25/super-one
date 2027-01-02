@@ -271,7 +271,7 @@ export function MeshRadialGraph(props: {
         onWheel={handleWheel}
         onDoubleClick={handleDoubleClick}
         className={cn(
-          'relative h-full w-full flex-1 overflow-hidden',
+          '@container relative h-full w-full flex-1 overflow-hidden',
           dragging ? 'cursor-grabbing' : 'cursor-grab',
         )}
         style={{
@@ -443,19 +443,22 @@ export function MeshRadialGraph(props: {
           )}
         </div>
 
-        <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-wrap items-center gap-3 rounded-lg border border-border/70 bg-background/85 px-3 py-1.5 text-[11px] text-muted-foreground shadow-xs backdrop-blur-md">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-3.5 rounded-full bg-primary" />
-            {t('settings.remote.mesh.graph.legendOnline')}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-0 w-3.5 border-t-2 border-dashed border-warning" />
-            {t('settings.remote.mesh.graph.legendLegacy')}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-0 w-3.5 border-t-2 border-dashed border-muted-foreground/50" />
-            {t('settings.remote.mesh.graph.legendOffline')}
-          </span>
+        <div className="pointer-events-auto absolute bottom-16 left-4 z-20 flex flex-col gap-1 @5xl:bottom-4 rounded-lg border border-border/70 bg-background/85 px-3 py-1.5 text-[11px] text-muted-foreground shadow-xs backdrop-blur-md">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0.5 w-3.5 rounded-full bg-primary" />
+              {t('settings.remote.mesh.graph.legendOnline')}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0 w-3.5 border-t-2 border-dashed border-warning" />
+              {t('settings.remote.mesh.graph.legendLegacy')}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0 w-3.5 border-t-2 border-dashed border-muted-foreground/50" />
+              {t('settings.remote.mesh.graph.legendOffline')}
+            </span>
+          </div>
+          {props.tree.root.roles && <span>{t('settings.remote.mesh.graph.legendRoles')}</span>}
         </div>
 
         <div

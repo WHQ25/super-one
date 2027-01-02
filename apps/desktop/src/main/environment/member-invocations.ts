@@ -1,5 +1,6 @@
 import { dialMeshMember, memberRoutesOf, orderMemberRoutes, type MeshMemberRoute } from '@superone/runtime/mesh/member-links'
 import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
+import { meshGrantingMost } from '@superone/runtime/mesh/online-meshes'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { NamedInvocations } from '@superone/runtime/mesh/target'
 import { meshActiveDomain } from '../node-host/mesh-domain-ref'
@@ -114,9 +115,10 @@ export class MemberInvocations {
   private async open(hostKey: string, askedBy?: string): Promise<void> {
     const domain = meshActiveDomain()
     if (!domain) throw unavailable('this device is in no mesh')
-    const members = meshStatus(domain.nodeHome).members ?? []
-    const member = members.find((row) => row.key === hostKey && row.key !== domain.memberFingerprint)
-    if (!member) throw unavailable('the session host is no member of this mesh')
+    const found = meshGrantingMost(domain.nodeHome, (row) => row.key === hostKey && row.key !== domain.memberFingerprint)
+    if (!found) throw unavailable('the session host is no member of this mesh')
+    const { home, member } = found
+    const members = meshStatus(home).members ?? []
     const connectionId = memberInvocationId(member.environmentId)
     const existing = this.live.get(connectionId)
     if (existing && !existing.connection.closed) {
@@ -126,9 +128,9 @@ export class MemberInvocations {
     }
     if (askedBy && askedBy !== hostKey && !this.paced(askedBy)) throw unavailable('asked to connect to session hosts too often')
     const { connection, route } = await dialMeshMember({
-      nodeHome: domain.nodeHome,
+      nodeHome: home,
       member,
-      routes: orderMemberRoutes(this.options.routesOf?.(member, members) ?? memberRoutesOf(domain.nodeHome, member, members), new Map()),
+      routes: orderMemberRoutes(this.options.routesOf?.(member, members) ?? memberRoutesOf(home, member, members), new Map()),
     })
     try {
       const client = new MeshEnvironmentClient(connection)
@@ -205,9 +207,9 @@ export class MemberInvocations {
   }
 
   /** Calls to a session host this desktop serves, for a confirmation raised there. */
-  link(environmentId: string): { rpc(method: string, payload?: unknown): Promise<unknown> } | null {
+  link(environmentId: string): Pick<MeshMemberConnection, 'rpc'> | null {
     const found = this.live.get(memberInvocationId(environmentId))
-    return found && !found.connection.closed ? { rpc: (method, payload) => found.connection.rpc(method, payload) } : null
+    return found && !found.connection.closed ? found.connection : null
   }
 
   stopAll(reason = 'stopped'): void {

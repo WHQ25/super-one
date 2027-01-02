@@ -1575,8 +1575,8 @@ export function MobileApp() {
           // No code in the QR: an admin phone has a desktop of its own mesh join that one.
           const client = clientRef.current
           if (!client) throw new Error(t('Connect to a desktop of your mesh first.'))
-          const keys = await readPhoneMeshKeys(kv)
           const roster = await client.rpc<{ meshId?: string; members?: RosterMemberView[] }>('mesh.roster')
+          const keys = await readPhoneMeshKeys(kv, roster.meshId)
           const allowed = keys ? movableDesktops(roster, keys) : null
           if (!keys || !allowed?.ok) throw new Error(t('Only a mesh admin phone can join a desktop to another mesh.'))
           setJoinDesktop({ invite, keys, self: allowed.self, desktops: allowed.desktops })

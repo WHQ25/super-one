@@ -502,6 +502,7 @@ export class RelayClient {
           this.meshCredential?.onServerRoster?.(opened.roster, opened.rosterHead)
         }
         this.handshake.ready = true
+        if (opened.status === 'ok') this.meshCredential?.onAccepted?.()
       } catch (error) {
         this.handleClosed(ws, error instanceof Error ? error : new Error('channel handshake failed'))
       }

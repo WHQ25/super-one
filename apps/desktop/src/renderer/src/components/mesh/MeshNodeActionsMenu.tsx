@@ -43,6 +43,9 @@ export function meshNodeMenuItems(
     routine.push({ key: 'upgrade', label: t('settings.environments.upgradeNode'), icon: ArrowUpCircle, run: () => actions.onUpgradeEnv(env.connectionId) })
   }
 
+  // A personal mesh is managed in the drawer; only what belongs to the SSH connection stays here.
+  if (node.roles) return { routine: routine.filter((item) => item.key === 'upgrade'), destructive }
+
   if (node.nodeKind === 'mesh-member' && node.fingerprint) {
     const fingerprint = node.fingerprint
     const canManageRoster = mesh.isOwner === true || mesh.isAdmin === true

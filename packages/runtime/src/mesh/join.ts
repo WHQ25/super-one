@@ -1,10 +1,10 @@
 import { joinPairRoom, type OpenPairRoomSocket, type PairRoom } from '@superone/relay-client/pair-room'
-import type { MeshRouteHint } from '@superone/shared/mesh/roster'
+import { MESH_TYPES, type MeshRouteHint } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
 import { rawPublicKeyFromPem } from './sign'
 import { acceptMeshJoin, applyAcceptedJoin, joinBodyFields, signMeshJoin, type MeshJoinBody } from './admission'
 import { generateEd25519KeyPair } from '../crypto/crypto-util'
-import { mergeMeshDocument, readMeshDocument, storeRosterKey, type MeshRosterDocument, type MeshStatus } from './store'
+import { mergeMeshDocument, meshStatus, readMeshDocument, type MeshRosterDocument, type MeshStatus } from './store'
 
 export const MESH_JOIN_REQUEST = 'mesh_join'
 export const MESH_JOIN_ROSTER = 'mesh_roster'
@@ -18,6 +18,8 @@ export interface MeshJoinRoom {
   meshId: string
   openSocket: OpenPairRoomSocket
   timeoutMs?: number
+  /** Admitting side, personal mesh: whether the device that joins controls the others; absent takes what its kind starts with. */
+  controller?(): boolean | undefined
 }
 
 function parseIncomingJoinBody(raw: Record<string, unknown>): (MeshJoinBody & { signature: string }) | null {
@@ -51,6 +53,8 @@ export interface MeshJoinOptions {
    * device an admin later. Only for devices whose roster key store is a keychain.
    */
   offerRosterKey?: boolean
+  /** Personal mesh: whether its controllers may use this device; by default they may. */
+  worker?: boolean
   /** Join requests signed by members this device carries along. */
   carried?: Array<MeshJoinBody & { signature: string }>
   /** Runs with the returned roster before this device switches to it, while its current mesh still answers. */
@@ -80,7 +84,7 @@ export function startMeshJoin(
     timeoutMs: room.timeoutMs,
     onOpen: (open) => {
       const { signature, ...body } = signed
-      open.send(MESH_JOIN_REQUEST, { ...body, signature, ...(room.carried?.length ? { carried: room.carried } : {}) })
+      open.send(MESH_JOIN_REQUEST, { ...body, signature, meshTypes: MESH_TYPES, ...(room.carried?.length ? { carried: room.carried } : {}) })
     },
     onFrame: (frame, settle) => {
       if (frame.type === MESH_JOIN_REJECTED) {
@@ -111,8 +115,10 @@ export function startMeshJoin(
     cancel: joined.cancel.bind(joined),
     done: joined.done.then(async (value) => {
       await room.beforeApply?.(value)
-      let status = applyAcceptedJoin(nodeHome, value.document, value.adminFingerprint)
-      if (offered) status = storeRosterKey(nodeHome, offered.privateKeyPem)
+      const status = applyAcceptedJoin(nodeHome, value.document, value.adminFingerprint, {
+        ...(offered ? { rosterPem: offered.privateKeyPem } : {}),
+        ...(room.worker === undefined ? {} : { worker: room.worker }),
+      })
       return { ...value, status }
     }),
   }
@@ -140,7 +146,7 @@ function admitCarried(nodeHome: string, room: MeshJoinRoom, raw: unknown): { adm
 
 export function admitMeshJoinFrame(
   nodeHome: string,
-  room: Pick<MeshJoinRoom, 'channelId' | 'meshId' | 'code'>,
+  room: Pick<MeshJoinRoom, 'channelId' | 'meshId' | 'code' | 'controller'>,
   frame: { type: string; body?: Record<string, unknown> },
   reply: (type: string, body?: Record<string, unknown>) => void,
 ): { ok: true; value: { key: string; carried: string[] } } | { ok: false; error: Error } | null {
@@ -154,7 +160,11 @@ export function admitMeshJoinFrame(
   try {
     const parsedBody = parseIncomingJoinBody(frame.body)
     if (!parsedBody) throw new Error('malformed join request')
-    const accepted = acceptMeshJoin(nodeHome, parsedBody)
+    const personal = meshStatus(nodeHome).type === 'personal'
+    if (personal && !(Array.isArray(frame.body.meshTypes) && frame.body.meshTypes.includes('personal'))) {
+      throw new Error('update SuperOne on the device that joins, then try again')
+    }
+    const accepted = acceptMeshJoin(nodeHome, parsedBody, room.controller?.())
     const carried = admitCarried(nodeHome, { ...room, relayUrl: '', tempKeyHex: '', openSocket: undefined as never }, frame.body.carried)
     const document = readMeshDocument(nodeHome)
     if (!document) throw new Error('entry was not recorded')

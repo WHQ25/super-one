@@ -53,6 +53,10 @@ export interface MeshTreeNode {
   controller?: NodeHostController
   environment?: EnvironmentListItem
   channelLabel?: 'SSH' | 'Tailscale' | 'Desktop' | 'Lab'
+  /** Set for the devices of a personal mesh. `worker` is absent while the device has not said. */
+  roles?: { controller: boolean; worker?: boolean }
+  /** Personal mesh: who may use whom, between the device and this one. */
+  control?: { ofSelf: boolean; bySelf: boolean }
   children: MeshTreeNode[]
 }
 
@@ -95,6 +99,20 @@ export function buildReachableDeviceTree(input: {
   for (const env of remoteEnvs) {
     if (env.environmentId) envById.set(env.environmentId, env)
     envById.set(env.connectionId, env)
+  }
+
+  const personal = mesh.meshType === 'personal'
+  const selfRoles = personal
+    ? { controller: selfMember?.controller === true, worker: selfMember?.worker === true }
+    : undefined
+  const rolesOf = (member: MeshDevice): Pick<MeshTreeNode, 'roles' | 'control'> => {
+    if (!selfRoles) return {}
+    const controller = member.controller === true
+    const worker = member.kind === 'phone' ? false : member.worker
+    return {
+      roles: { controller, ...(worker === undefined ? {} : { worker }) },
+      control: { ofSelf: controller && selfRoles.worker, bySelf: selfRoles.controller && worker !== false },
+    }
   }
 
   const matchedEnvIds = new Set<string>()
@@ -145,6 +163,7 @@ export function buildReachableDeviceTree(input: {
       grants: grantsByMember.get(memberKey) ?? [],
       passedOnGrants: passedOnByMember.get(memberKey) ?? [],
       member,
+      ...rolesOf(member),
       ...(matchedEnv ? { environment: matchedEnv } : {}),
       children: [],
     }
@@ -228,7 +247,8 @@ export function buildReachableDeviceTree(input: {
   }
 
   for (const env of remoteEnvs) {
-    if (matchedEnvIds.has(env.connectionId)) continue
+    // Reached through a mesh, yet not in the one shown: it belongs to another mesh's map.
+    if (matchedEnvIds.has(env.connectionId) || env.meshOnly) continue
     const live = env.state === 'connected' || env.state === 'synchronizing'
     const channelLabel = environmentChannelLabel(env)
     const node: MeshTreeNode = {
@@ -259,6 +279,7 @@ export function buildReachableDeviceTree(input: {
     grants: [],
     passedOnGrants: [],
     member: selfMember ?? undefined,
+    ...(selfRoles ? { roles: selfRoles } : {}),
     environment: localEnv ?? undefined,
     children: directChildren,
   }

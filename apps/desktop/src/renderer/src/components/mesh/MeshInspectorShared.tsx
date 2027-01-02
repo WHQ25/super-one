@@ -7,6 +7,7 @@ import { CAPABILITY_IDS, type CapabilityId } from '@superone/shared/environment/
 import type { MeshDevicesSnapshot, MeshGrantRow, MeshRemoteGrants } from '@superone/shared/mesh/devices-view'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
+import { Switch } from '@superone/ui/components/ui/switch'
 import { MeshGrantsEditor, type GrantDraftItem } from './MeshGrantsEditor'
 import type { MeshAddAction } from './MeshAddDeviceMenu'
 import type { MeshTreeNode } from './mesh-tree-model'
@@ -25,10 +26,13 @@ export interface MeshNodeInspectorActions {
   onSaveRemoteGrants?: (memberFingerprint: string, grants: GrantDraftItem[]) => Promise<MeshRemoteGrants>
   onSetMemberBlocks: (memberFingerprint: string, blocked: string[]) => void
   onSetMemberAdmin: (memberFingerprint: string, admin: boolean) => void
-  onSwitchProfile: (meshId: string) => void
-  onForgetProfile: (meshId: string) => void
   onToggleSuspendMember: (memberFingerprint: string, suspended: boolean) => void
   onRequestRemoveMember: (node: MeshTreeNode) => void
+  /** Personal mesh: roles, and taking a device out after the drawer asked. */
+  onSetWorker: (worker: boolean) => void
+  onSetMemberController: (memberFingerprint: string, controller: boolean) => void
+  onRemovePersonalMember: (memberFingerprint: string) => void
+  onLeavePersonal: () => void
   onRequestHandover: (node: MeshTreeNode) => void
   onSetLegacyPhoneEnabled: (id: string, enabled: boolean) => void
   onRemoveLegacyPhone: (id: string) => void
@@ -79,7 +83,6 @@ export function ControlledPanel(props: {
   const env = node.environment
   const offered = node.member?.offeredCapabilities ?? []
   const harnesses = env?.capabilities?.harnessIds ?? []
-  const machine = env?.machine
   const primary = env ? connectionAction(env.state, env.connectionId, actions, t) : null
 
   return (
@@ -124,13 +127,75 @@ export function ControlledPanel(props: {
           <p className="text-xs text-muted-foreground">{t('settings.remote.mesh.inspector.offersToMeEmpty')}</p>
         )}
       </div>
-      {machine && (
-        <p className="text-[11px] text-muted-foreground">
-          {machine.os} · {machine.cpuCores}c · {Math.round(machine.memoryBytes / (1024 ** 3))} GB
-          {machine.gpus?.length ? ` · ${machine.gpus.join(', ')}` : ''}
-        </p>
-      )}
+      <MachineSummary machine={env?.machine} />
     </div>
+  )
+}
+
+export interface ControlSwitch {
+  checked: boolean
+  /** What the switch covers, for its hint. */
+  covers: 'paired' | 'all'
+  onChange: (allowed: boolean) => void
+}
+
+function SwitchRow(props: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5 text-xs">
+      <span className="min-w-0">
+        <span className="block font-medium text-foreground">{props.label}</span>
+        {props.hint && <span className="mt-0.5 block text-[11px] text-muted-foreground">{props.hint}</span>}
+      </span>
+      <Switch checked={props.checked} disabled={props.disabled} aria-label={props.label} onCheckedChange={props.onChange} />
+    </label>
+  )
+}
+
+/** The switch that stops every paired device, and every member of a managed mesh, from controlling this one. */
+export function AllowControlRow({ checked, covers, onChange }: ControlSwitch) {
+  const { t } = useTranslation()
+  return (
+    <SwitchRow
+      label={t('resources.remote.enableLabel')}
+      hint={t(`settings.remote.mesh.allowControlHint.${covers}`)}
+      checked={checked}
+      onChange={onChange}
+    />
+  )
+}
+
+/** Whether a device paired outside the meshes controls this one: the switch over all of them, then its own. */
+export function PairedDeviceControl(props: {
+  name: string
+  enabled: boolean
+  hint?: string
+  controlSwitch: ControlSwitch
+  busy: boolean
+  onChange: (enabled: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const allowed = props.controlSwitch.checked
+  return (
+    <div className="space-y-2">
+      <AllowControlRow {...props.controlSwitch} />
+      <SwitchRow
+        label={t('settings.remote.thisDevice.desktop.allow', { name: props.name })}
+        {...(props.hint ? { hint: props.hint } : {})}
+        checked={props.enabled && allowed}
+        disabled={!allowed || props.busy}
+        onChange={props.onChange}
+      />
+    </div>
+  )
+}
+
+function MachineSummary({ machine }: { machine: EnvironmentListItem['machine'] }) {
+  if (!machine) return null
+  return (
+    <p className="text-[11px] text-muted-foreground">
+      {machine.os} · {machine.cpuCores}c · {Math.round(machine.memoryBytes / (1024 ** 3))} GB
+      {machine.gpus?.length ? ` · ${machine.gpus.join(', ')}` : ''}
+    </p>
   )
 }
 

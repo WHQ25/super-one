@@ -591,7 +591,16 @@ interface AppAPI extends WindowLayoutAPI {
   /** Roster, grants, and dictation choices. Empty while experimental mesh is off. */
   refreshMeshDevices(memberKey?: string): Promise<import('@superone/shared/mesh/devices-view').MeshRefreshResult[]>
   getMeshDevicesView(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
-  createMesh(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Create a personal mesh, next to the ones this device is in, and show it. */
+  createMesh(name?: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Show another mesh; every mesh stays online. */
+  selectMesh(meshId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Personal mesh: whether a device controls the workers. */
+  setMeshMemberController(memberFingerprint: string, controller: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Personal mesh: whether the controllers may use this device. */
+  setMeshWorker(worker: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** The controller role of the device that joins by the open invitation. */
+  setMeshAdmitController(controller: boolean): Promise<void>
   /** Leave the active mesh alone, or with the members this desktop carried in. */
   leaveMesh(mode?: import('@superone/shared/mesh/devices-view').MeshLeaveMode): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   previewMeshLeave(): Promise<import('@superone/shared/mesh/devices-view').MeshLeavePreview>
@@ -605,7 +614,7 @@ interface AppAPI extends WindowLayoutAPI {
   setMeshDisabledCapabilities(disabled: string[]): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   /** Local limit: capabilities this device blocks for one member, `access` included. */
   setMeshMemberBlocks(memberFingerprint: string, blocked: string[]): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
-  /** Make an archived mesh profile active; the active mesh is archived. */
+  /** Return to a mesh this device left. A managed mesh takes the place of the active managed one, which is archived. */
   switchMeshProfile(meshId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   forgetMeshProfile(meshId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   startMeshAdmit(kind?: 'phone' | 'desktop'): Promise<import('@superone/shared/mesh/devices-view').MeshAdmitSession>
@@ -613,7 +622,7 @@ interface AppAPI extends WindowLayoutAPI {
   onMeshAdmitEvent(callback: (event: import('@superone/shared/mesh/devices-view').MeshAdmitEvent) => void): () => void
   joinMesh(input: import('@superone/shared/mesh/devices-view').MeshJoinInput): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   /** Add SSH Host: run `superone mesh join` on a node added over SSH; resolves once it is admitted. */
-  joinSshNodeToMesh(connectionId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  joinSshNodeToMesh(connectionId: string, roles?: import('@superone/shared/mesh/devices-view').MeshRoles): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   handoverMesh(toFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   listNodeHostControllers(): Promise<NodeHostController[]>
   removeNodeHostController(id: string): Promise<void>

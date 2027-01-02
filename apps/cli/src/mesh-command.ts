@@ -2,6 +2,13 @@ import WebSocket from 'ws'
 import { resolveNodeHome, nodePaths } from './config'
 import {
   addMeshMember,
+  forgetPersonalMesh,
+  leavePersonalMesh,
+  listMeshes,
+  keptPersonalMeshHome,
+  meshHomeById,
+  returnToPersonalMesh,
+  setPersonalMeshWorker,
   createMesh,
   forgetMeshProfile,
   handoverMesh,
@@ -17,6 +24,7 @@ import {
   startMeshJoin,
   switchMeshProfile,
 } from '@superone/runtime/mesh'
+import { MANAGED_MESH_CREATION } from '@superone/shared/mesh/roster-encoding'
 
 export function openPairSocket(url: string) {
   const ws = new WebSocket(url)
@@ -82,6 +90,15 @@ function positionalArgs(args: string[]): string[] {
   return result
 }
 
+/** The home of the mesh `--mesh-id` names, or the managed mesh's without it. An id of no mesh here is never taken for the managed one. */
+function namedMesh(home: string, argv: string[]): string {
+  if (!argv.includes('--mesh-id')) return home
+  const meshId = argValue(argv, '--mesh-id')
+  const named = meshId && (keptPersonalMeshHome(home, meshId) ?? meshHomeById(home, meshId))
+  if (!named) throw new Error('--mesh-id names no mesh of this machine')
+  return named
+}
+
 export async function runMeshCommand(argv: string[]): Promise<void> {
   const home = resolveNodeHome(argValue(argv, '--home'))
   const positional = positionalArgs(argv)
@@ -89,28 +106,45 @@ export async function runMeshCommand(argv: string[]): Promise<void> {
   const warning = { warning: ROSTER_KEY_FILE_WARNING, rosterKeyPath: nodePaths(home).rosterKey }
   try {
     if (sub === 'create') {
+      if (!MANAGED_MESH_CREATION) throw new Error('Create a mesh in the SuperOne app, then add this machine to it')
       print({ ...createMesh(home, { name: argValue(argv, '--name'), kind: argValue(argv, '--kind') || 'node' }), ...warning })
       return
     }
     if (sub === 'status') {
-      const status = meshStatus(home)
-      print(status.inMesh ? { ...status, ...warning } : status)
+      const status = meshStatus(namedMesh(home, argv))
+      print({ ...(status.inMesh ? { ...status, ...warning } : status), meshes: listMeshes(home) })
+      return
+    }
+    if (sub === 'worker') {
+      // Whether the controllers of a personal mesh may use this machine is decided only on it.
+      const meshId = argValue(argv, '--mesh-id')
+      const value = positional[1]
+      if (!meshId || (value !== 'on' && value !== 'off')) throw new Error('worker needs on or off, and --mesh-id')
+      setPersonalMeshWorker(namedMesh(home, argv), value === 'on')
+      print({ meshId, worker: value === 'on' })
       return
     }
     if (sub === 'leave') {
+      const named = namedMesh(home, argv)
+      if (named !== home) {
+        leavePersonalMesh(named)
+        print({ meshes: listMeshes(home) })
+        return
+      }
       print({ ...leaveMesh(home), profiles: listMeshProfiles(home) })
       return
     }
     if (sub === 'limits') {
-      // Local limits are set only on this machine; no grant or admin lifts them.
+      // Local limits are set only on this machine; no grant or admin lifts them. Without --mesh-id they hold in every mesh.
+      const target = namedMesh(home, argv)
       const disable = argValue(argv, '--disable')
       const member = argValue(argv, '--member')
       const block = argValue(argv, '--block')
       const list = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean)
-      if (disable !== undefined) writeMeshLocalLimits(home, { disabledCapabilities: list(disable) })
-      if (member && block !== undefined) setMeshMemberBlocks(home, member, list(block))
+      if (disable !== undefined) writeMeshLocalLimits(target, { disabledCapabilities: list(disable) })
+      if (member && block !== undefined) setMeshMemberBlocks(target, member, list(block))
       else if (member || block !== undefined) throw new Error('limits needs --member KEY with --block CAPS')
-      print(readMeshLocalLimits(home))
+      print(readMeshLocalLimits(target))
       return
     }
     if (sub === 'profiles') {
@@ -120,6 +154,13 @@ export async function runMeshCommand(argv: string[]): Promise<void> {
     if (sub === 'switch' || sub === 'forget') {
       const meshId = argValue(argv, '--mesh-id')
       if (!meshId) throw new Error(`${sub} needs --mesh-id`)
+      const personal = keptPersonalMeshHome(home, meshId)
+      if (personal) {
+        if (sub === 'switch') returnToPersonalMesh(personal)
+        else forgetPersonalMesh(personal)
+        print({ meshes: listMeshes(home) })
+        return
+      }
       print(sub === 'switch' ? switchMeshProfile(home, meshId) : { profiles: forgetMeshProfile(home, meshId) })
       return
     }
@@ -196,11 +237,11 @@ export async function runMeshCommand(argv: string[]): Promise<void> {
         print({ ...meshStatus(home), admitted: admitted.key, ...warning })
         return
       }
-      const joined = await startMeshJoin(home, room).done
+      const joined = await startMeshJoin(home, { ...room, ...(argv.includes('--no-worker') ? { worker: false } : {}) }).done
       print({ ...joined.status, adminFingerprint: joined.adminFingerprint, ...warning })
       return
     }
-    throw new Error('Usage: superone mesh <create|status|leave|profiles|switch|forget|limits|admin add|admin remove|handover|join> [--home DIR]')
+    throw new Error('Usage: superone mesh <create|status|worker on|worker off|leave|profiles|switch|forget|limits|admin add|admin remove|handover|join> [--home DIR]')
   } catch (error) {
     print({ ok: false, message: error instanceof Error ? error.message : String(error), ...warning })
     process.exitCode = 1

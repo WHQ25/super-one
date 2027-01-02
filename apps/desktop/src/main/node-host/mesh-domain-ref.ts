@@ -1,14 +1,16 @@
 import { meshMemberName } from '@superone/runtime/mesh/store'
 
 export interface MeshDomainRef {
+  /** The device's node home; the homes of its meshes are under it (`mesh/homes.ts`). */
   nodeHome: string
   memberFingerprint: string
   experimentalMeshEnabled(): boolean
-  /** Whether this desktop holds a mesh roster now. */
+  /** Whether this desktop is in any mesh now. */
   inMesh(): boolean
   /** Capability ids this desktop offers now, as its descriptor lists them. */
   offered?(): string[]
-  isHeld?(key: string): boolean
+  /** Whether a member is kept out of the mesh at `home`. */
+  isHeld?(key: string, home: string): boolean
 }
 
 let active: MeshDomainRef | null = null

@@ -61,7 +61,7 @@ import { handleSessionGet, handleSessionHistoryIndex, handleSessionLoad, handleS
 import { handleSessionTranscriptFold, handleSessionTranscriptWindow } from './rpc-session-window'
 import { handleSessionToolChunk } from './rpc-session-tool-chunk'
 import { handleTopicCatchUp, handleTopicSubscribe, handleTopicUpdate, handleTopicUnsubscribe } from './rpc-topic-subscriptions'
-import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
+import { asRecord, mapThrown, meshPortOf, requireScopes } from './rpc-helpers'
 import { DRAFT_HANDLERS, isDraftOpenReceiptLive } from './rpc-drafts'
 import { TERMINAL_HANDLERS } from './rpc-terminals'
 import { ARTIFACT_HANDLERS } from './rpc-artifacts'
@@ -639,8 +639,13 @@ function handleMeshBind(payload: unknown, ctx: RpcContext, method: string): RpcR
     return { error: { code: 'failed_precondition', message: 'a mesh channel is already bound to its member' } }
   }
   try {
-    const member = ctx.mesh.bind(ctx.client.clientSessionId, asRecord(payload).proof)
+    const proof = asRecord(payload).proof
+    const meshId = asRecord(proof).meshId
+    const mesh = meshPortOf<NonNullable<RpcContext['mesh']>>(ctx.mesh, typeof meshId === 'string' ? meshId : undefined)
+    if (!mesh?.bind) throw new Error('bind proof names another mesh')
+    const member = mesh.bind(ctx.client.clientSessionId, proof)
     ctx.client.meshFingerprint = member
+    if (typeof meshId === 'string') ctx.client.meshId = meshId.toLowerCase()
     return { result: { member } }
   } catch (err) {
     return { error: { code: 'forbidden', message: err instanceof Error ? err.message : String(err) } }
@@ -665,6 +670,8 @@ function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): Rp
       granted: report.granted,
       accepted: report.held.length,
       host: {
+        // Named back to a member that names its own, so it sees whether the two rosters differ.
+        ...(asRecord(payload).rosterHash !== undefined ? { rosterHash: (ctx.mesh.roster() as { rosterHash?: string }).rosterHash } : {}),
         chains: ctx.mesh.offerChains?.(member) ?? [],
         routes: ctx.mesh.exchangeRouteHints?.(member, asRecord(payload).routes) ?? [],
         away: ctx.mesh.awayOrigins?.(member) ?? [],

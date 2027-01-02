@@ -434,20 +434,23 @@ describe('UnifiedMeshRemotePage', () => {
     await waitFor(() => expect(window.app.setMeshMemberBlocks).toHaveBeenCalledWith(NODE_KEY, []))
   })
 
-  it('switches to and forgets an archived mesh profile', async () => {
+  it('returns to and forgets an archived mesh from the selector', async () => {
     const user = userEvent.setup()
     const archived = 'ff'.repeat(32)
-    const withProfile = { ...BASE_MESH, profiles: [{ meshId: archived, ownerName: 'Office Mac', memberCount: 3, archivedAt: 1 }] }
-    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue(withProfile)
-    vi.mocked(window.app.switchMeshProfile).mockResolvedValue(withProfile)
+    const withArchived: MeshDevicesSnapshot = { ...BASE_MESH, meshes: [
+      { meshId: SELF_KEY, type: 'managed', name: 'My Mac', memberCount: 4, left: false },
+      { meshId: archived, type: 'managed', name: 'Office Mac', memberCount: 3, left: true },
+    ] }
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue(withArchived)
+    vi.mocked(window.app.switchMeshProfile).mockResolvedValue(withArchived)
     render(<UnifiedMeshRemotePage />)
-    fireEvent.click(await screen.findByText('My Mac'))
-    expect(await screen.findByText("Office Mac's mesh")).toBeInTheDocument()
-    expect(screen.getByText('3 members')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Switch' }))
+    const open = async () => user.click(await screen.findByRole('button', { name: "Mesh: My Mac's mesh" }))
+    await open()
+    await user.click(await screen.findByRole('menuitem', { name: /^Return to Office Mac's mesh/ }))
     await waitFor(() => expect(window.app.switchMeshProfile).toHaveBeenCalledWith(archived))
 
-    await user.click(screen.getByRole('button', { name: 'Forget' }))
+    await open()
+    await user.click(await screen.findByRole('menuitem', { name: /^Forget Office Mac's mesh/ }))
     await user.click(await screen.findByRole('button', { name: 'Forget' }))
     await waitFor(() => expect(window.app.forgetMeshProfile).toHaveBeenCalledWith(archived))
   })

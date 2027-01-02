@@ -15,6 +15,11 @@ export function asRecord(payload: unknown): Record<string, unknown> {
   return payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
 }
 
+/** The port of the mesh an id names, none when the host is not in it now; the host's own without an id, or where it has one mesh only. */
+export function meshPortOf<Port extends { forMesh?(meshId: string): Port | undefined }>(mesh: Port | undefined, meshId: string | undefined): Port | undefined {
+  return meshId !== undefined && mesh?.forMesh ? mesh.forMesh(meshId) : mesh
+}
+
 /** A thrown `{ code, message, details }` (or any error) as an RPC error. */
 export function mapThrown(err: unknown): RpcResult {
   const e = err as { code?: string; message?: string; details?: Record<string, unknown> }

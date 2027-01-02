@@ -15,19 +15,22 @@ import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { Switch } from '@superone/ui/components/ui/switch'
 import {
+  AllowControlRow,
+  PairedDeviceControl,
   ControlledPanel,
   DangerFooter,
   DrawerSection,
   OFFERABLE_CAPABILITIES,
   type MeshNodeInspectorActions,
+  type ControlSwitch,
 } from './MeshInspectorShared'
 import { MeshAddDeviceMenu, meshCanAdmit } from './MeshAddDeviceMenu'
 import { MemberTabs } from './MeshMemberTabs'
-import { MeshProfilesSection } from './MeshProfilesSection'
 import type { MeshTreeNode } from './mesh-tree-model'
 
 function SelfDesktopView(props: {
   mesh: MeshDevicesSnapshot
+  controlSwitch: ControlSwitch
   busy: boolean
   actions: MeshNodeInspectorActions
 }) {
@@ -80,6 +83,8 @@ function SelfDesktopView(props: {
           <span>{mesh.warning}</span>
         </div>
       )}
+
+      {props.controlSwitch.covers === 'all' && <AllowControlRow {...props.controlSwitch} />}
 
       <DrawerSection
         title={t('settings.remote.mesh.inspector.meshHubTitle')}
@@ -260,13 +265,6 @@ function SelfDesktopView(props: {
             </p>
           )}
         </DrawerSection>
-
-        <MeshProfilesSection
-          profiles={mesh.profiles ?? []}
-          busy={busy}
-          onSwitch={actions.onSwitchProfile}
-          onForget={actions.onForgetProfile}
-        />
       </div>
 
       {inMesh && (
@@ -292,16 +290,15 @@ function SelfDesktopView(props: {
 export function MeshDesktopInspector(props: {
   node: MeshTreeNode
   mesh: MeshDevicesSnapshot
-  controlAllowed: boolean
+  controlSwitch: ControlSwitch
   localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
 }) {
-  const { t } = useTranslation()
   const { node, mesh, busy, actions } = props
 
   if (node.nodeKind === 'self') {
-    return <SelfDesktopView mesh={mesh} busy={busy} actions={actions} />
+    return <SelfDesktopView mesh={mesh} controlSwitch={props.controlSwitch} busy={busy} actions={actions} />
   }
 
   if (node.nodeKind === 'mesh-member' && node.fingerprint) {
@@ -315,16 +312,13 @@ export function MeshDesktopInspector(props: {
   return (
     <div className="space-y-4" data-mesh-inspector="legacy" data-mesh-category="desktop">
       {node.nodeKind === 'legacy-controller' && node.controller && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5">
-          <div className="text-xs font-medium text-foreground">
-            {t('settings.remote.thisDevice.desktop.allow', { name: node.name })}
-          </div>
-          <Switch
-            checked={node.controller.enabled && props.controlAllowed}
-            disabled={!props.controlAllowed || busy}
-            onCheckedChange={(enabled) => actions.onSetLegacyControllerEnabled(node.controller!.id, enabled)}
-          />
-        </div>
+        <PairedDeviceControl
+          name={node.name}
+          enabled={node.controller.enabled}
+          controlSwitch={props.controlSwitch}
+          busy={busy}
+          onChange={(enabled) => actions.onSetLegacyControllerEnabled(node.controller!.id, enabled)}
+        />
       )}
 
       {node.nodeKind === 'legacy-environment' && node.environment && (

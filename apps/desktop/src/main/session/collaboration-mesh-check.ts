@@ -7,6 +7,7 @@
 
 import { grantCoversCall, type ScopedGrant } from '@superone/shared/environment/capability-scope'
 import { effectiveCapabilityGrants } from '@superone/runtime/mesh/local-limits'
+import { meshGrantingMost } from '@superone/runtime/mesh/online-meshes'
 import { meshTargetMembers, verifiedPaths } from '@superone/runtime/mesh/peer-links'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { targetAccepts } from '@superone/runtime/mesh/target'
@@ -53,7 +54,7 @@ async function callerHolds(
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const reply = await Promise.race([
-        host.rpcToEnvironment<{ chains?: unknown } | null>(member.environmentId, 'mesh.chainsFor', { member: caller }),
+        host.rpcInMesh<{ chains?: unknown } | null>(member.environmentId, nodeHome, 'mesh.chainsFor', { member: caller }),
         new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CHAINS_TIMEOUT_MS) }),
       ])
       for (const path of verifiedPaths(nodeHome, member.key, reply?.chains, caller)) {
@@ -83,16 +84,18 @@ export async function nodeAgentLaunchCheck(callerEnvironmentId: string | null): 
     return () => refuse('A session on another machine launches agents through this desktop only with the experimental mesh on and this desktop in a mesh.')
   }
   try {
-    const members = meshStatus(domain.nodeHome).members ?? []
-    const caller = callerEnvironmentId ? members.find((member) => member.environmentId === callerEnvironmentId) : undefined
-    if (!caller) return () => refuse('Only a member of this desktop\'s mesh launches agents through it.')
+    // Judged in one mesh, the one that lets the caller do the most here: what it holds in another never adds to it.
+    const found = callerEnvironmentId ? meshGrantingMost(domain.nodeHome, (member) => member.environmentId === callerEnvironmentId) : null
+    if (!found) return () => refuse('Only a member of this desktop\'s mesh launches agents through it.')
+    const { home, member: caller } = found
+    const members = meshStatus(home).members ?? []
     const name = caller.name || caller.environmentId
-    const grants = effectiveCapabilityGrants(domain.nodeHome, caller.key)
+    const grants = effectiveCapabilityGrants(home, caller.key)
     const others = members.filter((member) => member.key !== caller.key && member.key !== domain.memberFingerprint.toLowerCase())
     // A whole grant here covers every machine, so no other member has to be asked.
     const whole = grants.some((grant) => isAgentGrant(grant) && Object.keys(grant.scope ?? {}).length === 0)
-    const held = whole ? new Map<string, ScopedGrant[]>() : await callerHolds(domain.nodeHome, caller.key, others)
-    const targets = meshTargetMembers(domain.nodeHome, domain.memberFingerprint)
+    const held = whole ? new Map<string, ScopedGrant[]>() : await callerHolds(home, caller.key, others)
+    const targets = meshTargetMembers(home, domain.memberFingerprint)
     return (launches) => {
       for (const { environmentId, harness } of launches) {
         if (environmentId === callerEnvironmentId) continue

@@ -3,9 +3,11 @@ import { openNodeDatabase } from '@superone/runtime/db/database'
 import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
 import { listCapabilityActivity, listCapabilityGrants } from '@superone/runtime/mesh/grants'
 import { dictationProviderChoices } from '@superone/runtime/mesh/speech'
-import { listMeshProfiles, meshStatus } from '@superone/runtime/mesh/store'
+import { deviceHome, readPersonalMeshSettings } from '@superone/runtime/mesh/homes'
+import { meshMemberIsWorker } from '@superone/runtime/mesh/route-hints'
+import { listMeshes, listMeshProfiles, meshStatus } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
-import type { MeshActivityEntry, MeshDevice, MeshDevicesSnapshot, MeshGrantRow, MeshHeldCapability, MeshProfileView } from '@superone/shared/mesh/devices-view'
+import type { MeshActivityEntry, MeshDevice, MeshDevicesSnapshot, MeshGrantRow, MeshHeldCapability, MeshSummaryView } from '@superone/shared/mesh/devices-view'
 import { meshHeldPaths, meshSetAsidePaths, meshTargetCapabilities, pathPassesOn } from '@superone/runtime/mesh/peer-links'
 import { readMeshLocalLimits } from '@superone/runtime/mesh/local-limits'
 
@@ -40,15 +42,29 @@ function readMeshDbFacts(nodeHome: string, holder: string): {
   return { speechOrigins, suspendedKeys }
 }
 
-export function readMeshDevicesView(nodeHome: string, localName: string): MeshDevicesSnapshot {
-  const status = meshStatus(nodeHome)
-  const { disabledCapabilities, memberBlocks } = readMeshLocalLimits(nodeHome)
-  const profiles: MeshProfileView[] = listMeshProfiles(nodeHome).map((profile) => ({
+/** Every mesh to choose from: those online, then those left or archived. */
+function readMeshes(nodeHome: string): MeshSummaryView[] {
+  const online = listMeshes(nodeHome)
+  const archived = listMeshProfiles(deviceHome(nodeHome)).map((profile): MeshSummaryView => ({
     meshId: profile.meshId,
-    ...(profile.ownerName ? { ownerName: profile.ownerName } : {}),
+    type: 'managed',
+    ...(profile.ownerName ? { name: profile.ownerName } : {}),
     memberCount: profile.memberCount,
-    archivedAt: profile.archivedAt,
+    left: true,
   }))
+  return [...online, ...archived].sort((a, b) => Number(a.left) - Number(b.left))
+}
+
+/**
+ * The Devices page's view of one mesh. `nodeHome` is that mesh's home;
+ * `online` says whether a member is connected to this device now, as far as
+ * anything here knows.
+ */
+export function readMeshDevicesView(nodeHome: string, localName: string, online?: (member: { key: string; kind: string }) => boolean): MeshDevicesSnapshot {
+  const status = meshStatus(nodeHome)
+  const meshes = readMeshes(nodeHome)
+  const personal = status.type === 'personal'
+  const { disabledCapabilities, memberBlocks } = readMeshLocalLimits(nodeHome)
   const local = dictationProviderChoices({
     local: { name: localName, available: true },
     members: [],
@@ -56,8 +72,8 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
   if (!status.inMesh || !status.members?.length) {
     return {
       inMesh: false,
+      ...(meshes.length > 0 ? { meshes } : {}),
       disabledCapabilities,
-      ...(profiles.length > 0 ? { profiles } : {}),
       roster: [],
       grants: [],
       dictation: local,
@@ -70,6 +86,16 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
     const found = status.members?.find((row) => row.key === key)
     return found?.name || key.slice(0, 8)
   }
+  // Reached only through another member: the way a call would take, without a direct one.
+  const reachable = personal ? meshHeldPaths(nodeHome) : []
+  const viaOf = (key: string): string | undefined => {
+    const paths = reachable.filter((path) => path.origin === key)
+    return paths.some((path) => path.path.length === 2) ? undefined : paths[0]?.path[paths[0].path.length - 2]
+  }
+  const workerOf = (key: string, isSelf: boolean): { worker?: boolean } => {
+    const worker = isSelf ? readPersonalMeshSettings(nodeHome).worker : meshMemberIsWorker(nodeHome, key)
+    return worker === undefined ? {} : { worker }
+  }
   const { speechOrigins, suspendedKeys } = readMeshDbFacts(nodeHome, identity.publicKeyFingerprint)
   const roster: MeshDevice[] = [...status.members]
     .sort((a, b) => {
@@ -79,18 +105,22 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
     })
     .map((member) => {
     const isSelf = member.key === identity.publicKeyFingerprint
+    const via = personal && !isSelf ? viaOf(member.key) : undefined
     const isSuspended = !isSelf && suspendedKeys.has(member.key.toLowerCase())
     return {
       id: member.environmentId || member.key,
       key: member.key,
       name: member.name || member.key.slice(0, 8),
       kind: deviceKind(member.kind),
-      presence: isSuspended ? 'suspended' as const : 'online' as const,
+      presence: isSuspended ? 'suspended' as const
+        : personal && !isSelf && online && !online(member) ? 'offline' as const : 'online' as const,
       epoch: member.epoch,
       ...(isSuspended ? { suspended: true } : {}),
       ...(member.owner ? { owner: true } : {}),
       ...(member.admin ? { admin: true } : {}),
       ...(member.rosterKey ? { rosterKey: member.rosterKey } : {}),
+      ...(personal ? { controller: member.controller === true, ...workerOf(member.key, isSelf) } : {}),
+      ...(via ? { viaKey: via, viaName: nameOfKey(via) } : {}),
       ...(isSelf ? { entry: true } : {
         throughEntry: true,
         offeredCapabilities: isSuspended ? [] : meshTargetCapabilities(nodeHome, member.key).grantsCaller,
@@ -157,6 +187,9 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
   return {
     inMesh: true,
     meshId: status.meshId,
+    meshType: status.type,
+    ...(status.name ? { meshName: status.name } : {}),
+    meshes,
     selfKey: identity.publicKeyFingerprint,
     isOwner: self?.owner === true,
     isAdmin: self?.admin === true,
@@ -164,7 +197,6 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
     ...(status.warning ? { warning: status.warning } : {}),
     disabledCapabilities,
     ...(Object.keys(memberBlocks).length > 0 ? { memberBlocks } : {}),
-    ...(profiles.length > 0 ? { profiles } : {}),
     roster,
     grants,
     ...(held.length > 0 ? { held } : {}),

@@ -45,6 +45,8 @@ export interface RpcRequestOptions {
   idempotencyKey?: string
   /** Members this call came through before the sender, when it sends another member's call on. */
   reported?: readonly string[]
+  /** The mesh the call is made in (`RpcCommandEnvelope.meshId`). */
+  meshId?: string
   /** No deadline when omitted. */
   timeoutMs?: number
   /** Told when the deadline passes, after the request rejected. */
@@ -83,7 +85,7 @@ export class RpcConnection {
 
   request<T>(method: string, payload: unknown, options: RpcRequestOptions): Promise<T> {
     const key = this.opts.coalesces?.(method) && !options.idempotencyKey
-      ? JSON.stringify([method, options.environmentId, canonicalJson(payload), options.timeoutMs ?? null])
+      ? JSON.stringify([method, options.environmentId, canonicalJson(payload), options.timeoutMs ?? null, options.meshId ?? null])
       : null
     return this.reads.run(key, () => this.dispatch<T>(method, payload, options))
   }
@@ -196,6 +198,7 @@ export class RpcConnection {
       protocolVersion: this.opts.protocolVersion,
       idempotencyKey: options.idempotencyKey,
       ...(options.reported?.length ? { reported: options.reported } : {}),
+      ...(options.meshId ? { meshId: options.meshId } : {}),
     }, (message) => {
       try { this.send(message) }
       catch (err) { throw err instanceof Error ? err : new Error(String(err)) }

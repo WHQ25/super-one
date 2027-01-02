@@ -33,8 +33,8 @@ export interface MemberLink {
   /** Relay legs of the transport this link runs over, when the host knows it. */
   relayLegs?: number
   client: {
-    /** `reported`: the members the call came through before this host, sent with it for the provider's log. */
-    rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T>
+    /** `reported`: the members the call came through before this host, sent with it for the provider's log. `meshId`: the mesh the call is made in. */
+    rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[], meshId?: string): Promise<T>
     subscribeDetail(input: { sessionId: string; detailRef: string; subscriptionId: string }, onUpdate: (update: DetailUpdate) => void): Promise<DetailUpdate>
     unsubscribeDetail(input: { sessionId: string; subscriptionId: string }): Promise<void>
     onControlLost?(listener: (event: ControlLostEvent) => void): () => void
@@ -42,8 +42,8 @@ export interface MemberLink {
   follow(input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers): Promise<MemberLinkStream>
 }
 type Target = MemberLink
-/** What a routed call needs of its request context: the caller's push streams and the command key. */
-export type MemberRouteContext = Pick<RpcContext, 'streams' | 'idempotencyKey' | 'reportedChain'>
+/** What a routed call needs of its request context: the caller's push streams, the command key and the mesh it is made in. */
+export type MemberRouteContext = Pick<RpcContext, 'streams' | 'idempotencyKey' | 'reportedChain' | 'meshId'>
 export interface MemberRpcRoute {
   dispatch(environmentId: string, method: string, payload: unknown, ctx: MemberRouteContext): Promise<RpcResult>
   close(): void
@@ -68,9 +68,10 @@ const notGranted = (what: string, reason: 'not_granted' | 'unavailable' = 'not_g
 /**
  * This host's link to an environment. `caller` is `member` once a mesh
  * member's call was admitted by what this host passes on to it, and `paired`
- * for a client whose pairing with this host is its only authorization.
+ * for a client whose pairing with this host is its only authorization. A
+ * member's call stays in the mesh `home` names: its next hop must read it there.
  */
-export type MemberLinkResolver = (environmentId: string, caller: 'member' | 'paired') => Promise<MemberLink> | MemberLink
+export type MemberLinkResolver = (environmentId: string, caller: 'member' | 'paired', home?: string) => Promise<MemberLink> | MemberLink
 
 export interface MemberRouterOptions {
   /** A caller's delegated control of a resource was taken, renewed or ended. */
@@ -78,11 +79,11 @@ export interface MemberRouterOptions {
   /** Whether this host has a link to the environment; one it has none to is answered as not this host. */
   knows?: (environmentId: string) => boolean
   /**
-   * Home of this host's mesh state while the mesh is on and the host is in
-   * one, null otherwise. A mesh member's call is admitted against it
+   * Home of the mesh a call is made in, while the mesh is on and the host
+   * is in it, null otherwise. A mesh member's call is admitted against it
    * (`route-authority.ts`); with no mesh, a member's call is refused.
    */
-  meshHome?: () => string | null
+  meshHome?: (meshId: string | undefined) => string | null
   /**
    * Whether a paired client that is no mesh member may route. Its pairing is
    * then its authorization, as for the phones paired with a desktop.
@@ -172,7 +173,12 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
   return {
     open(client) {
       const actor = client.clientSessionId
-      let stopSteps: (() => void) | undefined
+      /** By home: a paired client may call in several meshes. */
+      const stepWatches = new Map<string, () => void>()
+      const stopSteps = () => {
+        for (const stop of stepWatches.values()) stop()
+        stepWatches.clear()
+      }
       let streams: MemberRouteContext['streams']
       /** The provider behind each environment this caller was admitted to; null is one outside the roster. */
       const providers = new Map<string, string | null>()
@@ -187,8 +193,7 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
         const member = client.mesh !== true && options.pairedClients === true ? undefined : client.meshFingerprint?.toLowerCase()
         if (member !== routedAs) {
           // What was kept for the member it was before is not this member's.
-          stopSteps?.()
-          stopSteps = undefined
+          stopSteps()
           providers.clear()
           routedAs = member
         }
@@ -199,9 +204,9 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
        * provider is, and the harnesses a narrowed grant allows (null when it
        * is not narrowed).
        */
-      const admit = async (environmentId: string, method: string, payload: Record<string, unknown>, reported?: readonly string[]): Promise<{ target: MemberLink; hops: number; allowed: ReadonlySet<string> | null }> => {
+      const admit = async (environmentId: string, method: string, payload: Record<string, unknown>, meshId: string | undefined, reported?: readonly string[]): Promise<{ target: MemberLink; hops: number; allowed: ReadonlySet<string> | null }> => {
         const linkTo = async (nextHop: string, caller: 'member' | 'paired') => {
-          const link = await resolve(nextHop, caller)
+          const link = await resolve(nextHop, caller, caller === 'member' ? options.meshHome?.(meshId) ?? undefined : undefined)
           if (link.environmentId !== nextHop) throw error('identity_conflict', 'Route reached another environment')
           return link
         }
@@ -210,10 +215,10 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
           if (client.mesh === true || options.pairedClients !== true) throw notGranted(method)
           return { target: await linkTo(environmentId, 'paired'), hops: 1, allowed: null }
         }
-        const home = options.meshHome?.() ?? null
+        const home = options.meshHome?.(meshId) ?? null
         const capability = authorizeMeshCall({ method, payload, grants: [] }).capability || method
         if (!home) throw notGranted(capability)
-        stopSteps ??= watchMeshSteps(home, member, (origin, reason) => { void endRoutes(origin, reason) })
+        if (!stepWatches.has(home)) stepWatches.set(home, watchMeshSteps(home, member, (origin, reason) => { void endRoutes(origin, reason) }))
         /** This host's own log of what it sends on: the caller, the provider, and what the caller reported. */
         const logged = (outcome: 'ok' | 'denied' | 'unavailable', provider: string | null = null) => {
           if (method === 'environment.descriptor' || method === 'environment.health') return
@@ -244,7 +249,7 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
             authorizeMeshCall({ method, payload, grants: path.grants, lookupHarness: (sessionId) => { wanted.add(sessionId); return undefined } })
             for (const sessionId of wanted) {
               if (known(sessionId)) continue
-              const found = await target.client.rpc<{ harnessId?: unknown } | null>('session.get', { sessionId, includeTranscript: false }, environmentId, undefined, reported).catch(() => null)
+              const found = await target.client.rpc<{ harnessId?: unknown } | null>('session.get', { sessionId, includeTranscript: false }, environmentId, undefined, reported, meshId).catch(() => null)
               if (typeof found?.harnessId !== 'string') continue
               if (harnesses.size >= HARNESS_CACHE_LIMIT) harnesses.clear()
               harnesses.set(harnessKey(environmentId, sessionId), found.harnessId)
@@ -330,6 +335,7 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
           // Whoever sends a member's call on names it; the next hop logs that as this host's word.
           const member = memberNow()
           const reported = member ? extendReportedChain(ctx.reportedChain, member) : undefined
+          const meshId = member ? ctx.meshId ?? client.meshId : undefined
           try {
             if (closed) throw error('unavailable', 'Phone connection closed')
             // Cancellation is local and must retire an intent even while its target is resolving.
@@ -346,7 +352,7 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
               if (!current) throw error('not_found', 'No routed subscription')
               const topics = topicsOf(environmentId, p.topics)
               // New topics are admitted as a new subscription would be.
-              await admit(environmentId, method, p, reported)
+              await admit(environmentId, method, p, meshId, reported)
               if (subscriptions.get(subscriptionId) !== current) throw error('unavailable', 'Phone subscription cancelled')
               await current.stream.update(topics)
               return { result: { ok: true } }
@@ -390,9 +396,9 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
               || method.startsWith('terminal.') && method !== 'terminal.create' || method === 'mcpApps.request')
             // Capture before resolving a target or waiting for its queue; never substitute a later grant.
             const grant = captured = fenced && !acquire ? control.capture(actor, environmentId, kind, p, renew || release) : undefined
-            const admitted = await admit(environmentId, method, p, reported)
+            const admitted = await admit(environmentId, method, p, meshId, reported)
             /** A call to the next hop for this caller, with the chain this host reports for it. */
-            const send = <T = unknown>(name: string, body: unknown, key?: string) => admitted.target.client.rpc<T>(name, body, environmentId, key, reported)
+            const send = <T = unknown>(name: string, body: unknown, key?: string) => admitted.target.client.rpc<T>(name, body, environmentId, key, reported, meshId)
             if (admitted.hops > 1 && (acquire || fenced || ONE_HOP_METHODS.has(method))) {
               throw error('unavailable', 'Streams and control through more than one member are not served yet')
             }
@@ -541,7 +547,7 @@ export function createMemberRpcRouter(resolve: MemberLinkResolver,
         close() {
           if (closed) return
           closed = true
-          stopSteps?.()
+          stopSteps()
           grants.detach(owner)
           for (const subscription of subscriptions.values()) subscription.stream.close()
           subscriptions.clear()

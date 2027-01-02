@@ -6,7 +6,8 @@ import type { AppSettings, NodeHostController, NodeHostStatus } from '@superone/
 import { encodeNodePairingCode } from '@superone/shared/environment/node-pairing-code'
 import type { HostActionTerminalResult } from '@superone/shared/environment'
 import { assertSessionHarnessRuntimeReady } from '@superone/runtime/harness'
-import { watchMeshOffers } from '@superone/runtime/mesh/grant-watch'
+import { watchDeviceMeshOffers } from '@superone/runtime/mesh/grant-watch'
+import { settlePersonalMeshWorker } from '@superone/runtime/mesh/store'
 import { nodeHostStaysUp } from '@superone/runtime/mesh/listener'
 import { getMachineInfo } from '@superone/runtime/machine'
 import { openNodeDatabase } from '@superone/runtime/db'
@@ -68,7 +69,7 @@ let holdOpen: () => boolean = () => false
 let offersCapability: () => boolean = () => false
 const changeListeners = new Set<() => void>()
 let reconcileTimer: ReturnType<typeof setTimeout> | null = null
-/** Allow Control (the phone link's switch) also gates every controller here. */
+/** Allow Control (the phone link's switch) also gates every paired controller here. */
 let accessAllowed = true
 
 export function nodeHostStatus(): NodeHostStatus {
@@ -148,7 +149,6 @@ export function applyNodeHostSettings(
           log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
         },
       )
-      host.setAccessAllowed(accessAllowed)
       hostPort = port
       hostRelayUrl = relayUrl
       lastError = null
@@ -251,8 +251,10 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
       void import('../mcp/superone-mcp-server').then((m) => m.cancelToolIntercept(callId, reason))
     },
   })
+  domain.setAccessAllowed(accessAllowed)
+  settlePersonalMeshWorker(domain.nodeHome, accessAllowed)
   // A peer can grant or revoke access while its inspector is open, without a connection change.
-  domain.onClose(watchMeshOffers(domain.nodeHome, notifyChanged))
+  domain.onClose(watchDeviceMeshOffers(domain.nodeHome, notifyChanged))
   getEnvironmentHost().registry.getLocal().bindProtocol(new InProcessRpcClient(domain))
   const activeDomain = domain
   void import('../miniapp/desktop-miniapp-runtime').then((m) => m.setDesktopMiniAppRuntime(activeDomain.miniApps))
@@ -371,11 +373,11 @@ export function configureNodeHostLifecycle(opts: {
   offersCapability = opts.offersCapability ?? (() => false)
 }
 
-/** Follow Allow Control: off turns every controller away; each keeps its own switch. */
+/** Follow Allow Control (`DesktopDomain.setAccessAllowed`). */
 export function setNodeHostAccessAllowed(allowed: boolean): void {
   if (accessAllowed === allowed) return
   accessAllowed = allowed
-  host?.setAccessAllowed(allowed)
+  domain?.setAccessAllowed(allowed)
   notifyChanged()
 }
 
@@ -391,11 +393,16 @@ function notifyChanged(): void {
 /** Start the host if it is off; fails with the start error. */
 export async function ensureNodeHost(): Promise<void> {
   if (!setHostEnabled) throw new Error('node host lifecycle is not configured')
-  if (!accessAllowed) throw Object.assign(new Error('Allow Control is off'), { code: 'failed_precondition' })
   await setHostEnabled(true)
   if (!host) {
     throw Object.assign(new Error(lastError ?? 'remote node access could not start'), { code: 'failed_precondition' })
   }
+}
+
+/** The same to pair a controller, which Allow Control would keep out while it is off. */
+export async function ensureNodeHostForPairing(): Promise<void> {
+  if (!accessAllowed) throw Object.assign(new Error('Allow Control is off'), { code: 'failed_precondition' })
+  await ensureNodeHost()
 }
 
 /** Stop the host once nothing needs it. */
@@ -418,7 +425,7 @@ export async function reconcileNodeHost(): Promise<void> {
  * carries the channel secret, so it goes only to the phone that carries it.
  */
 export async function mintNodePairingCode(): Promise<string> {
-  await ensureNodeHost()
+  await ensureNodeHostForPairing()
   const token = host!.mintPairingToken()
   // Check again once the code can no longer be redeemed.
   if (reconcileTimer) clearTimeout(reconcileTimer)

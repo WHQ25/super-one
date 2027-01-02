@@ -551,6 +551,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
    *        and retained across internal transport reconnect/resend attempts.
    * @param reported Members the call came through before this desktop, when it
    *        sends another member's call on.
+   * @param meshId The mesh the call is made in.
    */
   async rpc<T = unknown>(
     method: string,
@@ -558,6 +559,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     environmentId?: string,
     commandKey?: string,
     reported?: readonly string[],
+    meshId?: string,
   ): Promise<T> {
     if (this.closed) {
       throw transportError('client closed')
@@ -578,7 +580,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
         throw transportError('not connected')
       }
-      return this.sendOnce<T>(method, payload, envId, idempotencyKey, reported)
+      return this.sendOnce<T>(method, payload, envId, idempotencyKey, reported, meshId)
     }
 
     let lastError: Error | null = null
@@ -590,7 +592,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
           await this.connect()
         }
-        return await this.sendOnce<T>(method, payload, envId, idempotencyKey, reported)
+        return await this.sendOnce<T>(method, payload, envId, idempotencyKey, reported, meshId)
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err))
         // A dispatched App tool may have run even when its reply was lost.
@@ -753,6 +755,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     envId: string,
     idempotencyKey: string | undefined,
     reported?: readonly string[],
+    meshId?: string,
   ): Promise<T> {
     const conn = this.conn
     if (!conn || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
@@ -763,6 +766,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
       environmentId: envId,
       idempotencyKey,
       reported,
+      meshId,
       timeoutMs: rpcTimeoutMs(method, payload),
       // Reject this call. A probe, not the deadline itself, decides whether the
       // tunnel is dead. Unsupervised retries must not treat the deadline as a
@@ -837,8 +841,8 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     await this.rpc('session.unsubscribeDetail', input).catch(() => {})
   }
 
-  async getDescriptor(): Promise<ExecutionEnvironmentDescriptor> {
-    const descriptor = await this.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor')
+  async getDescriptor(meshId?: string): Promise<ExecutionEnvironmentDescriptor> {
+    const descriptor = await this.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor', {}, undefined, undefined, undefined, meshId)
     if (
       this.opts.expectedEnvironmentId &&
       descriptor.environmentId !== this.opts.expectedEnvironmentId

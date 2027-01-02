@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { hostname, userInfo } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { createPublicKey, randomBytes } from 'node:crypto'
 import {
   fingerprintPublicKeyPem,
@@ -11,6 +11,8 @@ import {
   type Ed25519KeyPair,
 } from '../crypto/crypto-util'
 import { nodeIdentityPaths } from './node-paths'
+import { ensurePrivateDir, writeSecretFile } from './secret-file'
+import { deviceHome } from '../mesh/homes'
 
 export interface NodeIdentity {
   environmentId: string
@@ -36,25 +38,6 @@ export interface IdentityFiles {
   instanceKeyPath: string
 }
 
-function ensureDir(path: string, mode = 0o700): void {
-  mkdirSync(path, { recursive: true, mode })
-  try {
-    chmodSync(path, mode)
-  } catch {
-    /* best-effort on platforms without chmod semantics */
-  }
-}
-
-function writeSecretFile(path: string, content: string): void {
-  ensureDir(dirname(path))
-  writeFileSync(path, content, { encoding: 'utf8', mode: 0o600 })
-  try {
-    chmodSync(path, 0o600)
-  } catch {
-    /* ignore */
-  }
-}
-
 export function computeBindingHash(nodeHome: string): string {
   let uid = 'unknown'
   try {
@@ -66,11 +49,13 @@ export function computeBindingHash(nodeHome: string): string {
   return sha256Hex(`${host}|${uid}|${nodeHome}`)
 }
 
-export function loadOrCreateIdentity(nodeHome: string, label?: string): NodeIdentity {
+/** This device's identity. A mesh home answers with the identity of the device it is kept on. */
+export function loadOrCreateIdentity(home: string, label?: string): NodeIdentity {
+  const nodeHome = deviceHome(home)
   const paths = nodeIdentityPaths(nodeHome)
-  ensureDir(nodeHome)
-  ensureDir(paths.secretsDir)
-  ensureDir(paths.logsDir)
+  ensurePrivateDir(nodeHome)
+  ensurePrivateDir(paths.secretsDir)
+  ensurePrivateDir(paths.logsDir)
 
   let environmentId: string
   if (existsSync(paths.environmentId)) {
@@ -136,8 +121,8 @@ export function loadOrCreateIdentity(nodeHome: string, label?: string): NodeIden
  */
 export function regenerateIdentity(nodeHome: string, label?: string): NodeIdentity {
   const paths = nodeIdentityPaths(nodeHome)
-  ensureDir(nodeHome)
-  ensureDir(paths.secretsDir)
+  ensurePrivateDir(nodeHome)
+  ensurePrivateDir(paths.secretsDir)
 
   const environmentId = crypto.randomUUID()
   writeSecretFile(paths.environmentId, `${environmentId}\n`)

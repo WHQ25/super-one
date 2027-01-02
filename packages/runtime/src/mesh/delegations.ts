@@ -1,5 +1,6 @@
 import { canonicalJson, type MeshDelegation } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
+import { isPersonalMeshHome } from './homes'
 import { listCapabilityGrants, replaceCapabilityGrants, type StoredGrant } from './grants'
 import { effectiveCapabilityGrants, effectivePassedOnGrants } from './local-limits'
 import { meshHeldPaths, meshSetAsidePaths, pathPassesOn } from './peer-links'
@@ -43,6 +44,8 @@ function stepSigner(nodeHome: string): ((step: Step) => MeshDelegation) | null {
  * scope that covers the step, by a path the receiver is not already on.
  */
 export function writeMeshGrants(nodeHome: string, input: unknown, writerFingerprint?: string): { ok: boolean; reason?: string } {
+  // In a personal mesh roles decide, so a stored grant would change nothing.
+  if (isPersonalMeshHome(nodeHome)) return { ok: false, reason: 'roles_decide' }
   const body = (input ?? {}) as { memberFingerprint?: unknown; originMember?: unknown; grants?: unknown }
   const origin = typeof body.originMember === 'string' ? body.originMember.toLowerCase() : ''
   if (origin && typeof body.memberFingerprint === 'string' && Array.isArray(body.grants)) {
@@ -84,7 +87,8 @@ export function meshOfferChains(nodeHome: string, memberKey: string): MeshDelega
   const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
   const step = (grant: StoredGrant) => stepOf(grant, member, self, meshId, sign)
   const chains = effectiveCapabilityGrants(nodeHome, member).map((grant) => [step(grant)])
-  const held = meshHeldPaths(nodeHome).filter((path) => !path.path.includes(member))
+  const personal = isPersonalMeshHome(nodeHome)
+  const held = meshHeldPaths(nodeHome).filter((path) => !path.path.includes(member) && (!personal || path.path.length === 2))
   for (const grant of effectivePassedOnGrants(nodeHome, member)) {
     for (const path of held) {
       if (path.origin === grant.originMember.toLowerCase() && pathPassesOn(path, grant)) chains.push([...path.chain, step(grant)])

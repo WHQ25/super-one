@@ -4,8 +4,7 @@ import { toast } from 'sonner'
 import { AlertTriangle, Download, LayoutGrid, Orbit, Plus, RefreshCw } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import type { NodeHostController, PairedDevice } from '@superone/shared/agent-types'
-import type { MeshDevicesSnapshot, MeshJoinInput, MeshLeaveMode, MeshLeavePreview } from '@superone/shared/mesh/devices-view'
-import { Badge } from '@superone/ui/components/ui/badge'
+import type { MeshDevicesSnapshot, MeshJoinInput, MeshLeaveMode, MeshLeavePreview, MeshRoles } from '@superone/shared/mesh/devices-view'
 import { Button } from '@superone/ui/components/ui/button'
 import {
   Dialog,
@@ -14,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
-import { Switch } from '@superone/ui/components/ui/switch'
 import { useAppStore } from '@/stores/app'
 import { useRemoteStatus } from '@/hooks/useRemoteStatus'
 import { invalidateEnvironmentList, loadEnvironmentItems, subscribeEnvironmentList } from '@/lib/environment-list'
@@ -31,9 +29,15 @@ import {
   type MeshAdmitKind,
 } from './MeshAdmissionDialogs'
 import type { GrantDraftItem } from './MeshGrantsEditor'
+import { MeshCreateDialog } from './MeshCreateDialog'
 import { MeshNodeDrawer } from './MeshNodeDrawer'
 import { MeshRadialGraph } from './MeshRadialGraph'
+import { MeshRoleOptions } from './MeshRoleOptions'
+import { MeshSelector } from './MeshSelector'
 import { buildReachableDeviceTree, type MeshTreeNode } from './mesh-tree-model'
+
+/** A computer added over SSH may be open to the internet, so the others only use it. */
+const SSH_ROLES: MeshRoles = { controller: false, worker: true }
 
 const EMPTY_MESH: MeshDevicesSnapshot = { inMesh: false, roster: [], grants: [], dictation: [] }
 
@@ -60,7 +64,10 @@ export function UnifiedMeshRemotePage() {
 
   const [admitState, setAdmitState] = useState<MeshAdmitDialogState>({ step: 'idle' })
   const [admitKind, setAdmitKind] = useState<MeshAdmitKind>('phone')
+  const [admitController, setAdmitController] = useState(true)
+  const [sshRoles, setSshRoles] = useState(SSH_ROLES)
   const [joinOpen, setJoinOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [mobileAppOpen, setMobileAppOpen] = useState(false)
   const [viewModeOverride, setViewModeOverride] = useState<'graph' | 'grid' | null>(null)
   const [addSshOpen, setAddSshOpen] = useState(false)
@@ -110,6 +117,10 @@ export function UnifiedMeshRemotePage() {
     }
   }, [refreshAll, t])
 
+  const personal = mesh.meshType === 'personal'
+  const allowControl = useCallback((enabled: boolean) => {
+    if (config && config.enabled !== enabled) setRemoteConfig({ ...config, enabled })
+  }, [config, setRemoteConfig])
   const tree = useMemo(
     () => buildReachableDeviceTree({
       hostname: remoteStatus.hostname,
@@ -144,6 +155,17 @@ export function UnifiedMeshRemotePage() {
     }
   }, [t])
 
+  /** Show another mesh; the node shown in the drawer belongs to the one before. */
+  const showMesh = async (action: () => Promise<MeshDevicesSnapshot>) => {
+    setSelectedNodeId(null)
+    await runMeshAction(action)
+  }
+
+  const createMesh = async (name: string) => {
+    setMesh(await window.app.createMesh(name))
+    setSelectedNodeId(null)
+  }
+
   const refreshDevices = async (memberKey?: string) => {
     if (refreshing || busy) return
     setRefreshing(true)
@@ -164,29 +186,36 @@ export function UnifiedMeshRemotePage() {
     }
   }
 
+  const inMesh = mesh.inMesh === true
   const openAdmitDialog = useCallback(async (kind: MeshAdmitKind) => {
     setAdmitKind(kind)
+    setAdmitController(true)
     setAdmitState({ step: 'starting' })
     try {
       const session = await window.app.startMeshAdmit(kind)
       setAdmitState({ step: 'ready', session })
+      // Adding the first device created the mesh.
+      if (!inMesh) await refreshAll()
     } catch (err) {
       setAdmitState({
         step: 'failed',
         message: err instanceof Error ? err.message : String(err),
       })
     }
-  }, [])
+  }, [inMesh, refreshAll])
 
   const onAddDevice = useCallback((action: MeshAddAction) => {
-    if (action === 'ssh-host') setAddSshOpen(true)
+    if (action === 'ssh-host') {
+      setSshRoles(SSH_ROLES)
+      setAddSshOpen(true)
+    }
     else if (action === 'join') setJoinOpen(true)
     else void openAdmitDialog(action)
   }, [openAdmitDialog])
 
   const joinSshNode = useCallback(async (connectionId: string) => {
-    setMesh(await window.app.joinSshNodeToMesh(connectionId))
-  }, [])
+    setMesh(await (personal ? window.app.joinSshNodeToMesh(connectionId, sshRoles) : window.app.joinSshNodeToMesh(connectionId)))
+  }, [personal, sshRoles])
 
   const closeAdmitDialog = useCallback(() => {
     void window.app.cancelMeshAdmit?.()
@@ -198,6 +227,7 @@ export function UnifiedMeshRemotePage() {
     try {
       const next = await window.app.joinMesh(input)
       setMesh(next)
+      setSelectedNodeId(null)
       toast.success(t('settings.remote.mesh.join.joinedSuccess'))
       if (next.notMoved?.length) toast.warning(t('settings.remote.mesh.join.notMoved', { names: next.notMoved.join(', ') }))
       await refreshAll(true)
@@ -243,16 +273,15 @@ export function UnifiedMeshRemotePage() {
     }
   })()
 
-  const controlAllowed = config?.enabled ?? false
   const canAdmit = meshCanAdmit(mesh)
   // Members this desktop can carry into another mesh: it manages them and reaches them now (§5.2).
   const carryable = useMemo(() => {
-    if (mesh.inMesh !== true || (mesh.isOwner !== true && mesh.isAdmin !== true)) return []
+    if (personal || mesh.inMesh !== true || (mesh.isOwner !== true && mesh.isAdmin !== true)) return []
     const connected = new Set(environments.filter((env) => env.state === 'connected').map((env) => env.environmentId))
     return mesh.roster
       .filter((member) => member.key && !member.entry && member.kind !== 'phone' && connected.has(member.id))
       .map((member) => ({ key: member.key!, name: member.name }))
-  }, [mesh, environments])
+  }, [mesh, environments, personal])
 
   // undefined: closed; null: loading.
   const [leavePreview, setLeavePreview] = useState<MeshLeavePreview | null | undefined>(undefined)
@@ -279,23 +308,16 @@ export function UnifiedMeshRemotePage() {
   return (
     <div className="relative flex h-full min-h-[620px] w-full flex-col overflow-hidden bg-background">
       <header className="pointer-events-none absolute top-3 right-4 left-4 z-20 flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-border/75 bg-background/88 px-3 py-1.5 shadow-xs backdrop-blur-md">
-          <h2 className="text-sm font-semibold text-foreground">{t('settings.remote.pageTitle')}</h2>
-          <Badge variant="secondary" className="h-5 px-2 text-[11px] font-normal">
-            {t('settings.remote.mesh.status.deviceCount', { count: tree.totalReachableCount })}
-          </Badge>
-          <span className="h-3.5 w-px bg-border" />
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">{t('resources.remote.enableLabel')}</span>
-            <Switch
-              checked={controlAllowed}
-              aria-label={t('resources.remote.enableLabel')}
-              onCheckedChange={(enabled) => {
-                if (config) setRemoteConfig({ ...config, enabled })
-              }}
-            />
-          </div>
-        </div>
+        <MeshSelector
+          mesh={mesh}
+          deviceCount={tree.totalReachableCount}
+          busy={busy}
+          onSelect={(meshId) => void showMesh(() => window.app.selectMesh(meshId))}
+          onCreate={() => setCreateOpen(true)}
+          onJoin={() => setJoinOpen(true)}
+          onReturn={(meshId) => void showMesh(() => window.app.switchMeshProfile(meshId))}
+          onForget={({ meshId }) => setConfirmAction({ type: 'forget-profile', meshId })}
+        />
 
         <div className="pointer-events-auto flex items-center gap-2">
           {mesh.inMesh && (
@@ -357,7 +379,7 @@ export function UnifiedMeshRemotePage() {
         {!mesh.inMesh && (
           <div className="pointer-events-auto flex max-w-xl flex-wrap items-center gap-2.5 rounded-lg border border-border/80 bg-background/95 px-3.5 py-2 text-xs shadow-sm backdrop-blur-md">
             <span className="text-muted-foreground">{t('settings.remote.mesh.status.notInMesh')}</span>
-            <Button size="sm" className="h-6 px-2.5 text-xs" disabled={busy} onClick={() => void runMeshAction(() => window.app.createMesh())}>
+            <Button size="sm" className="h-6 px-2.5 text-xs" disabled={busy} onClick={() => setCreateOpen(true)}>
               {t('settings.remote.mesh.status.createMesh')}
             </Button>
             <Button size="sm" variant="outline" className="h-6 px-2.5 text-xs" disabled={busy} onClick={() => setJoinOpen(true)}>
@@ -393,13 +415,14 @@ export function UnifiedMeshRemotePage() {
       <MeshNodeDrawer
         node={selectedNode}
         mesh={mesh}
-        controlAllowed={controlAllowed}
         localHarnessIds={localHarnessIds}
+        selfName={tree.root.name}
+        controlSwitch={{ checked: config?.enabled ?? false, covers: mesh.inMesh && !personal ? 'all' : 'paired', onChange: allowControl }}
         busy={busy || refreshing}
         onReconnect={(key) => void refreshDevices(key)}
         onClose={() => setSelectedNodeId(null)}
         actions={{
-          onCreateMesh: () => void runMeshAction(() => window.app.createMesh()),
+          onCreateMesh: () => setCreateOpen(true),
           onAddDevice,
           onOpenJoinMesh: () => setJoinOpen(true),
           onRequestLeaveMesh: () => void openLeaveDialog(),
@@ -425,11 +448,17 @@ export function UnifiedMeshRemotePage() {
           onSetMemberBlocks: (memberFingerprint, blocked) => {
             void runMeshAction(() => window.app.setMeshMemberBlocks(memberFingerprint, blocked))
           },
-          onSwitchProfile: (meshId) => void runMeshAction(() => window.app.switchMeshProfile(meshId)),
-          onForgetProfile: (meshId) => setConfirmAction({ type: 'forget-profile', meshId }),
           onToggleSuspendMember: (memberFingerprint, suspended) => {
             void runMeshAction(() => window.app.setMeshMemberSuspended(memberFingerprint, suspended))
           },
+          onSetWorker: (worker) => {
+            void runMeshAction(() => window.app.setMeshWorker(worker))
+          },
+          onSetMemberController: (memberFingerprint, controller) => {
+            void runMeshAction(() => window.app.setMeshMemberController(memberFingerprint, controller))
+          },
+          onRemovePersonalMember: (memberFingerprint) => void showMesh(() => window.app.removeMeshMember(memberFingerprint)),
+          onLeavePersonal: () => void showMesh(() => window.app.leaveMesh()),
           onRequestRemoveMember: (node) => setConfirmAction({ type: 'remove', node }),
           onRequestHandover: (node) => setConfirmAction({ type: 'handover', node }),
           onSetLegacyPhoneEnabled: (id, enabled) => {
@@ -485,20 +514,29 @@ export function UnifiedMeshRemotePage() {
 
       <MeshAdmitDialog
         kind={admitKind}
-        adminPhoneQr={mesh.roster.some((member) => member.kind === 'phone' && member.admin === true)}
+        adminPhoneQr={mesh.meshType !== 'personal' && mesh.roster.some((member) => member.kind === 'phone' && member.admin === true)}
         state={admitState}
+        {...(personal ? { controller: {
+          checked: admitController,
+          onChange: (controller: boolean) => {
+            setAdmitController(controller)
+            void window.app.setMeshAdmitController(controller)
+          },
+        } } : {})}
         onClose={closeAdmitDialog}
         onRetry={() => void openAdmitDialog(admitKind)}
       />
 
       <MeshJoinDialog
         open={joinOpen}
-        inMesh={mesh.inMesh === true}
+        replaces={(mesh.meshes ?? []).some((row) => row.type === 'managed' && !row.left) || (mesh.inMesh === true && !personal)}
         busy={busy}
         carryable={carryable}
         onOpenChange={setJoinOpen}
         onSubmit={handleJoinSubmit}
       />
+
+      <MeshCreateDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={createMesh} />
 
       <MeshLeaveDialog
         open={leavePreview !== undefined}
@@ -530,7 +568,15 @@ export function UnifiedMeshRemotePage() {
           for (const w of warnings) toast.warning(w)
           void refreshAll(true)
         }}
-      />
+      >
+        {personal && (
+          <MeshRoleOptions
+            label={t('settings.remote.mesh.roles.title')}
+            options={[{ role: 'controller', checked: sshRoles.controller }, { role: 'worker', checked: sshRoles.worker }]}
+            onChange={(role, checked) => setSshRoles((prev) => ({ ...prev, [role]: checked }))}
+          />
+        )}
+      </AddEnvironmentDialog>
     </div>
   )
 }

@@ -17,7 +17,7 @@ async function phoneKeys() {
   await kv.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify({
     v: 2, meshId: MESH, publicKey: 'ee'.repeat(32), rosterPrivateKey: hex(roster.secretKey), rosterPublicKey: hex(roster.publicKey),
   }))
-  return { keys: (await readPhoneMeshKeys(kv))!, rosterPublic: hex(roster.publicKey) }
+  return { keys: (await readPhoneMeshKeys(kv, MESH))!, rosterPublic: hex(roster.publicKey) }
 }
 
 describe('admin phone joins a desktop to another mesh', () => {

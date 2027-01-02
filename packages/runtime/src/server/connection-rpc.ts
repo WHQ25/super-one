@@ -10,6 +10,7 @@ import { createLoopbackTunnelServer, type LoopbackTunnelServer } from './loopbac
 import type { EventStreamHandle } from './event-stream'
 import type { NodeIdentity } from './identity'
 import type { RpcContext, RpcResult, RpcStreams } from './rpc-context'
+import { meshPortOf } from './rpc-helpers'
 import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import { deliveryPolicy, type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 import type { ControlLeaseService } from '../lease/control-lease'
@@ -117,14 +118,21 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
       }
     },
   }
-  const meshPort = (opts.context as {
-    mesh?: {
-      nodeHome?: string
-      grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>
-      unbind?(clientSessionId: string): void
-    }
-  }).mesh
-  const nodeHome = meshPort?.nodeHome
+  interface MeshPort {
+    nodeHome?: string
+    meshHome?: string
+    grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>
+    unbind?(clientSessionId: string): void
+    forMesh?(meshId: string): MeshPort | undefined
+  }
+  const hostMesh = (opts.context as { mesh?: MeshPort }).mesh
+  /** The mesh this client came in by. A paired client names it when it binds (`mesh.bind`), and may bind in several, one after another. */
+  const meshOfClient = (): MeshPort | undefined => meshPortOf(hostMesh, client.meshId)
+  const meshPort = meshOfClient()
+  /** Meshes this connection may call in: the one its channel was opened in, or each one a paired client bound in. */
+  const boundMeshes = new Set<string>(client.meshId ? [client.meshId] : [])
+  const homeOf = (mesh: MeshPort | undefined) => mesh?.meshHome ?? mesh?.nodeHome
+  const nodeHome = homeOf(meshPort)
   // A mesh member holds every scope, so the host's scope check passes it. A
   // tunnel reaches any local port, as a terminal here can, so it also needs
   // the grant a terminal needs (`agent`), read again for every stream.
@@ -144,14 +152,18 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
   // paired client that bound its key or a node's or desktop's own link, is
   // told to ask again when what this host offers changes. A phone reads what
   // it holds from the descriptor.
-  const stopOfferWatch = nodeHome
-    ? watchMeshOffers(nodeHome, (except) => {
-        const exchanges = client.mesh !== true || client.meshKind === 'node' || client.meshKind === 'desktop'
-        if (exchanges && client.meshFingerprint && client.meshFingerprint !== except) {
-          wire.push({ type: 'client', event: { type: 'mesh_offers_changed' } })
-        }
-      })
-    : undefined
+  const offerWatches = new Map<string, () => void>()
+  const watchOffers = () => {
+    const home = homeOf(meshOfClient())
+    if (!home || offerWatches.has(home)) return
+    offerWatches.set(home, watchMeshOffers(home, (except) => {
+      const exchanges = client.mesh !== true || client.meshKind === 'node' || client.meshKind === 'desktop'
+      if (exchanges && client.meshFingerprint && client.meshFingerprint !== except) {
+        wire.push({ type: 'client', event: { type: 'mesh_offers_changed' } })
+      }
+    }))
+  }
+  watchOffers()
 
   const handle = async (read: () => unknown): Promise<void> => {
     let requestId = 'unknown'
@@ -184,6 +196,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         protocolVersion?: number
         idempotencyKey?: string
         reported?: unknown
+        meshId?: unknown
       }
       requestId = msg.requestId || 'unknown'
 
@@ -285,8 +298,18 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         return
       }
 
+      // A call that names its mesh is served there or not at all. A bind names the one it asks for in its proof.
+      const namedMesh = method !== 'mesh.bind' && msg.meshId !== undefined ? String(msg.meshId).toLowerCase() : undefined
+      const meshId = namedMesh ?? client.meshId
+      const mesh = meshPortOf(hostMesh, meshId)
+      if (namedMesh !== undefined && (!boundMeshes.has(namedMesh) || !mesh)) {
+        send({ type: 'rpc_error', requestId, error: { code: 'failed_precondition', message: 'this connection is not bound in the mesh the call names' } })
+        return
+      }
+
       const context = {
         ...opts.context,
+        ...(meshId ? { mesh, meshId } : {}),
         client,
         requestId,
         idempotencyKey: msg.idempotencyKey,
@@ -298,6 +321,10 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
       const result = local
         ? await opts.dispatch(method, msg.payload, context)
         : await opts.routeRpc!(msg.environmentId!, method, msg.payload, context)
+      if (method === 'mesh.bind' && !result.error) {
+        if (client.meshId) boundMeshes.add(client.meshId)
+        watchOffers()
+      }
       if (local && opts.control && !result.error && result.result
         && (method === 'session.acquireControl' || method === 'terminal.acquireControl')) {
         const lease = result.result as ControlLease
@@ -328,7 +355,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
   return Object.assign(handle, {
     dispose: () => {
       stopGrantWatch?.()
-      stopOfferWatch?.()
+      for (const stop of offerWatches.values()) stop()
       miniAppsPort?.cancelClient?.(client.clientSessionId)
       if (client.mesh !== true && client.meshFingerprint) meshPort?.unbind?.(client.clientSessionId)
       stopControl?.()

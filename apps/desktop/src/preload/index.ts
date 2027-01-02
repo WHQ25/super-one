@@ -2074,8 +2074,16 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_REFRESH_DEVICES, memberKey),
   getMeshDevicesView: () =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_DEVICES_VIEW),
-  createMesh: () =>
-    ipcRenderer.invoke(AgentIpcChannels.MESH_CREATE),
+  createMesh: (name?: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_CREATE, name),
+  selectMesh: (meshId: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SELECT, meshId),
+  setMeshMemberController: (memberFingerprint: string, controller: boolean) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_MEMBER_CONTROLLER, memberFingerprint, controller),
+  setMeshWorker: (worker: boolean) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_WORKER, worker),
+  setMeshAdmitController: (controller: boolean) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_ADMIT_CONTROLLER, controller),
   leaveMesh: (mode?: 'alone' | 'with-brought') =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_LEAVE, mode),
   previewMeshLeave: () =>
@@ -2111,8 +2119,8 @@ const appAPI = {
   },
   joinMesh: (input: Record<string, unknown>) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_JOIN, input),
-  joinSshNodeToMesh: (connectionId: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.MESH_JOIN_SSH_NODE, connectionId),
+  joinSshNodeToMesh: (connectionId: string, roles?: { controller: boolean; worker: boolean }) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_JOIN_SSH_NODE, connectionId, roles),
   handoverMesh: (toFingerprint: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_HANDOVER, toFingerprint),
   listNodeHostControllers: () =>

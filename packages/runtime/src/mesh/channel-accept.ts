@@ -2,8 +2,10 @@ import { createPublicKey } from 'node:crypto'
 import type { MeshClientDecision } from '@superone/relay-client/mesh-channel'
 import { fingerprintPublicKey, loadPrivateKey, publicKeyToRaw } from '../crypto/crypto-util'
 import { decideMeshClient, type MeshProof, type MeshSessionHold } from './channel-decision'
-import { rawPrivateKeyFromPem } from './sign'
-import { meshStatus, readMeshDocument } from './store'
+import { pemFromRawPublicKey, rawPrivateKeyFromPem } from './sign'
+import { onlineMeshHomes } from './homes'
+import { meshHomeById, meshStatus, readMeshDocument, syncMeshRecords } from './store'
+import type { MeshRecord } from '@superone/shared/mesh/roster'
 
 const NONCE_TTL_MS = 5 * 60_000
 const MAX_SEEN_NONCES = 4_096
@@ -12,21 +14,35 @@ export interface MeshChannelAccept {
   enabled(): boolean
   serverPrivateKey(): Uint8Array
   expectedTo?(): string | undefined
-  expectedMeshId?(): string | undefined
+  /** The mesh a hello that names `asked` must be for: that one when this device is in it. */
+  expectedMeshId?(asked?: string): string | undefined
   seenNonce(nonceHex: string): boolean
   decide(proof: MeshProof): MeshClientDecision
-  admits(fingerprint: string): boolean
+  /** Whether a member still belongs to the mesh it connected in. */
+  admits(fingerprint: string, meshId?: string): boolean
+  /** Told of an admitted client with its roster entry in the mesh it came for. */
   onAccepted?(decision: MeshClientDecision): void
+  /** A client's roster, merged into the mesh its records name. */
   onClientRoster?(roster: unknown[]): void
+}
+
+/** Merge a roster a peer sent into the mesh its records name. */
+function takeRoster(nodeHome: string, roster: unknown[]): void {
+  const records = roster.filter((record): record is MeshRecord => !!record && typeof (record as MeshRecord).meshId === 'string')
+  const meshId = records[0]?.meshId.toLowerCase()
+  if (!meshId) return
+  const home = meshHomeById(nodeHome, meshId)
+  if (home) syncMeshRecords(home, records)
 }
 
 export function createMeshChannelAccept(input: {
   nodeHome: string
   privateKeyPem: string
   enabled(): boolean
-  hold?(fingerprint: string): MeshSessionHold | null
-  onAccepted?(decision: MeshClientDecision): void
-  onClientRoster?(roster: unknown[]): void
+  /** Whether a member is kept out of the mesh at `home`. */
+  hold?(fingerprint: string, home: string): MeshSessionHold | null
+  /** Keeps a client session for each admitted member. */
+  sessions?: { upsertMeshSession(input: { fingerprint: string; publicKeyPem: string; kind: string }): unknown }
 }): MeshChannelAccept {
   const seen = new Map<string, number>()
   let cachedServerFingerprint: string | null | undefined
@@ -40,11 +56,18 @@ export function createMeshChannelAccept(input: {
     }
     return cachedServerFingerprint ?? undefined
   }
+  const memberIn = (meshId: string | undefined, fingerprint: string | undefined) => {
+    const home = meshHomeById(input.nodeHome, meshId)
+    return home ? meshStatus(home).members?.find((row) => row.key === fingerprint?.toLowerCase()) : undefined
+  }
   return {
     enabled: input.enabled,
     serverPrivateKey: () => rawPrivateKeyFromPem(input.privateKeyPem),
     expectedTo: resolveServerFingerprint,
-    expectedMeshId: () => readMeshDocument(input.nodeHome)?.meshId,
+    expectedMeshId: (asked) => asked !== undefined && meshHomeById(input.nodeHome, asked)
+      ? asked
+      // An id of none of them must still match one this device is in.
+      : onlineMeshHomes(input.nodeHome).map((home) => readMeshDocument(home)?.meshId).find((id) => id !== undefined),
     seenNonce(nonceHex) {
       const now = Date.now()
       const existing = seen.get(nonceHex)
@@ -61,15 +84,27 @@ export function createMeshChannelAccept(input: {
       seen.set(nonceHex, now)
       return false
     },
-    decide: (proof) => decideMeshClient(input.nodeHome, proof, input.hold),
-    admits(fingerprint) {
+    decide: (proof) => {
+      const home = meshHomeById(input.nodeHome, proof.meshId)
+      const decision: MeshClientDecision = home ? decideMeshClient(home, proof, input.hold) : { status: 'unknown_member' }
+      return proof.meshId ? { ...decision, meshId: proof.meshId.toLowerCase() } : decision
+    },
+    admits(fingerprint, meshId) {
       if (!input.enabled()) return false
-      const member = meshStatus(input.nodeHome).members?.find((row) => row.key === fingerprint.toLowerCase())
-      if (!member) return false
-      const hold = input.hold?.(fingerprint.toLowerCase()) ?? null
+      const home = meshHomeById(input.nodeHome, meshId)
+      if (!home || !memberIn(meshId, fingerprint)) return false
+      const hold = input.hold?.(fingerprint.toLowerCase(), home) ?? null
       return hold?.suspended !== true && hold?.paused !== true
     },
-    onAccepted: input.onAccepted,
-    onClientRoster: input.onClientRoster,
+    onAccepted(decision) {
+      const member = memberIn(decision.meshId, decision.fingerprint)
+      if (!member) return
+      input.sessions?.upsertMeshSession({
+        fingerprint: member.key,
+        publicKeyPem: pemFromRawPublicKey(Buffer.from(member.publicKey, 'hex')),
+        kind: member.kind,
+      })
+    },
+    onClientRoster: (roster) => takeRoster(input.nodeHome, roster),
   }
 }

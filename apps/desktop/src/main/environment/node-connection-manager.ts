@@ -157,9 +157,9 @@ export class NodeConnectionManager {
   meshPeerLink(connectionId: string): {
     nodeKey: string
     clientSessionId: string
-    /** `environmentId`: another member's environment, for a call this node sends on to it. */
-    rpc(method: string, payload?: unknown, environmentId?: string): Promise<unknown>
-    refreshDescriptor(): ReturnType<RemoteEnvironmentGateway['refreshDescriptor']>
+    /** `environmentId`: another member's environment, for a call this node sends on to it. `meshId`: the mesh the call is made in. */
+    rpc(method: string, payload?: unknown, environmentId?: string, meshId?: string): Promise<unknown>
+    refreshDescriptor(meshId?: string): Promise<ExecutionEnvironmentDescriptor>
   } | null {
     const live = this.lives.get(connectionId)
     // Called from `onConnected` too, before the supervisor reports `connected`.
@@ -167,8 +167,12 @@ export class NodeConnectionManager {
     return {
       nodeKey: live.credential.nodePublicKeyFingerprint,
       clientSessionId: live.credential.clientSessionId,
-      rpc: (method, payload, environmentId) => live.client.rpc(method, payload, environmentId),
-      refreshDescriptor: () => live.gateway.refreshDescriptor(),
+      rpc: (method, payload, environmentId, meshId) => live.client.rpc(method, payload, environmentId, undefined, undefined, meshId),
+      refreshDescriptor: async (meshId) => {
+        const descriptor = await live.client.getDescriptor(meshId)
+        live.gateway.rememberDescriptor(descriptor)
+        return descriptor
+      },
     }
   }
 

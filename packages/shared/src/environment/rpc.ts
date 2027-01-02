@@ -17,6 +17,12 @@ export interface RpcCommandEnvelope<T = unknown> {
    * A host logs it and never authorizes by it.
    */
   reported?: string[]
+  /**
+   * The mesh this call is made in. A paired connection serves every mesh both
+   * ends are in, so the sender names one; the host refuses a mesh this
+   * connection is not bound in. Without it the call is in the mesh bound last.
+   */
+  meshId?: string
 }
 
 const REPORTED_CHAIN_LIMIT = 16

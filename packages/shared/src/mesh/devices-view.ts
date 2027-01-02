@@ -1,3 +1,5 @@
+import type { MeshType } from './roster-encoding'
+
 export interface MeshRefreshResult {
   key: string
   name: string
@@ -6,6 +8,29 @@ export interface MeshRefreshResult {
 
 export type MeshDevicePresence = 'online' | 'offline' | 'needs-upgrade' | 'suspended'
 export type MeshRoutePath = 'lan' | 'tailscale' | 'relay' | 'ssh' | 'direct'
+
+/** One mesh this device is in or may return to, as the mesh selector lists it. */
+export interface MeshSummaryView {
+  meshId: string
+  type: MeshType
+  name?: string
+  memberCount: number
+  /** Left or archived: kept here to return to, and offline. */
+  left: boolean
+}
+
+/** What a device does in a personal mesh. It has at least one of them. */
+export interface MeshRoles {
+  /** Controls the workers, and manages the mesh when it is a desktop or a phone. */
+  controller: boolean
+  /** May be used by the controllers. */
+  worker: boolean
+}
+
+export function isMeshRoles(value: unknown): value is MeshRoles {
+  const roles = value as Partial<MeshRoles> | null | undefined
+  return typeof roles?.controller === 'boolean' && typeof roles.worker === 'boolean'
+}
 
 export interface MeshDevice {
   id: string
@@ -24,6 +49,10 @@ export interface MeshDevice {
   viaKey?: string
   viaName?: string
   offeredCapabilities?: string[]
+  /** Personal mesh: the device controls the workers. */
+  controller?: boolean
+  /** Personal mesh: the controllers may use the device. Absent when it has not said since this device started. */
+  worker?: boolean
 }
 
 export interface MeshGrantRow {
@@ -63,14 +92,6 @@ export interface MeshRemoteGrants {
   disabledCapabilities: string[]
 }
 
-/** A mesh this device was in and can return to without a code. */
-export interface MeshProfileView {
-  meshId: string
-  ownerName?: string
-  memberCount: number
-  archivedAt: number
-}
-
 export type MeshLeaveMode = 'alone' | 'with-brought'
 
 /** What leaving the active mesh would do. */
@@ -98,6 +119,8 @@ export type MeshAdmitEvent =
   | { type: 'failed'; reason: 'expired' | 'rejected' | 'error'; message?: string }
 
 export interface MeshJoinInput {
+  /** Personal mesh: whether its controllers may use this device; by default they may. */
+  worker?: boolean
   /** Members of the active mesh to carry along; each must be reachable and accept the move. */
   carry?: string[]
   inviteUrl?: string
@@ -163,6 +186,11 @@ export type MeshToolFileState = 'deferred' | 'stopped' | 'retry-required'
 export interface MeshDevicesSnapshot {
   inMesh?: boolean
   meshId?: string
+  /** `personal`: roles decide. `managed`: an owner, admins and grants decide. */
+  meshType?: MeshType
+  meshName?: string
+  /** Every mesh of this device. The rest of the snapshot is about the one named by `meshId`. */
+  meshes?: MeshSummaryView[]
   selfKey?: string
   isOwner?: boolean
   isAdmin?: boolean
@@ -171,8 +199,6 @@ export interface MeshDevicesSnapshot {
   disabledCapabilities?: string[]
   /** Capabilities this device blocks for one member, by member key; no grant or admin lifts them. */
   memberBlocks?: Record<string, string[]>
-  /** Archived meshes, most recent first. */
-  profiles?: MeshProfileView[]
   /** Members a join or leave tried to move and could not; set only on that action's reply. */
   notMoved?: string[]
   selectedDictationId?: string

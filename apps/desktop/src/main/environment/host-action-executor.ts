@@ -2,7 +2,7 @@ import type { ClaimHostActionResult } from '@superone/shared/environment'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
 import { FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS } from '@superone/shared/collab-agent-catalog'
 import { recordProducedPath } from '@superone/runtime/mesh/produced-path'
-import { meshStatus } from '@superone/runtime/mesh/store'
+import { findMeshMember } from '@superone/runtime/mesh/store'
 import { isMemberSelectedTool, runTargetedTool } from '@superone/runtime/mesh/target'
 import type { HostActionExecutor } from './remote-host-action-consumer'
 import {
@@ -18,7 +18,7 @@ import { checkLocalMeshPeerGrants, forgetMeshNamedAction } from './mesh-peer-gra
 import { isMemberInvocation } from './member-invocation-id'
 import { isMeshEnvironment } from './mesh-environment-id'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
-import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
+import { getActiveMeshDomain, meshActiveDomain } from '../node-host/mesh-domain-ref'
 import { ROUTED_TERMINAL_DEADLINE_MS, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
 import { withCallerConfirm, type CallerConfirm } from '../device-agent/caller-confirm'
 import { homedir, hostname } from 'node:os'
@@ -98,7 +98,7 @@ type MeshDomain = NonNullable<ReturnType<typeof getActiveMeshDomain>>
 /** This desktop's name in its mesh: a question asked on another machine says where it runs. */
 function thisMachineName(domain: MeshDomain | null): string {
   if (!domain) return hostname()
-  return meshStatus(domain.nodeHome).members?.find((row) => row.key === domain.memberFingerprint)?.name ?? hostname()
+  return findMeshMember(domain.nodeHome, (row) => row.key === domain.memberFingerprint)?.member.name ?? hostname()
 }
 
 /**
@@ -150,7 +150,7 @@ async function runRoutedTerminal(
   const host = getEnvironmentHost()
   const member = host.environmentIdOf(connectionId)
   const domain = getActiveMeshDomain()
-  const known = member && domain ? meshStatus(domain.nodeHome).members?.some((row) => row.environmentId === member) : false
+  const known = member && domain ? findMeshMember(domain.nodeHome, (row) => row.environmentId === member) !== null : false
   const manager = (await import('../mcp/superone-mcp-server')).getTerminalToolDeps()?.manager
   if (!member || !domain || !known || !manager) {
     return { outcome: 'failed', error: { code: 'forbidden', message: 'terminal tabs here take calls from members of this mesh only' } }
@@ -413,8 +413,8 @@ const runHostAction: HostActionExecutor = async (
           ? await withInputMapping({ ...sync, sessionId: claimed.sessionId, echoes }, run)
           : await run()
         if (artifacts.length > 0) {
-          const domain = getActiveMeshDomain()
-          if (domain && domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh) {
+          const domain = meshActiveDomain()
+          if (domain) {
             for (const artifact of artifacts) {
               try {
                 recordProducedPath(domain.nodeHome, claimed.sessionId, artifact.path, domain.memberFingerprint)

@@ -87,4 +87,36 @@ describe('buildReachableDeviceTree', () => {
     expect(studioNode.name).toBe('Mac Studio Live')
     expect(studioNode.children.map((c) => c.name)).toEqual(['GPU Node', 'Whisper Box'])
   })
+
+  it('says who may use whom in a personal mesh, and leaves out devices of another mesh', () => {
+    const member = (key: string, name: string, kind: 'desktop' | 'node' | 'phone', controller: boolean, worker?: boolean) =>
+      ({ id: `env-${name}`, key, name, kind, presence: 'online' as const, controller, ...(worker === undefined ? {} : { worker }) })
+    const tree = (selfWorker: boolean) => buildReachableDeviceTree({
+      hostname: 'my-mac.local',
+      platform: 'darwin',
+      mesh: {
+        inMesh: true, meshId: 'ff'.repeat(32), meshType: 'personal', selfKey: SELF_KEY, isAdmin: true, grants: [], dictation: [],
+        roster: [
+          { ...member(SELF_KEY, 'self', 'desktop', true, selfWorker), entry: true },
+          member(STUDIO_KEY, 'studio', 'desktop', true, true),
+          member(GPU_KEY, 'gpu', 'node', false, true),
+          member('dd'.repeat(32), 'phone', 'phone', true),
+        ],
+      },
+      pairedDevices: [],
+      controllers: [],
+      environments: [{ connectionId: 'mesh-other', environmentId: 'env-other', label: 'Other', kind: 'remote', state: 'connected', meshOnly: true, endpointProfiles: [] } as unknown as EnvironmentListItem],
+    }).root.children.map((node) => [node.name, node.control])
+
+    expect(tree(true)).toEqual([
+      ['studio', { ofSelf: true, bySelf: true }],
+      ['gpu', { ofSelf: false, bySelf: true }],
+      ['phone', { ofSelf: true, bySelf: false }],
+    ])
+    expect(tree(false)).toEqual([
+      ['studio', { ofSelf: false, bySelf: true }],
+      ['gpu', { ofSelf: false, bySelf: true }],
+      ['phone', { ofSelf: false, bySelf: false }],
+    ])
+  })
 })

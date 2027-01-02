@@ -17,7 +17,7 @@ import { RelayClient, type HostLink } from '@superone/relay-client'
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { issueChannelCredential, startClientHandshake } from '@superone/relay-client/secure-channel'
 import { sealLinkFrame } from '@superone/relay-client/phone-link'
-import { nextFrame } from './test-phone'
+import { nextFrame, openLanSocket } from './test-phone'
 import log from '../logger'
 import { RemoteControlService, type PairedPhone, type RemoteControlCallbacks } from './remote-control-service'
 import './phone-link-host'
@@ -128,12 +128,13 @@ describe('RemoteControlService phone channel over the relay', () => {
     const opened: string[] = []
     const accepted: string[] = []
     const registered: string[] = []
+    let connected: string[] = []
     let enabled = true
     const fingerprint = 'mesh-member'
     const keys = nodeChannelCrypto().ed25519.keygen()
     const clientKey = nodeChannelCrypto().ed25519.keygen()
     await start([{ deviceId: 'dev-1', deviceName: 'iPhone', keyId: 'key-dev-1' }], undefined, {
-      onOpen: (keyId) => opened.push(keyId),
+      onOpen: (keyId) => { opened.push(keyId); connected = service!.connectedPhoneKeys() },
       onClientRegistered: ({ deviceName }) => registered.push(deviceName),
       phoneMesh: () => ({
         enabled: () => enabled,
@@ -155,6 +156,8 @@ describe('RemoteControlService phone channel over the relay', () => {
     mesh.client.useMeshChannel(credential)
     await mesh.connect()
     await vi.waitFor(() => expect(opened).toEqual([`mesh:${fingerprint}`]))
+    // The relay slot is the phone's own id; the mesh knows it by its key.
+    expect(connected).toEqual(['mesh-slot', fingerprint])
     expect(accepted).toEqual([fingerprint])
     await vi.waitFor(() => expect(registered).toEqual(['Studio Mac']))
     mesh.client.disconnect()
@@ -245,6 +248,41 @@ describe('RemoteControlService phone channel over the relay', () => {
     await again.connect()
     await vi.waitFor(() => expect(again.controls).toContainEqual(expect.objectContaining({ type: 'kicked' })))
     await expect(again.client.rpc('project.list', {}, { timeoutMs: 300 })).rejects.toThrow()
+  })
+
+  it('with Allow Control off keeps the LAN link for a personal mesh, without the relay room or paired phones', async () => {
+    relay = await startRelay()
+    const dialed = vi.fn()
+    relay.server.on('connection', dialed)
+    let inMesh = true
+    const phone = { deviceId: 'dev-1', deviceName: 'iPhone', keyId: 'key-dev-1', enabled: true }
+    service = new RemoteControlService(relay.url, {
+      inPersonalMesh: () => inMesh,
+      pairedPhones: { byKey: (keyId) => (keyId === phone.keyId ? phone : null), byId: () => phone },
+    })
+    await service.start({ enabled: false, masterSecret: ROOT, deviceId: 'desktop', relayUrl: relay.url, channelScheme: 2 })
+    expect(service.getLanPort()).not.toBeNull()
+    expect([service.canPushToPhones(), service.getWebhookRelayContext()]).toEqual([false, null])
+
+    // Refused as switched off, which keeps the pairing on the phone.
+    const socket = await openLanSocket(service.getLanPort()!)
+    const frames: Array<Record<string, unknown>> = []
+    socket.on('message', (raw) => frames.push(JSON.parse(raw.toString())))
+    const closed = new Promise((resolve) => socket.once('close', (code, reason) => resolve([code, reason.toString()])))
+    const hs = startClientHandshake(issueChannelCredential(ROOT, phone.keyId))
+    const challenge = nextFrame(socket, (frame) => frame.type === 'channel')
+    socket.send(JSON.stringify({ type: 'channel', msg: hs.hello }))
+    socket.send(JSON.stringify({ type: 'channel', msg: hs.finish((await challenge).msg).proof }))
+    expect(await closed).toEqual([1008, 'access_off'])
+    expect(frames.some((frame) => frame.type === 'kicked')).toBe(false)
+
+    inMesh = false
+    await service.meshesChanged()
+    expect(service.getLanPort()).toBeNull()
+    inMesh = true
+    await Promise.all([service.meshesChanged(), service.meshesChanged()])
+    expect(service.getLanPort()).not.toBeNull()
+    expect(dialed).not.toHaveBeenCalled()
   })
 
   describe('removing a device mid-handshake', () => {

@@ -1,9 +1,7 @@
 import { hostname } from 'node:os'
 import { app, Notification } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
-import { meshMemberKeepsListener } from '@superone/runtime/mesh/listener'
-import { meshStatus } from '@superone/runtime/mesh/store'
-import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
+import { meshKeepsListener } from '@superone/runtime/mesh/listener'
 import { readAppSettings } from '../app-settings-service'
 import { t } from '../i18n'
 import { openPairRoomSocket } from '../remote/pair-room-socket'
@@ -55,12 +53,7 @@ export function desktopName(): string {
 function meshOffersCapability(): boolean {
   try {
     if (readAppSettings().experimentalMeshEnabled !== true) return false
-    const nodeHome = desktopNodeHostPaths(app.getPath('userData')).nodeHome
-    const status = meshStatus(nodeHome)
-    if (!status.inMesh) return false
-    const identity = loadOrCreateIdentity(nodeHome)
-    const self = status.members?.find((member) => member.key === identity.publicKeyFingerprint)
-    return meshMemberKeepsListener(status, self?.kind)
+    return meshKeepsListener(desktopNodeHostPaths(app.getPath('userData')).nodeHome)
   } catch {
     return false
   }
@@ -105,7 +98,7 @@ export async function startControllerQr(): Promise<string> {
     relayUrl: d.relayUrl(),
     desktopName: desktopName(),
     openSocket: openPairRoomSocket,
-    ensureHost: host.ensureNodeHost,
+    ensureHost: host.ensureNodeHostForPairing,
     mintCode: host.mintNodePairingCode,
     emit: (event) => d.send(AgentIpcChannels.NODE_HOST_PAIRING_EVENT, event),
     ended: () => void host.reconcileNodeHost(),

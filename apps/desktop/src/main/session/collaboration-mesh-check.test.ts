@@ -21,7 +21,7 @@ const state = vi.hoisted(() => ({
 vi.mock('../logger', () => ({ default: { warn: vi.fn() } }))
 vi.mock('../environment/environment-host', () => ({
   getEnvironmentHost: () => ({
-    rpcToEnvironment(environmentId: string, method: string, payload: unknown) {
+    async rpcInMesh(environmentId: string, _home: string, method: string, payload: unknown) {
       state.asked.push(environmentId)
       const answer = state.connected.get(environmentId)
       if (!answer) throw new Error('Remote environment is disconnected')

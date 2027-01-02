@@ -10,7 +10,7 @@ import {
   type MeshHeldPath,
 } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
-import { notifyAllMeshStepsRevoked, notifyMeshOffersChanged } from './grant-watch'
+import { hasMeshGrantWatch, notifyAllMeshStepsRevoked, notifyMeshOffersChanged } from './grant-watch'
 import { effectiveCapabilityGrants } from './local-limits'
 import { meshProviderTag } from './peer-artifact'
 import { nodeMeshVerifier, pemFromRawPublicKey, signMeshRecord } from './sign'
@@ -40,6 +40,8 @@ export interface MeshBindProof {
   host: string
   /** Client session the proof binds on that host. */
   client: string
+  /** The mesh it binds in; an older version names none and means the managed one. */
+  meshId?: string
   issuedAt: number
   sig: string
 }
@@ -90,12 +92,13 @@ function capabilityList(value: unknown): string[] {
   return [...new Set(value.filter((item): item is string => typeof item === 'string' && KNOWN_CAPABILITIES.has(item)))]
 }
 
-export function signMeshBind(privateKeyPem: string, input: { member: string; host: string; client: string; issuedAt?: number }): MeshBindProof {
+export function signMeshBind(privateKeyPem: string, input: { member: string; host: string; client: string; meshId?: string; issuedAt?: number }): MeshBindProof {
   return signMeshRecord(privateKeyPem, {
     typ: 'bind' as const,
     member: lower(input.member),
     host: lower(input.host),
     client: input.client,
+    ...(input.meshId ? { meshId: lower(input.meshId) } : {}),
     issuedAt: input.issuedAt ?? Date.now(),
   })
 }
@@ -112,6 +115,7 @@ export function verifyMeshBind(nodeHome: string, raw: unknown, clientSessionId: 
   }
   const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
   if (lower(proof.host) !== self) throw new Error('bind proof names another host')
+  if (proof.meshId !== undefined && proof.meshId !== meshStatus(nodeHome).meshId) throw new Error('bind proof names another mesh')
   if (proof.client !== clientSessionId) throw new Error('bind proof names another client session')
   if (typeof proof.issuedAt !== 'number' || !Number.isFinite(proof.issuedAt) || Math.abs(now - proof.issuedAt) > MESH_BIND_TTL_MS) {
     throw new Error('bind proof expired')
@@ -259,6 +263,12 @@ export function unbindMeshClient(nodeHome: string, clientSessionId: string): str
   return member
 }
 
+/** Whether a member is connected now: over its own connection to this host, or one this host holds something over. */
+export function meshMemberConnected(nodeHome: string, memberKey: string): boolean {
+  const key = lower(memberKey)
+  return hasMeshGrantWatch(nodeHome, key) || boundMeshClient(nodeHome, key) !== null || (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
+}
+
 export function meshPeerReport(nodeHome: string, memberKey: string): MeshPeerReport | null {
   return links(nodeHome).reports.get(lower(memberKey)) ?? null
 }
@@ -353,7 +363,7 @@ export function resolveMeshTarget(input: {
   /** Environment id or key of the member. */
   member: string
   auth: {
-    meshSessionHold(fingerprint: string): { suspended: boolean; paused: boolean } | null
+    meshSessionHold(fingerprint: string, home: string): { suspended: boolean; paused: boolean } | null
     upsertMeshSession(input: { fingerprint: string; publicKeyPem: string; kind: string }): { clientSessionId: string }
   }
   /** Whether a Host Action consumer of that client session is connected now. */
@@ -370,7 +380,7 @@ export function resolveMeshTarget(input: {
     (item) => (item.environmentId === input.member || item.key === input.member) && item.key !== lower(input.selfKey),
   )
   if (!row) return null
-  const hold = input.auth.meshSessionHold(row.key)
+  const hold = input.auth.meshSessionHold(row.key, input.nodeHome)
   if (hold?.suspended || hold?.paused) return null
   const tag = meshProviderTag(row.key)
   const target = { providerDirectory: `download/${tag}`, tag, fingerprint: row.key }

@@ -61,21 +61,13 @@ async function setup() {
     verifyDeviceProof: verifyPayload,
     secureChannel: {
       resolveSecret: () => null,
-      mesh: createMeshChannelAccept({
+      mesh: Object.assign(createMeshChannelAccept({
         nodeHome,
         privateKeyPem: identity.privateKeyPem,
         enabled: () => true,
-        hold: (fingerprint) => auth.meshSessionHold(fingerprint),
-        onAccepted: (decision) => {
-          if (decision.fingerprint !== member.fingerprint) return
-          auth.upsertMeshSession({
-            fingerprint: member.fingerprint,
-            publicKeyPem: member.publicKeyPem,
-            kind: 'phone',
-          })
-        },
-        onClientRoster: (roster) => { clientRosters.push(roster) },
-      }),
+        hold: (fingerprint, home) => auth.meshSessionHold(fingerprint, home),
+        sessions: auth,
+      }), { onClientRoster: (roster: unknown[]) => { clientRosters.push(roster) } }),
     },
   })
   servers.push(server)
@@ -117,7 +109,7 @@ describe('node mesh channel', () => {
     expect(ready.ready).toMatchObject({ type: 'channel_ready', status: 'ok', rosterHead: hash })
     expect(ready.ready.roster).toEqual(records)
     expect(ready.binary).toHaveLength(0)
-    const row = auth.meshSessionHold(member.fingerprint)
+    const row = auth.meshSessionHold(member.fingerprint, nodeHome)
     expect(row).toEqual({ suspended: false, paused: false })
 
     const matched = await handshake(wsUrl, { ...credential, rosterHead: hash, roster: [{ key: 'local' }] })
@@ -150,6 +142,11 @@ describe('node mesh channel', () => {
     expect(paused.ready.roster).toBeUndefined()
 
     auth.setMeshSessionHold(member.fingerprint, { paused: false })
+    // A managed mesh is under the host's master switch.
+    auth.setAccessPaused(true)
+    expect((await handshake(wsUrl, credential)).ready.status).toBe('paused')
+    auth.setAccessPaused(false)
+
     removeMeshMember(nodeHome, { key: member.fingerprint, epoch: 1 })
     await expect(handshake(wsUrl, { ...credential, verifyRemoval: () => true })).rejects.toThrow(/mesh member removed/)
 

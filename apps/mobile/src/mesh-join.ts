@@ -11,7 +11,7 @@ import {
   type OpenPairRoomSocket,
 } from '@superone/relay-client'
 import { bytesToBase64Url, bytesToHex, hexToBytes, meshSigningBytes } from '@superone/shared/mesh'
-import { mergeRoster } from '@superone/shared/mesh/roster'
+import { MESH_TYPES, mergeRoster } from '@superone/shared/mesh/roster'
 import { mobileMeshVerifier, persistPhoneMeshJoin, readStoredPhoneMeshKeyPair, readStoredPhoneRosterKeyPair } from './mesh-channel'
 
 export interface PhoneMeshJoinQr {
@@ -117,7 +117,7 @@ export async function startPhoneMeshJoin(opts: {
     role: 'mobile',
     openSocket: opts.openSocket,
     timeoutMs: opts.timeoutMs,
-    onOpen: (open) => { open.send('mesh_join', { ...body, signature }) },
+    onOpen: (open) => { open.send('mesh_join', { ...body, signature, meshTypes: MESH_TYPES }) },
     onFrame: (frame, settle) => {
       if (frame.type === 'mesh_join_rejected') {
         const reason = typeof frame.body?.message === 'string' ? frame.body.message : 'join rejected'

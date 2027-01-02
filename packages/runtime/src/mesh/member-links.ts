@@ -1,4 +1,5 @@
 import type { MeshRefreshResult } from '@superone/shared/mesh/devices-view'
+import type { MeshRecord } from '@superone/shared/mesh/roster'
 import WebSocket from 'ws'
 import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { loadOrCreateIdentity } from '../server/identity'
@@ -6,11 +7,19 @@ import type { NodeSocket } from '../server/node-socket'
 import { createRelayNodeDialer } from '../server/relay-node-link'
 import { meshOfferChains, meshPassedOnSteps } from './delegations'
 import { watchMeshOffers } from './grant-watch'
+import { isPersonalMeshHome } from './homes'
 import { connectMeshMember, type MeshMemberConnection, type MeshMemberRefusal } from './member-client'
 import type { MemberLink } from './member-router'
 import { dropMeshPeerPaths, grantedToMember, meshPeerReport, meshSetAsidePaths, recordMeshPeerReport, type MeshPeerReport } from './peer-links'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, ownMeshRouteHintsIssuedAt, relayRouteId } from './route-hints'
-import { meshStatus } from './store'
+import { meshStatus, readMeshDocument, syncMeshRecords } from './store'
+
+/** Bring this device and a member to the same roster of a personal mesh. */
+async function exchangeRosters(nodeHome: string, rpc: (method: string, payload?: unknown) => Promise<unknown>): Promise<void> {
+  const reply = await rpc('mesh.sync', { records: readMeshDocument(nodeHome)?.records ?? [] }) as { records?: unknown } | null
+  if (Array.isArray(reply?.records)) syncMeshRecords(nodeHome, reply.records as MeshRecord[])
+  if (!meshStatus(nodeHome).inMesh) throw unavailable('This device is no longer in the mesh')
+}
 
 /**
  * Tell a member what this device offers it and take what it offers back, over
@@ -18,6 +27,11 @@ import { meshStatus } from './store'
  * chains each passes to the other. What verifies is recorded as held from
  * that member. Both also hand over the route hints they know, so each
  * learns where to reach members it has no link to.
+ *
+ * In a personal mesh each side also names its roster. A handshake brings both
+ * to the same one, but a role changes while connections are open, and a device
+ * that gave one up must not keep it on those: where the rosters differ they are
+ * exchanged, and the offers are told again on the merged one.
  */
 export async function exchangeMeshOffers(input: {
   nodeHome: string
@@ -29,13 +43,20 @@ export async function exchangeMeshOffers(input: {
   descriptor(): Promise<Pick<ExecutionEnvironmentDescriptor, 'members'>>
 }): Promise<MeshPeerReport> {
   const key = input.memberKey.toLowerCase()
-  const reply = await input.rpc('mesh.offers', {
+  const personal = isPersonalMeshHome(input.nodeHome)
+  const tell = async () => await input.rpc('mesh.offers', {
+    ...(personal ? { rosterHash: meshStatus(input.nodeHome).rosterHash } : {}),
     offered: input.offered,
     granted: grantedToMember(input.nodeHome, key),
     chains: meshOfferChains(input.nodeHome, key),
     routes: knownMeshRouteHints(input.nodeHome),
     passedOn: meshPassedOnSteps(input.nodeHome, key),
-  }) as { host?: { chains?: unknown; routes?: unknown; away?: unknown; carried?: unknown } } | null
+  }) as { host?: { rosterHash?: unknown; chains?: unknown; routes?: unknown; away?: unknown; carried?: unknown } } | null
+  let reply = await tell()
+  if (personal && reply?.host?.rosterHash !== meshStatus(input.nodeHome).rosterHash) {
+    await exchangeRosters(input.nodeHome, input.rpc)
+    reply = await tell()
+  }
   acceptMeshRouteHints(input.nodeHome, key, reply?.host?.routes)
   const row = (await input.descriptor()).members?.find((member) => member.key.toLowerCase() === key)
   return recordMeshPeerReport(input.nodeHome, key, {
@@ -184,7 +205,7 @@ export interface MeshMemberLinksOptions {
    * desktop's pairing with a node). Such a member is told and called over
    * that connection, and never dialed here.
    */
-  linked?(member: { key: string; environmentId: string }): boolean
+  linked?(member: { key: string; environmentId: string }, home: string): boolean
   log?: { info(message: string): void; warn(message: string): void }
   /** The active link and its last descriptor after an offer exchange. Null withdraws that link. */
   onLink?(connection: MeshMemberConnection, descriptor: ExecutionEnvironmentDescriptor | null): void
@@ -364,7 +385,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     state.failures += 1
     state.retryAt = Date.now() + Math.min(RETRY_BASE_MS * 2 ** (state.failures - 1), RETRY_MAX_MS)
     // Nothing this member passed can be reached without a link to it, unless it is reached another way.
-    if (!options.linked?.(state)) dropMeshPeerPaths(nodeHome, state.key)
+    if (!options.linked?.(state, nodeHome)) dropMeshPeerPaths(nodeHome, state.key)
     options.log?.warn(`[mesh-link] ${state.key.slice(0, 8)}: ${err instanceof Error ? err.message : String(err)}`)
   }
 
@@ -402,7 +423,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       environmentId: member.environmentId,
       relayLegs: connection.relayLegs,
       client: {
-        rpc: (method, payload, environmentId, commandKey, reported) => connection.rpc(method, payload, environmentId, commandKey, reported),
+        rpc: (...call) => connection.rpc(...call),
         subscribeDetail: () => Promise.reject(unavailable('Streams are not served over a link this device dialed')),
         unsubscribeDetail: async () => {},
       },
@@ -514,7 +535,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       const manual = requested.has(member.key)
       if (requested.size && !manual) return
       const state = stateOf(member)
-      if (options.linked?.(member)) {
+      if (options.linked?.(member, nodeHome)) {
         state.outcome = 'managed'
         // Reached another way: a link dialed before that is closed, and what is held over the other way stays.
         if (state.connection) drop(state)
@@ -558,7 +579,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       const current = roster()?.members ?? []
       await Promise.all(current.map(async member => {
         const state = states.get(member.key)
-        if (!requested.has(member.key) || state?.outcome !== 'noRoute' || options.linked?.(member)) return
+        if (!requested.has(member.key) || state?.outcome !== 'noRoute' || options.linked?.(member, nodeHome)) return
         const routes = orderMemberRoutes(routesOf(member, current), state.measured)
         if (routes.length) await dial(state, member, routes)
       }))

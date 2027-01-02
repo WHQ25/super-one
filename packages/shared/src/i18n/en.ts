@@ -1997,6 +1997,7 @@ export type Messages = {
           legendOnline: string
           legendLegacy: string
           legendOffline: string
+          legendRoles: string
           mobileAppButton: string
           clickToInspect: string
         }
@@ -2014,6 +2015,61 @@ export type Messages = {
         suspendedStatus: string
         needsUpgradeStatus: string
         emptyTree: string
+        selector: {
+          label: string
+          none: string
+          unnamed: string
+          defaultName: string
+          devices_one: string
+          devices_other: string
+          left: string
+          returnTo: string
+          forget: string
+          create: string
+          join: string
+        }
+        roles: {
+          title: string
+          controller: string
+          controllerDescription: string
+          worker: string
+          workerDescription: string
+          last: string
+          phoneOnly: string
+          onlyController: string
+          giveUp: string
+          giveUpQuestion: string
+          changeOnController: string
+          changeOn: string
+        }
+        allowControlHint: { paired: string; all: string }
+        personal: {
+          resources: string
+          connection: string
+          agent: string
+          tools: { browser: string; computer: string; device: string; 'ai.provider': string }
+          cpu: string
+          os: string
+          memory: string
+          unifiedMemory: string
+          gpu: string
+          vram: string
+          memoryUsed: string
+          gpuMemory: string
+          whenOnline: string
+          closed: string
+          notController: string
+          noResources: string
+          remove: string
+          removeQuestion: string
+          leaveQuestion: string
+        }
+        create: {
+          title: string
+          description: string
+          name: string
+          submit: string
+        }
         addMenu: {
           button: string
           addPhone: string
@@ -2037,12 +2093,7 @@ export type Messages = {
           notMoved: string
         }
         profiles: {
-          title: string
-          description: string
           ownedBy: string
-          members_one: string
-          members_other: string
-          switch: string
           forget: string
           forgetTitle: string
           forgetDescription: string
@@ -2201,6 +2252,7 @@ export type Messages = {
           codeLabel: string
           codePlaceholder: string
           replaceWarning: string
+          roleLabel: string
           carryLabel: string
           carryHint: string
           notMoved: string
@@ -9258,6 +9310,7 @@ export const en: Messages = {
           legendOnline: 'Mesh Online',
           legendLegacy: 'Legacy Pairing',
           legendOffline: 'Offline / Paused',
+          legendRoles: 'Arrows point from controller to worker',
           mobileAppButton: 'Mobile App',
           clickToInspect: 'Click node to manage',
         },
@@ -9275,13 +9328,71 @@ export const en: Messages = {
         suspendedStatus: 'Suspended',
         needsUpgradeStatus: 'Needs Upgrade',
         emptyTree: 'Only this device is in your mesh right now. Add a phone, SSH host, or desktop to get started.',
+        selector: {
+          label: 'Mesh: {{name}}',
+          none: 'No Mesh',
+          unnamed: 'Mesh',
+          defaultName: 'My Devices',
+          devices_one: '{{count}} device',
+          devices_other: '{{count}} devices',
+          left: 'Left, Select to Return',
+          returnTo: 'Return to {{name}}',
+          forget: 'Forget {{name}}',
+          create: 'New Mesh…',
+          join: 'Join Mesh…',
+        },
+        roles: {
+          title: 'Role',
+          controller: 'Controller',
+          controllerDescription: 'Controls other devices',
+          worker: 'Worker',
+          workerDescription: 'Lets others control it',
+          last: 'A device keeps at least one role',
+          phoneOnly: 'A phone is always a controller',
+          onlyController: 'Keep at least one desktop or phone as a controller',
+          giveUp: 'Turn Off Controller',
+          giveUpQuestion: 'This device will no longer control other devices. Only another controller can turn this back on.',
+          changeOnController: 'Change on a controller',
+          changeOn: 'Change on {{name}}',
+        },
+        allowControlHint: {
+          paired: 'While off, no previously paired device can control this computer. Meshes are not affected.',
+          all: 'While off, neither paired devices nor mesh members can control this computer',
+        },
+        personal: {
+          resources: 'Available Resources',
+          connection: 'Connection',
+          agent: 'Agent',
+          tools: { browser: 'Browser', computer: 'Computer', device: 'Simulators', 'ai.provider': 'AI Services' },
+          cpu: 'CPU',
+          os: 'System',
+          memory: 'Memory',
+          unifiedMemory: 'Unified Memory',
+          gpu: 'GPU',
+          vram: 'VRAM',
+          memoryUsed: '{{used}} Used',
+          gpuMemory: '{{total}} VRAM',
+          whenOnline: 'Shown when the device is online',
+          closed: 'Not available to other devices',
+          notController: 'This computer is not a controller, so it cannot use this device',
+          noResources: 'Nothing to use on this device yet',
+          remove: 'Remove Device',
+          removeQuestion: 'Remove {{name}}? It disconnects at once, and comes back only when it is added again.',
+          leaveQuestion: 'Leave this mesh? This computer goes offline in it, and can return without a code.',
+        },
+        create: {
+          title: 'New Mesh',
+          description: 'Devices you add use each other according to their roles. Your other meshes stay online.',
+          name: 'Name',
+          submit: 'Create',
+        },
         addMenu: {
           button: 'Add Device',
           addPhone: 'Add Phone',
           addSshHost: 'Add SSH Host',
           addDesktop: 'Add Desktop',
           joinMesh: 'Join Another Mesh',
-          adminOnly: 'Only the mesh owner or an admin can add devices.',
+          adminOnly: 'Only a device that manages this mesh can add devices.',
         },
         addSsh: {
           title: 'Add SSH Host',
@@ -9298,12 +9409,7 @@ export const en: Messages = {
           notMoved: 'Could not take along: {{names}}. They stay in this mesh.',
         },
         profiles: {
-          title: 'Other Meshes',
-          description: 'Meshes this device was in. Switch back without a code unless an admin removed it.',
           ownedBy: "{{name}}'s mesh",
-          members_one: '{{count}} member',
-          members_other: '{{count}} members',
-          switch: 'Switch',
           forget: 'Forget',
           forgetTitle: 'Forget This Mesh',
           forgetDescription: 'The saved roster and this device\'s roster key for that mesh are deleted. Returning needs a new code.',
@@ -9315,7 +9421,7 @@ export const en: Messages = {
           joinMesh: 'Join Mesh',
           leaveMesh: 'Leave Mesh',
           leaveConfirmTitle: 'Leave Device Mesh',
-          leaveConfirmDescription: 'This device stops serving this mesh and returns to the mesh it was in before, if any. The mesh stays under Other Meshes, so this device can return without a code.',
+          leaveConfirmDescription: 'This device stops serving this mesh and returns to the mesh it was in before, if any. The mesh stays in the mesh menu, so this device can return without a code.',
           frozenWarning: 'Roster is frozen due to conflicting ownership handovers. Review devices before making changes.',
           meshIdLabel: 'Mesh ID',
           refreshDevices: 'Refresh Devices',
@@ -9456,12 +9562,13 @@ export const en: Messages = {
         },
         join: {
           title: 'Join an Existing Mesh',
-          description: 'Paste the invite link from the mesh owner or an admin and enter its 6-digit code.',
+          description: 'Paste the invite link from a device of that mesh and enter its 6-digit code.',
           inviteLabel: 'Invite Link',
           invitePlaceholder: 'superone://mesh?channel=…',
           codeLabel: '6-Digit Code',
           codePlaceholder: '123456',
-          replaceWarning: 'This device is in a mesh. It stays under Other Meshes, so this device can switch back without a code.',
+          replaceWarning: 'This device is in a mesh. It stays in the mesh menu, so this device can switch back without a code.',
+          roleLabel: 'Role of This Computer',
           carryLabel: 'Bring Along',
           carryHint: 'Members this device manages and reaches now. Each joins the new mesh with this device.',
           notMoved: 'Not moved: {{names}}. They stay in the previous mesh.',

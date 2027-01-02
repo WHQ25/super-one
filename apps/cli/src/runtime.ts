@@ -44,11 +44,9 @@ import {
 import { nodeMailboxHost } from './session/collab-mailbox-forward'
 import { HOST_ACTION_TOOL_GROUPS, hostActionToolReply } from '@superone/shared/environment'
 import { ROUTED_TERMINAL_DEADLINE_MS } from '@superone/runtime/terminal/routed'
-import { createMeshMemberLinks } from '@superone/runtime/mesh/member-links'
-import { meshTargetMembers, resolveMeshTarget } from '@superone/runtime/mesh/peer-links'
-import { createMeshTargetWake } from '@superone/runtime/mesh/target-wake'
+import { createOnlineMeshLinks, onlineTargetMembers, resolveOnlineMeshTarget } from '@superone/runtime/mesh/online-meshes'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
-import { clientSessionLabel, meshMemberName, meshStatus } from '@superone/runtime/mesh'
+import { clientSessionLabel, inAnyMesh, meshMemberName } from '@superone/runtime/mesh'
 import { cliHostOffers } from './mesh-offers'
 import { loadNodeAgentSettings } from '@superone/runtime/settings'
 import { getMachineInfo } from '@superone/runtime/machine'
@@ -238,15 +236,13 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     },
   })
 
-  const meshTargetsEnabled = () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true && meshStatus(config.nodeHome).inMesh
+  const meshTargetsEnabled = () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true && inAnyMesh(config.nodeHome)
   // This node's own links to other members: where a call for another environment goes out, and how a member is asked to connect.
-  const memberLinks = createMeshMemberLinks({
+  const memberLinks = createOnlineMeshLinks({
     nodeHome: config.nodeHome,
     enabled: () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true,
     offered: cliHostOffers,
   })
-
-  const meshTargetWake = createMeshTargetWake({ nodeHome: config.nodeHome, link: (environmentId) => memberLinks.link(environmentId) })
 
   // terminal_* run on this node's PTYs; the terminal prompt is a permission on the session.
   const terminalTools = createNodeTerminalTools({
@@ -288,11 +284,10 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     useLocalHostTools: (sessionId) => !sessionsRef?.get(sessionId)?.controllerClientSessionId,
     mesh: () => {
       if (loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled !== true) return undefined
-      const status = meshStatus(config.nodeHome)
-      if (!status.inMesh || !status.members) return undefined
+      if (!inAnyMesh(config.nodeHome)) return undefined
       return {
         hostOffers: cliHostOffers(),
-        members: meshTargetMembers(config.nodeHome, identity.publicKeyFingerprint)
+        members: onlineTargetMembers(config.nodeHome, identity.publicKeyFingerprint)
           .map((member) => ({ id: member.id, offers: member.offers, grantsHost: member.grantsCaller.length > 0, grantsCaller: member.grantsCaller })),
       }
     },
@@ -447,7 +442,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
         sessionHostId: identity.environmentId,
         enabled: meshTargetsEnabled,
         // A member reaches this node over its pairing (bound with `mesh.bind`) or a mesh channel it opens when asked to.
-        resolve: (member) => resolveMeshTarget({
+        resolve: (member) => resolveOnlineMeshTarget({
           nodeHome: config.nodeHome,
           selfKey: identity.publicKeyFingerprint,
           member,
@@ -455,9 +450,9 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
           connected: (clientSessionId) => sessionsRef?.hostActionConsumerConnected(clientSessionId) === true,
           // Asked over this node's own links: it holds one to every member it holds a capability from, and one
           // to the member that passed a capability on to it.
-          wake: meshTargetWake,
+          wake: (home, ...ask) => memberLinks.wake(home, ...ask),
         }),
-        members: () => meshTargetMembers(config.nodeHome, identity.publicKeyFingerprint),
+        members: () => onlineTargetMembers(config.nodeHome, identity.publicKeyFingerprint),
       },
     },
   )

@@ -2,6 +2,16 @@ export {
   ROSTER_KEY_FILE_WARNING,
   addMeshMember,
   createMesh,
+  createPersonalMesh,
+  findMeshMember,
+  forgetPersonalMesh,
+  inAnyMesh,
+  leavePersonalMesh,
+  listMeshes,
+  meshHomeById,
+  returnToPersonalMesh,
+  setMeshMemberController,
+  setPersonalMeshWorker,
   handoverMesh,
   forgetMeshProfile,
   leaveMesh,
@@ -34,6 +44,7 @@ export {
   verifyMoveInstruction,
   type MeshMoveInstruction,
 } from './move'
+export { deviceHome, keptPersonalMeshHome, onlineMeshHomes, personalMeshHome, readPersonalMeshSettings } from './homes'
 export { createMeshChannelAccept, type MeshChannelAccept } from './channel-accept'
 export { decideMeshClient, type MeshProof, type MeshSessionHold } from './channel-decision'
 export {
@@ -58,12 +69,13 @@ export {
   type MeshLocalLimits,
 } from './local-limits'
 
-import { meshStatus, syncMeshRecords } from './store'
+import { deviceHome, isPersonalMeshHome, onlineMeshHomes } from './homes'
+import { meshHomeById, meshStatus, readMeshDocument, syncMeshRecords } from './store'
 import { listCapabilityGrants, recordCapabilityActivity } from './grants'
 import { bindMeshClient, meshMemberOffers, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
 import { meshAwayOrigins, meshOfferChains, writeMeshGrants } from './delegations'
 import { admittedCapabilityGrants, recordPassedOnSteps } from './passed-on-grants'
-import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
+import { effectiveCapabilityGrants, effectivePassedOnGrants, enforcedMeshLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import { exchangeMeshRouteHints } from './route-hints'
 import type { MeshRecord } from '@superone/shared/mesh/roster'
@@ -108,14 +120,33 @@ export interface MeshRpcPortOptions {
   carries?: (memberKey: string) => boolean
 }
 
-export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) {
+type MeshHomePort = ReturnType<typeof meshHomePort>
+type MeshRpcPort = MeshHomePort & { forMesh(meshId: string): MeshRpcPort | undefined }
+
+/** What this host serves of its meshes, by the home of one of them. `forMesh` is the port of the mesh a client came in by, none once this host is no longer in it. */
+export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}): MeshRpcPort {
+  return {
+    ...meshHomePort(nodeHome, options),
+    forMesh: (meshId) => {
+      const home = meshHomeById(nodeHome, meshId)
+      return home ? meshRpcPort(home, options) : undefined
+    },
+  }
+}
+
+/** One mesh's state, by its home. `nodeHome` on the port stays the device's: session state and protected paths are the device's. */
+function meshHomePort(nodeHome: string, options: MeshRpcPortOptions) {
   return {
     roster: () => meshStatus(nodeHome),
-    sync: (records: unknown) => syncMeshRecords(nodeHome, Array.isArray(records) ? records as MeshRecord[] : []),
+    /** In a personal mesh the merged records go back, so one call brings both sides to the same roster. */
+    sync: (records: unknown) => {
+      const status = syncMeshRecords(nodeHome, Array.isArray(records) ? records as MeshRecord[] : [])
+      return isPersonalMeshHome(nodeHome) ? { ...status, records: readMeshDocument(nodeHome)?.records ?? [] } : status
+    },
     deliverRemoval: (records: unknown) => syncMeshRecords(nodeHome, Array.isArray(records) ? records as MeshRecord[] : []),
     move: (input: unknown) => handleMeshMove(nodeHome, input, options),
     /** Local limits are listed so a remote editor shows them locked; they are never written through the mesh. */
-    listGrants: () => ({ grants: listCapabilityGrants(nodeHome), limits: readMeshLocalLimits(nodeHome) }),
+    listGrants: () => ({ grants: listCapabilityGrants(nodeHome), limits: enforcedMeshLimits(nodeHome) }),
     setGrants: (input: unknown, writerFingerprint?: string) => writeMeshGrants(nodeHome, input, writerFingerprint),
     grantsFor: (fingerprint: string) => admittedCapabilityGrants(nodeHome, fingerprint),
     ownGrantsFor: (fingerprint: string) => effectiveCapabilityGrants(nodeHome, fingerprint),
@@ -135,11 +166,15 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
       ? [...new Set(effectivePassedOnGrants(nodeHome, memberKey).map((grant) => grant.originMember.toLowerCase()))].filter(options.carries)
       : [],
     unbind: (clientSessionId: string) => {
-      const member = unbindMeshClient(nodeHome, clientSessionId)
-      if (member) recordPassedOnSteps(nodeHome, member, [])
+      // A paired client may have bound in several meshes.
+      for (const home of onlineMeshHomes(nodeHome)) {
+        const member = unbindMeshClient(home, clientSessionId)
+        if (member) recordPassedOnSteps(home, member, [])
+      }
     },
     recordActivity: (entry: Parameters<typeof recordCapabilityActivity>[1]) => recordCapabilityActivity(nodeHome, entry),
-    peers: openPeerArtifacts(nodeHome),
-    nodeHome,
+    peers: openPeerArtifacts(deviceHome(nodeHome)),
+    meshHome: nodeHome,
+    nodeHome: deviceHome(nodeHome),
   }
 }

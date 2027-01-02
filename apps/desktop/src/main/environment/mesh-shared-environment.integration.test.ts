@@ -12,8 +12,8 @@ import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
 import type { ControlLease, ExecutionEnvironmentDescriptor, SessionLoadResult, SessionStreamFrame } from '@superone/shared/environment'
 import * as memberLinks from '@superone/runtime/mesh/member-links'
 import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
-import { dropMeshPeerPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
-import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
+import { dropMeshPeerPaths, recordMeshPeerReport, resetMeshPeerLinksForTests, signMeshBind } from '@superone/runtime/mesh/peer-links'
+import { installMeshDocument, meshStatus, readMeshDocument } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { normalizeNodeAgentSettings } from '@superone/runtime/settings'
 import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
@@ -87,7 +87,7 @@ it('prefers a direct Agent link, falls back once, and ignores a late reply after
   expect(writeMeshGrants(server.home, { memberFingerprint: viewer.key, grants: [{ capability: 'agent' }] })).toEqual({ ok: true })
   offer(server.home, server.key)
   const environments = new MeshAgentEnvironments()
-  const { link: update } = meshAgentRoutes(viewer.home, () => false, (key, route, away) => environments.update(key, route, away))
+  const { link: update } = meshAgentRoutes(viewer.home, () => false, (key, route, gap) => environments.update(key, route, gap, 'mesh'))
   const descriptor = (environmentId: string, nodePublicKeyFingerprint: string) =>
     ({ environmentId, nodePublicKeyFingerprint, capabilities: {} }) as ExecutionEnvironmentDescriptor
   const origin = descriptor(server.environmentId, server.key)
@@ -135,7 +135,7 @@ it('lists a shared node saved by an earlier run until the desktop passing it on 
   const store = { load: () => structuredClone(saved), save: (rows: SavedMeshEnvironment[]) => { saved = structuredClone(rows) } }
   const start = () => {
     const environments = new MeshAgentEnvironments(undefined, store)
-    const routes = meshAgentRoutes(viewer.home, () => false, (key, route, gap) => environments.update(key, route, gap), environments.restore('mesh'))
+    const routes = meshAgentRoutes(viewer.home, () => false, (key, route, gap) => environments.update(key, route, gap, 'mesh'), environments.restore('mesh'))
     return { environments, routes }
   }
   const report = () => recordMeshPeerReport(viewer.home, mac.publicKeyFingerprint, {
@@ -260,6 +260,7 @@ it.each([true, false])('routes server projects, sessions and terminals independe
 async function sharedNode() {
   const shared = sharedServer()
   const { nodeHome, mac, viewer, server, userDataDir, root } = shared
+  writeFileSync(join(server.home, 'config.json'), JSON.stringify({ agent: { experimentalMeshEnabled: true } }))
   const node = await startNodeRuntime({
     nodeHome: server.home, bindHost: '127.0.0.1', bindPort: 0, simulatedHarness: true,
     turnRunner: createSimulatedTurnRunner({ chunks: ['a', 'b', 'c'], delayMs: 60 }),
@@ -268,6 +269,14 @@ async function sharedNode() {
   const macSide = new EnvironmentHost(join(root, 'mac-host'), { discoverLan: async () => [] })
   cleanup.push(() => macSide.dispose())
   const paired = await macSide.pairRemote({ baseUrl: node.server.url, pairingToken: node.auth.createPairingToken().token, label: 'Build' })
+  // The active mesh domain here is the viewer's, so the Mac binds its pairing by hand, as it does on every connection.
+  const bindMac = async () => {
+    const link = macSide.connections.meshPeerLink(paired.connectionId)!
+    await link.rpc('mesh.bind', { proof: signMeshBind(mac.privateKeyPem, {
+      member: mac.publicKeyFingerprint, host: server.key, client: link.clientSessionId, meshId: meshStatus(nodeHome).meshId,
+    }) })
+  }
+  await bindMac()
   const macHost = await startTestDesktopNode({
     userDataDir, projectDir: join(root, 'project'), listen: { bindPort: 0 },
     mesh: {
@@ -301,7 +310,7 @@ async function sharedNode() {
     const lease = await gateway.sessions.acquireControl({ resource, ttlMs: 60_000 })
     await gateway.sessions.send({ session: resource, leaseId: lease.leaseId, generation: lease.generation, text: 'go', clientMessageId: `u-${Math.random()}` })
   }
-  return { ...shared, node, macSide, macConnectionId: paired.connectionId, host, connectionId, project, newSession, turn, statuses, events }
+  return { ...shared, node, macSide, macConnectionId: paired.connectionId, bindMac, host, connectionId, project, newSession, turn, statuses, events }
 }
 
 /** Runs a turn on the node from the Mac and waits until the viewer's sidebar saw it start and end. */
@@ -346,6 +355,7 @@ it('retries the session list while the forwarding desktop is redialing the node'
   // Subscribing again now answers `unavailable`, and the viewer's own link stays up: only the retry brings it back.
   notifyMeshStepsRevoked(shared.nodeHome, shared.viewer.key, shared.server.key)
   await vi.waitFor(() => expect(connections.isConnected(shared.macConnectionId)).toBe(true), { timeout: 8000 })
+  await shared.bindMac()
   // How soon the retry lands after the link is back depends on the machine, and a turn before it is not seen.
   await vi.waitFor(() => expectTurnInSidebar(shared, sessionId), { timeout: 12_000 })
 }, 30_000)

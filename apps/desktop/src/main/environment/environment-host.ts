@@ -78,6 +78,8 @@ import { meshEnvironmentFile } from './mesh-environment-file'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
 import { WorkspaceRouter } from './workspace-router'
+import type { MemberLink } from '@superone/runtime/mesh/member-router'
+import { meshStatus } from '@superone/runtime/mesh/store'
 import { probeEndpointHealth } from './endpoint-probes'
 import { isRouteIndependentFailure, type KnownEnvironmentRecord, type ResolvedNodeRoute } from './node-connection-manager'
 import { NodeRouteResolver, cachedNodeLanDiscovery, type NodeRouteTarget } from './node-route-resolver'
@@ -331,12 +333,12 @@ export class EnvironmentHost {
         this.connections.listKnown({ pairedOnly: true }).some(item =>
           item.environmentId === environmentId || item.environmentAliases?.includes(environmentId) || item.nodePublicKeyFingerprint === key)
     },
-    onEnvironment: (key, route, gap) => this.connections.meshEnvironments.update(key, route, gap),
+    onEnvironment: (key, route, gap, meshId) => this.connections.meshEnvironments.update(key, route, gap, meshId),
     restoreEnvironments: (meshId) => this.connections.meshEnvironments.restore(meshId),
-    pairing: (environmentId) => {
+    pairing: (environmentId, meshId) => {
       const known = this.connections.listKnown({ pairedOnly: true }).find((item) => item.environmentId === environmentId)
       const link = known ? this.connections.meshPeerLink(known.connectionId) : null
-      return link ? { client: { rpc: (method, payload, target) => link.rpc(method, payload, target) } } : null
+      return link ? { client: { rpc: (method, payload, target) => link.rpc(method, payload, target, meshId) } } : null
     },
     log: { info: (line) => logMain('info', line), warn: (line) => logMain('warn', line) },
   })
@@ -513,21 +515,23 @@ export class EnvironmentHost {
       .catch(() => {})
   }
 
-  /** RPC on a connected environment, for editing what that mesh member grants this desktop; null while not connected. */
-  meshMemberLink(environmentId: string) {
+  /** RPC on a connected environment, for editing what that mesh member grants this desktop; null while not connected. `meshId`: the mesh its calls are made in. */
+  meshMemberLink(environmentId: string, meshId?: string): { rpc(method: string, payload?: unknown, environmentId?: string): Promise<unknown> } | null {
     const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
-    if (known && isMeshEnvironment(known.connectionId)) return this.connections.getClient(known.connectionId)
-    return (known ? this.connections.meshPeerLink(known.connectionId) : null) ?? this.memberInvocations.link(environmentId)
+    const pairing = known && !isMeshEnvironment(known.connectionId) ? this.connections.meshPeerLink(known.connectionId) : null
+    if (pairing) return { rpc: (method, payload, target) => pairing.rpc(method, payload, target, meshId) }
+    const client = known && isMeshEnvironment(known.connectionId) ? this.connections.getClient(known.connectionId) : this.memberInvocations.link(environmentId)
+    return client && { rpc: (method, payload, target) => client.rpc(method, payload, target, undefined, undefined, meshId) }
   }
 
   /** Get fresh route hints from existing pairings before probing unpaired members. */
-  async refreshMeshDevices(memberKey?: string) {
+  async refreshMeshDevices(memberKey?: string, home?: string) {
     const links = this.memberLinks.current()
     if (!links) return []
     const paired = this.connections.connectedIds().filter(id =>
       !isMeshEnvironment(id) && (!memberKey || this.connections.nodeKeyOf(id)?.toLowerCase() === memberKey))
     await Promise.all(paired.map(id => this.syncMeshPeer(id)))
-    return links.refresh(memberKey)
+    return links.refresh(memberKey, home)
   }
 
   /** Re-run the device-mesh exchange on every connected environment, after this desktop's grants or offers changed. */
@@ -569,7 +573,22 @@ export class EnvironmentHost {
     return { known, client }
   }
 
-  /** Call a method on a connected environment, e.g. `mesh.move` on a mesh member this desktop added. */
+  /** Whether this desktop's connection to an environment belongs to a mesh other than the one at `home`. A pairing belongs to none. */
+  private inAnotherMesh(environmentId: string, home: string): boolean {
+    const known = this.connections.listKnown().find(item => item.environmentId === environmentId)
+    return !!known && isMeshEnvironment(known.connectionId)
+      && this.connections.meshEnvironments.get(known.connectionId)?.meshId !== meshStatus(home).meshId
+  }
+
+  /** Call a member about the mesh at `home`. A pairing serves every mesh both ends are in, so the call names it. */
+  async rpcInMesh<T = unknown>(environmentId: string, home: string, method: string, payload: Record<string, unknown> = {}): Promise<T> {
+    if (this.inAnotherMesh(environmentId, home)) return this.memberLinks.link(environmentId, home).client.rpc<T>(method, payload, environmentId)
+    const link = this.meshMemberLink(environmentId, meshStatus(home).meshId)
+    if (!link) throw Object.assign(new Error('This device is not connected to that member'), { code: 'unavailable' })
+    return await link.rpc(method, payload) as T
+  }
+
+  /** Call a method on a connected environment. */
   rpcToEnvironment<T = unknown>(environmentId: string, method: string, payload: unknown): Promise<T> {
     return this.connectedClient(environmentId).client.rpc<T>(method, payload, environmentId)
   }
@@ -589,7 +608,9 @@ export class EnvironmentHost {
    * what other members grant this desktop, so an environment held only through the mesh is for a caller the
    * router admitted as a `member`, by what this desktop passes on to it.
    */
-  phoneRouteTarget(environmentId: string, caller: 'member' | 'paired' = 'paired') {
+  phoneRouteTarget(environmentId: string, caller: 'member' | 'paired' = 'paired', home?: string): MemberLink {
+    // A member's call stays in the mesh it came in by, so it never borrows a connection of another one.
+    if (caller === 'member' && home && this.inAnotherMesh(environmentId, home)) return this.memberLinks.link(environmentId, home)
     const { known } = this.connectedClient(environmentId)
     if (caller !== 'member' && isMeshEnvironment(known.connectionId)) {
       throw Object.assign(new Error('This device is shared through the mesh. Join the mesh on this phone, then pass the device on to it.'), { code: 'forbidden' })

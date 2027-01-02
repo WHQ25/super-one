@@ -729,6 +729,10 @@ export interface RpcContext {
     }): void
     peers?: import('../mesh/peer-artifact').PeerArtifactPort
     nodeHome?: string
+    /** Home of the mesh this port reads (`mesh/homes.ts`); the node home for the managed one. */
+    meshHome?: string
+    /** The port of one mesh this host is in, for a client that came in by it. */
+    forMesh?(meshId: string): RpcContext['mesh']
   }
   /** Host editor handover barrier, completed before draft.open acquires its lease. */
   beforeDraftOpen?(draftId: string): Promise<void>
@@ -766,6 +770,8 @@ export interface RpcContext {
   idempotencyKey?: string
   /** Members the caller says this call came through before it. Logged, never an authorization. */
   reportedChain?: readonly string[]
+  /** The mesh this call is made in; `mesh` is the port of it. */
+  meshId?: string
 }
 
 export type HostRpcContext = RpcContext

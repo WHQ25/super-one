@@ -1,11 +1,11 @@
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { joinPairRoom, memoryKv, type RelayClient, type SocketLike } from '@superone/relay-client'
+import { ed25519Key, joinPairRoom, memoryKv, type RelayClient, type SocketLike } from '@superone/relay-client'
 import { meshSigningBytes } from '@superone/shared/mesh'
 import { TEST_LINK } from '../../../packages/relay-client/src/test-host-link'
 import { fakePairRoom } from '../../../packages/relay-client/src/test-pair-room'
 import { createMobileRelayConnection } from './mobile-relay-connection'
-import { PHONE_MESH_CHANNEL_KEY, phoneMeshCredentialFromStored } from './mesh-channel'
+import { addPhoneMeshTargets, persistPhoneMeshJoin, PHONE_MESH_CHANNEL_KEY, readStoredPhoneMeshKeyPair, storedCredentials, storedPhoneMeshCredential } from './mesh-channel'
 import { parsePhoneMeshJoinQr, startPhoneMeshJoin } from './mesh-join'
 import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored } from './mesh-setting'
 
@@ -21,7 +21,7 @@ function joinSignatureVerifies(body: Record<string, unknown>): boolean {
   if (typeof body.signature !== 'string' || typeof body.publicKey !== 'string' || typeof body.key !== 'string') return false
   const raw = Buffer.from(body.publicKey, 'hex')
   if (createHash('sha256').update(raw).digest('hex') !== body.key) return false
-  const { signature, ...fields } = body
+  const { signature, meshTypes: _meshTypes, ...fields } = body
   const der = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw])
   const key = createPublicKey({ key: der, format: 'der', type: 'spki' })
   return verify(null, Buffer.from(meshSigningBytes({ typ: 'join', ...fields })), key, Buffer.from(signature, 'base64url'))
@@ -36,19 +36,60 @@ const credential = {
   chain: [{ meshId: 'mesh-1' }],
 }
 
-describe('phoneMeshCredentialFromStored', () => {
+const credentialFrom = (...stored: Parameters<typeof storedCredentials>) => storedCredentials(...stored)[0] ?? null
+
+describe('storedCredentials', () => {
   it('stays null unless the experimental setting is on and the record is version 2', () => {
     const raw = JSON.stringify(credential)
-    expect(phoneMeshCredentialFromStored(raw, false)).toBeNull()
-    expect(phoneMeshCredentialFromStored(null, true)).toBeNull()
-    expect(phoneMeshCredentialFromStored('{', true)).toBeNull()
-    expect(phoneMeshCredentialFromStored(JSON.stringify({ ...credential, v: 1 }), true)).toBeNull()
-    const decoded = phoneMeshCredentialFromStored(raw, true)
+    expect(credentialFrom(raw, false)).toBeNull()
+    expect(credentialFrom(null, true)).toBeNull()
+    expect(credentialFrom('{', true)).toBeNull()
+    expect(credentialFrom(JSON.stringify({ ...credential, v: 1 }), true)).toBeNull()
+    const decoded = credentialFrom(raw, true)
     expect(decoded?.meshId).toBe('mesh-1')
     expect(decoded?.serverPublicKey).toEqual(Uint8Array.from(Buffer.from(credential.serverPublicKey, 'hex')))
     expect(decoded?.chain).toEqual(credential.chain)
     expect(decoded?.rosterHead).toBeUndefined()
-    expect(phoneMeshCredentialFromStored(JSON.stringify({ ...credential, rosterHead: 'head-1' }), true)?.rosterHead).toBe('head-1')
+    expect(credentialFrom(JSON.stringify({ ...credential, rosterHead: 'head-1' }), true)?.rosterHead).toBe('head-1')
+  })
+})
+
+describe('a phone in several meshes', () => {
+  const join = (meshId: string, to: string) => {
+    const { secretKey, publicKey } = ed25519Key().keygen()
+    return { meshId, to, serverPublicKey: new Uint8Array(32).fill(1), clientPrivateKey: secretKey, publicKey, chain: [{ meshId }] }
+  }
+
+  it('keeps each mesh it joined and dials a desktop with the credential of its mesh', async () => {
+    const kv = memoryKv()
+    const first = join('mesh-1', 'desk')
+    await persistPhoneMeshJoin(first, kv)
+    await persistPhoneMeshJoin(join('mesh-2', 'friend'), kv)
+    await addPhoneMeshTargets('mesh-1', [{ key: 'mini', publicKey: 'ab'.repeat(32) }], kv)
+
+    const meshOf = async (target?: string) => credentialFrom(await kv.get(PHONE_MESH_CHANNEL_KEY), true, target)?.meshId
+    expect(await Promise.all(['desk', 'mini', 'friend', undefined, 'unknown'].map(meshOf))).toEqual(['mesh-1', 'mesh-1', 'mesh-2', 'mesh-2', undefined])
+    expect((await readStoredPhoneMeshKeyPair('mesh-1', kv))?.publicKey).toEqual(first.publicKey)
+
+    // Joining one again replaces its record and keeps the other.
+    await persistPhoneMeshJoin(join('mesh-1', 'desk'), kv)
+    expect(await Promise.all(['mini', 'friend', undefined].map(meshOf))).toEqual(['mesh-1', 'mesh-2', 'mesh-1'])
+  })
+
+  it('tries the other mesh it shares with a desktop when one is not accepted, and stays with the one that is', async () => {
+    const kv = memoryKv()
+    await persistPhoneMeshJoin(join('mesh-old', 'shared-desk'), kv)
+    await persistPhoneMeshJoin(join('mesh-new', 'shared-desk'), kv)
+    const dial = async () => (await storedPhoneMeshCredential(kv, TEST_LINK, 'shared-desk'))!
+    const first = await dial()
+    expect(first.meshId).toBe('mesh-new')
+    expect(first.verifyRemoval?.([])).toBe(false)
+    const second = await dial()
+    expect(second.meshId).toBe('mesh-old')
+    second.onAccepted?.()
+    expect((await dial()).meshId).toBe('mesh-old')
+    // Neither answers, as with the desktop away: both are tried again in turn.
+    expect((await dial()).meshId).toBe('mesh-new')
   })
 })
 
@@ -86,7 +127,7 @@ describe('mobile mesh dial', () => {
 
     const mesh = createMobileRelayConnection({
       ...hooks,
-      meshChannel: async () => phoneMeshCredentialFromStored(JSON.stringify(credential), true),
+      meshChannel: async () => credentialFrom(JSON.stringify(credential), true),
     })
     await mesh.dial(null)
     const hello = JSON.parse(sockets[1]!.sent[0]!).msg
@@ -112,7 +153,7 @@ describe('mobile mesh dial', () => {
         queueMicrotask(() => socket.onopen?.())
         return socket
       },
-      meshChannel: async () => phoneMeshCredentialFromStored(
+      meshChannel: async () => credentialFrom(
         await kv.get(PHONE_MESH_CHANNEL_KEY),
         experimentalMeshFromStored(await kv.get(EXPERIMENTAL_MESH_STORAGE_KEY)),
       ),
@@ -157,6 +198,8 @@ describe('mobile mesh dial', () => {
     await phone.done
 
     expect(joinSignatureVerifies(request!)).toBe(true)
+    // Without it a personal mesh refuses the phone as one too old to read its roster.
+    expect(request!.meshTypes).toContain('personal')
     expect(request).toMatchObject({ meshId: 'mesh-joined', code: '482913', kind: 'phone', name: 'Phone', environmentId: 'phone-1' })
     const stored = JSON.parse((await kv.get(PHONE_MESH_CHANNEL_KEY))!) as Record<string, unknown>
     expect(stored.v).toBe(2)

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NodeAgentSettings, OfferedCapability } from '@superone/shared/environment'
 import { resetMeshOfferNoticesForTests, watchMeshOffers } from '@superone/runtime/mesh/grant-watch'
+import { createPersonalMesh } from '@superone/runtime/mesh/store'
 import { connectPhone, phoneDomain } from './phone-endpoint-test-fixtures'
 import { getActiveMeshDomain } from './mesh-domain-ref'
 import { desktopHostProbes, type DeviceRuntimeDetectors } from './desktop-host-probes'
@@ -95,11 +96,14 @@ describe('desktop domain offers', () => {
     const { domain } = phoneDomain(cleanup, { ...meshOn, deviceRuntimes: detectors({ xcode: true, adb: false }) })
     const changed = vi.fn()
     cleanup.push(watchMeshOffers(domain.nodeHome, changed))
+    const changedInPersonal = vi.fn()
+    cleanup.push(watchMeshOffers(createPersonalMesh(domain.nodeHome, { meshName: 'Home' }).home, changedInPersonal))
     const offered = () => getActiveMeshDomain()!.offered!()
 
     expect(offered()).not.toContain('device')
     await vi.waitFor(() => expect(offered()).toContain('device'))
     expect(changed).toHaveBeenCalledTimes(1)
+    expect(changedInPersonal).toHaveBeenCalledTimes(1)
 
     const phone = await connectPhone(domain)
     cleanup.push(() => phone.close())

@@ -40,6 +40,10 @@ function nodeSummary(node: MeshTreeNode, t: ReturnType<typeof useTranslation>['t
   if (node.nodeKind === 'mesh-member') {
     if (node.suspended) return t('settings.remote.mesh.suspendedStatus')
     if (node.needsUpgrade) return t('settings.remote.mesh.needsUpgradeStatus')
+    if (node.roles) {
+      if (!node.online) return t('settings.environments.offline')
+      return node.viaName ? t('settings.remote.mesh.viaDevice', { name: node.viaName }) : t('settings.environments.state.connected')
+    }
     const hasAll = node.grants.some((g) => g.capability === '*') || node.grants.length >= EVERYTHING_COUNT
     if (hasAll) return t('settings.remote.mesh.fullControlCount')
     if (node.grants.length > 0) return t('settings.remote.mesh.grantCount', { count: node.grants.length })
@@ -179,7 +183,7 @@ export function GraphNodeCard(props: {
               {node.name}
             </span>
             {node.owner && <Crown className="size-3 shrink-0 text-warning" />}
-            {!node.owner && node.admin && <Shield className="size-3 shrink-0 text-primary" />}
+            {!node.owner && !node.roles && node.admin && <Shield className="size-3 shrink-0 text-primary" />}
           </div>
 
           {isSelf ? (
@@ -196,7 +200,7 @@ export function GraphNodeCard(props: {
         </div>
       </div>
 
-      {isSelf && props.inMesh && (
+      {isSelf && props.inMesh && !node.roles && (
         <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-border/50 pt-1.5">
           <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
             {node.owner

@@ -1,9 +1,15 @@
 # Device mesh and capability sharing
 
-Status: draft · Updated: 2026-12-08
+Status: draft · Updated: 2027-01-01
 Plan: [device-mesh.md](../plans/device-mesh.md)
 
-Scope: every SuperOne device a person owns joins one mesh. Each device declares
+Two kinds of mesh share this design. A **personal** mesh (§5.3) is what the
+product creates: devices with roles and no grants to manage. A **managed**
+mesh has an owner, admins and a grant for each capability; its code is kept
+for shared use in a company, and no new one can be created for now. Where a
+section does not name the kind, §5.3 wins for a personal mesh.
+
+Scope: every SuperOne device a person owns joins a mesh. Each device declares
 the capabilities it offers and which mesh members may use each one. A phone or a
 desktop then controls every device that admits it, and an agent session on one
 device can use a browser, a simulator, a model or a terminal that another device
@@ -103,8 +109,9 @@ method list, the Host Action tool groups and the auth scopes.
   offers a public roster key in its join request and keeps the private half
   in its keychain, so the owner can later make it an admin without another
   admission; the owner is offered Make Admin only for a member that did.
-- **One active mesh per device.** A device serves and dials members of one
-  mesh at a time. Joining another mesh keeps the previous one as a profile
+- **One active managed mesh per device.** A device serves and dials members
+  of one managed mesh at a time, next to any number of personal ones (§5.3).
+  Joining another managed mesh keeps the previous one as a profile
   (§5.1), so the device can return to it without a code. A device can take
   the members it manages along when it joins or leaves (§5.2).
 - **Membership entry.** `{ typ, meshId, key, rosterKey?, environmentId, name,
@@ -178,11 +185,13 @@ not by the age of its entry.
 
 ### 5.1 Mesh profiles
 
+For managed meshes. Personal ones are all active together (§5.3).
+
 - A device keeps one profile per mesh it has joined: the roster as last
   synced, its own entry and, for an owner or admin, its roster key. Exactly
   one profile is active. Joining, switching and leaving archive the active
   one; leaving activates the most recent archived profile, if any. The
-  Devices screen lists archived profiles with Switch and Forget; only Forget
+  mesh selector lists archived profiles to return to or forget; only Forget
   deletes one, its roster key included.
 - A device answers the mesh channel only for its active mesh. A hello for an
   archived mesh is refused like one from a stranger, and the device does not
@@ -201,6 +210,9 @@ not by the age of its entry.
   one mesh. Removal by an admin still deletes them (§5).
 
 ### 5.2 Moving members between meshes
+
+For managed meshes. A device joins a personal mesh without leaving another,
+so nothing has to move.
 
 A device may move another member only if it is an owner or admin of the mesh
 that member trusts for the instruction (the member's active mesh for a join,
@@ -237,6 +249,42 @@ already moved.
   Leaving does not remove anybody's entry from the mesh left behind; there
   the leavers show as offline until an admin removes them, and each keeps an
   archived profile to return to without a code.
+
+### 5.3 Personal meshes
+
+- **Roles.** Each device is a Controller, a Worker or both, and always at
+  least one. A may use B when A is a Controller and B is a Worker; that gives
+  everything B offers, `access` included. There are no grants, blocks or
+  passed-on steps to set, and writing a grant is refused.
+- **Defaults.** A computer starts as both, a host added over SSH as a Worker
+  only, and a phone is always a Controller only. A host is often on the public
+  internet, so taking it over must not open the other devices.
+- **Who changes a role.** Only another managing device gives Controller, signed
+  in the roster. A device can give up its own, unless no other device could
+  then manage the mesh; it replaces and destroys its roster key as it does, and
+  from then on only another controller can restore the role. Worker is the
+  device's own setting, is announced to the others and is changed by nobody
+  else. A device that was taken over can therefore not give itself back what it
+  lost. Giving up Controller on a device that is already taken over is no
+  protection, since its key may have been copied: another device has to take
+  the role away or remove it.
+- **Managing.** Every Controller desktop and phone admits and removes devices
+  and sets Controller. They are equals: there is no owner and no handover, and
+  the mesh survives losing the device that created it. A node never manages.
+- **Removal.** What a removed device signed counts only when the removal names
+  it. Two managers that remove each other are both out, so a stolen device can
+  at worst take one remover along and never stay.
+- **Identity.** `meshId` is a hash over the kind, the creator's key and its
+  roster key, so neither the kind nor the creator can be changed later. A join
+  request names the kinds its sender can read; one that leaves out `personal`
+  is refused with a request to update.
+- **Several at once.** Each personal mesh has its own roster, roster key,
+  settings and database under `secrets/meshes/<meshId>/`, and all are online
+  together. The hello names the mesh, so what a device may do in one is never
+  read in another. Leaving one keeps it to return to without a code.
+- **Limit.** A Controller runs code on a Worker as that device. If the Worker
+  is a Controller in a second mesh, that code can use its role there. A device
+  lent to somebody else should be Worker only in the other meshes it is in.
 
 ## 6. Mesh channel
 
@@ -834,6 +882,18 @@ agents. Dictation does not use the zone.
 
 ## 13. UI
 
+Personal mesh (desktop):
+
+- The header is a mesh selector: the meshes this device is in, the ones it
+  left, New Mesh and Join Mesh.
+- The star map keeps its routes and cards. An arrow points from a Controller
+  to a Worker; two devices that use each other have none.
+- A device opens the side drawer: roles, available resources, connection, and
+  Remove Device (Leave Mesh on this one). Roles are also chosen when a device
+  is added or joins.
+
+Managed mesh, kept as it is:
+
 Phone:
 
 - The workspace list groups by project or by device, with the rules the desktop
@@ -854,7 +914,7 @@ Phone and desktop:
   appointing and removing admins, and handing ownership over. Removing an
   admin lists what it admitted and what it removed; by default all of it
   stays as it is. A removal shows which members have confirmed it.
-  Archived profiles are listed with Switch and Forget (§5.1).
+  Archived profiles are in the mesh selector, to return to or forget (§5.1).
 - **Add device** (desktop). The menu has two groups. The first adds a device
   to this device's active mesh and is enabled only for an owner or admin:
   Add Phone (QR), Add SSH Host (SSH, then `superone mesh join`) and Add
@@ -890,7 +950,8 @@ offline, denied, needs-upgrade, long-roster and narrow states.
 
 | Question | Decision |
 |---|---|
-| Membership | Device-signed mesh. No account, works on a LAN with no cloud. One active mesh per device; the others are kept as profiles and rejoined without a code while the entry stands. |
+| Kinds of mesh | Personal (roles, all managers equal, several online at once) is the only kind created now. Managed (owner, admins, grants) stays in the code for company use; existing ones keep working and are not converted. |
+| Membership | Device-signed mesh. No account, works on a LAN with no cloud. One active managed mesh per device; the others are kept as profiles and rejoined without a code while the entry stands. |
 | Moving members | An owner or admin may take members along when joining or leaving a mesh, and an admin phone may join a desktop to another mesh. Leaving removes no entry. |
 | Channel | Version 2: signed ephemeral Diffie-Hellman over mesh keys; frames unchanged. It also authenticates the member, so mesh connections carry no tokens. |
 | Pairing credentials | Independent of membership. Every device joins by code; nothing is converted or revoked on joining. |

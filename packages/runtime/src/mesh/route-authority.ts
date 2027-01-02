@@ -2,7 +2,8 @@ import { grantScopeFor, intersectScopes, scopeEnforceable, type ScopedGrant } fr
 import { chainCapability } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
 import { listCapabilityGrants } from './grants'
-import { applyLocalLimits, effectivePassedOnGrants, limitedCapabilities, readMeshLocalLimits } from './local-limits'
+import { isPersonalMeshHome } from './homes'
+import { applyLocalLimits, effectivePassedOnGrants, limitedCapabilities } from './local-limits'
 import { meshHeldPaths, meshSetAsidePaths } from './peer-links'
 import { meshStatus } from './store'
 
@@ -37,8 +38,8 @@ export function routedPaths(nodeHome: string, callerKey: string, environmentId: 
   if (!status.inMesh || !status.members) return []
   const caller = callerKey.toLowerCase()
   const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
-  const limited = limitedCapabilities(readMeshLocalLimits(nodeHome), caller)
-  const everything = applyLocalLimits(
+  const limited = limitedCapabilities(nodeHome, caller)
+  const everything = isPersonalMeshHome(nodeHome) ? [] : applyLocalLimits(
     listCapabilityGrants(nodeHome, caller).filter((grant) => grant.capability === '*' && scopeEnforceable('*', grant.scope)),
     limited,
   )

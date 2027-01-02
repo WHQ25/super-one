@@ -14,9 +14,15 @@ const mesh = vi.hoisted(() => ({
 
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 vi.mock('../node-host/mesh-domain-ref', () => ({ getActiveMeshDomain: () => mesh.domain }))
-vi.mock('@superone/runtime/mesh/store', () => ({
-  meshStatus: () => ({ inMesh: true, members: mesh.members }),
-}))
+vi.mock('@superone/runtime/mesh/store', () => {
+  const findMeshMembers = (home: string, matches: (member: { environmentId: string; key: string }) => boolean) =>
+    mesh.members.filter(matches).map((member) => ({ home, member }))
+  return {
+    inAnyMesh: () => true,
+    findMeshMembers,
+    findMeshMember: (...args: Parameters<typeof findMeshMembers>) => findMeshMembers(...args)[0] ?? null,
+  }
+})
 vi.mock('@superone/runtime/mesh/local-limits', () => ({ effectiveCapabilityGrants: mesh.grants }))
 vi.mock('@superone/runtime/mesh/grants', () => ({ recordCapabilityActivity: mesh.record }))
 vi.mock('./environment-host', () => ({

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { generateEd25519KeyPair } from '@superone/runtime/crypto/crypto-util'
 import { ALL_AUTH_SCOPES, type ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { addMeshMember, createMesh, meshRpcPort, rawPublicKeyFromPem } from '@superone/runtime/mesh'
-import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
+import { createPersonalMesh, installMeshDocument, meshStatus, readMeshDocument } from '@superone/runtime/mesh/store'
 import { boundMeshClient, meshHeldPaths, meshPeerReport, meshTargetMembers, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
 import type { AuthenticatedClient } from '@superone/runtime/server/auth-service'
 import { publishMeshRouteHints, resetMeshRouteHintsForTests } from '@superone/runtime/mesh/route-hints'
@@ -15,6 +15,8 @@ import type { HostRpcContext } from '@superone/runtime/server/rpc-context'
 import { setActiveMeshDomain } from './mesh-domain-ref'
 import { resetMeshOfferNoticesForTests } from '@superone/runtime/mesh/grant-watch'
 import { meshPeerDisconnected, resetMeshPeerSyncForTests, syncMeshPeer, watchLocalMeshOffers, type MeshPeerLink } from './mesh-peer-sync'
+
+vi.mock('../logger', () => ({ default: { warn: vi.fn() } }))
 
 const dirs: string[] = []
 afterEach(() => {
@@ -78,7 +80,29 @@ describe('syncMeshPeer', () => {
       chains: [[expect.objectContaining({ typ: 'delegation', from: self, to: nodeKey, capability: 'agent' })]],
       passedOn: [],
       routes: [expect.objectContaining({ typ: 'routes', issuer: self, routes: [{ kind: 'lan', url: 'ws://192.168.1.20:4870' }], sig: expect.any(String) })],
-    })
+    }, undefined, meshStatus(nodeHome).meshId)
+  })
+
+  it('syncs the other meshes when the node refuses one', async () => {
+    const { nodeHome, nodeKey } = desktopWithNode()
+    const member = readMeshDocument(nodeHome)!.records.find((row) => row.typ === 'entry' && row.key === nodeKey) as { publicKey: string }
+    for (const meshName of ['A', 'B']) {
+      const { home } = createPersonalMesh(nodeHome, { meshName })
+      addMeshMember(home, { key: nodeKey, publicKey: member.publicKey, environmentId: 'env-node', name: 'node', kind: 'node' })
+    }
+    const { value, rpc } = link(nodeKey, [])
+    let binds = 0
+    rpc.mockImplementation((async (method: string) => {
+      if (method === 'mesh.bind' && ++binds === 2) throw new Error('bind proof names another mesh')
+      return {}
+    }) as never)
+    await expect(syncMeshPeer(value)).resolves.toBe(true)
+    expect(binds).toBe(3)
+    // Each call names its mesh, so the two that are left are told apart.
+    const told = (rpc.mock.calls as unknown[][]).filter(([method]) => method === 'mesh.offers').map((call) => call[3])
+    expect(new Set(told).size).toBe(2)
+    rpc.mockRejectedValue(new Error('gone'))
+    await expect(syncMeshPeer(value)).rejects.toThrow('gone')
   })
 
   it('exchanges again, once, when what this desktop offers changes', async () => {

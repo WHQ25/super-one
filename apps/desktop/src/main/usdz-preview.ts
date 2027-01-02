@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -69,9 +69,25 @@ export function inspectRootVariants(text: string): { root: string; variants: Usd
   return { root, variants }
 }
 
-async function usdcat(input: string, output: string, flatten = false): Promise<void> {
+function escapeSandboxPath(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
+function buildSandboxProfile(workDir: string): string {
+  const parts = workDir.split('/').filter(Boolean)
+  const ancestors: string[] = []
+  let current = ''
+  for (let i = 0; i < parts.length - 1; i++) {
+    current += `/${parts[i]}`
+    ancestors.push(`(literal "${escapeSandboxPath(current)}")`)
+  }
+  const metadataRule = ancestors.length > 0 ? ` (allow file-read-metadata ${ancestors.join(' ')})` : ''
+  return `${SANDBOX_PROFILE}${metadataRule} (allow file-read* (subpath "${escapeSandboxPath(workDir)}"))`
+}
+
+async function usdcat(input: string, output: string, workDir: string, flatten = false): Promise<void> {
   if (process.platform !== 'darwin') throw new Error('Native USDZ variants are available on macOS only')
-  const args = ['-p', SANDBOX_PROFILE, '/usr/bin/usdcat', ...(flatten ? ['--flatten'] : []), input, '-o', output]
+  const args = ['-p', buildSandboxProfile(workDir), '/usr/bin/usdcat', ...(flatten ? ['--flatten'] : []), input, '-o', output]
   await run('/usr/bin/sandbox-exec', args, { timeout: 30_000, maxBuffer: 1024 * 1024 })
   if ((await stat(output)).size > MAX_EXPANDED_BYTES) throw new Error('Composed USDZ exceeds expanded size limit')
 }
@@ -133,18 +149,18 @@ export async function composeUsdzPreview(
 ): Promise<UsdzPreviewResult> {
   if (!(input instanceof Uint8Array)) throw new Error('USDZ data must be bytes')
   validateArchive(input)
-  const dir = await mkdtemp(join(tmpdir(), 'superone-usdz-'))
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'superone-usdz-')))
   try {
     const source = join(dir, 'source.usdz')
     const rootUsda = join(dir, 'root.usda')
     const flatUsda = join(dir, 'preview.usda')
     await writeFile(source, input)
-    await usdcat(source, rootUsda)
+    await usdcat(source, rootUsda, dir)
     const { root, variants } = inspectRootVariants(await readFile(rootUsda, 'utf8'))
     const selected = checkedSelections(variants, typeof selections === 'function' ? selections(variants) : selections)
     const stageInput = Object.keys(selected).length ? join(dir, 'selection.usda') : source
     if (stageInput !== source) await writeFile(stageInput, wrapper(root, source, selected))
-    await usdcat(stageInput, flatUsda, true)
+    await usdcat(stageInput, flatUsda, dir, true)
     const archive = makePreview(await readFile(flatUsda, 'utf8'), source, input)
     return {
       archive,

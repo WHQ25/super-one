@@ -175,6 +175,39 @@ it('lists a shared node saved by an earlier run until the desktop passing it on 
   expect(saved).toEqual([])
 })
 
+it('asks again for a shared node the desktop passing it on could not reach, until that is withdrawn', async () => {
+  const { nodeHome, mac, viewer, server, share } = sharedServer()
+  const report = () => recordMeshPeerReport(viewer.home, mac.publicKeyFingerprint, {
+    offered: ['agent'], granted: ['agent'], chains: meshOfferChains(nodeHome, viewer.key),
+  })
+  const descriptor = (environmentId: string, nodePublicKeyFingerprint: string) =>
+    ({ environmentId, nodePublicKeyFingerprint, capabilities: {} }) as ExecutionEnvironmentDescriptor
+  const down = Object.assign(new Error('Remote environment is disconnected'), { code: 'unavailable' })
+  const rpc = vi.fn().mockRejectedValueOnce(down).mockResolvedValueOnce(descriptor(server.environmentId, server.key)).mockRejectedValue(down)
+  const connection = { memberKey: mac.publicKeyFingerprint, environmentId: mac.environmentId, rpc } as unknown as MeshMemberConnection
+  const relay = descriptor(mac.environmentId, mac.publicKeyFingerprint)
+  const environments = new MeshAgentEnvironments()
+  const routes = meshAgentRoutes(viewer.home, () => false, (key, route, gap) => environments.update(key, route, gap, 'mesh'))
+  cleanup.push(() => routes.stop())
+  const connectionId = `mesh-${server.key}`
+
+  // The member reports nothing new: only asking again brings the node back.
+  report()
+  routes.link(connection, relay)
+  await vi.waitFor(() => expect(environments.connected(connectionId)).toBe(true), { timeout: 4000 })
+  expect(rpc).toHaveBeenCalledTimes(2)
+
+  routes.link(connection, relay)
+  await vi.waitFor(() => expect(environments.connected(connectionId)).toBe(false))
+  share(false)
+  report()
+  routes.link(connection, relay)
+  const asked = rpc.mock.calls.length
+  await new Promise(resolve => setTimeout(resolve, 1500))
+  expect(rpc).toHaveBeenCalledTimes(asked)
+  expect(environments.records()).toEqual([])
+}, 10_000)
+
 it.each([true, false])('routes server projects, sessions and terminals independently of the desktop Agent grant (%s)', async (direct) => {
   const { nodeHome, mac, viewer, server, userDataDir, root, connectServer, share } = sharedServer()
   if (direct) expect(writeMeshGrants(nodeHome, {

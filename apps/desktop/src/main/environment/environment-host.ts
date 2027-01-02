@@ -2196,7 +2196,11 @@ export class EnvironmentHost {
     for (const key of [...this.followedSessions.keys()]) {
       if (!key.startsWith(prefix)) continue
       // Read again once the machine is back: what it streamed meanwhile is not followed.
-      void this.followedSessions.get(key)!.then((followed) => this.lostSessions(connectionId).set(followed.input.sessionId, followed.input), () => {})
+      void this.followedSessions.get(key)!.then((followed) => {
+        this.lostSessions(connectionId).set(followed.input.sessionId, followed.input)
+        // Another route may have taken this one's place at once, before this was noted.
+        if (this.connections.isConnected(connectionId)) this.resyncLostSessions(connectionId)
+      }, () => {})
       this.unfollowRemoteSession(key)
     }
     this.sessionFeeds.get(connectionId)?.close()

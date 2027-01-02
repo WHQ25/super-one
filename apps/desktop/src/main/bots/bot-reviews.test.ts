@@ -351,7 +351,7 @@ describe('Bot learning and release recovery', () => {
       installHandler(f, "export async function run(e,ctx){await ctx.actions.call('missing',{});return {}}"),
     ).rejects.toThrow(/missing/)
     const draft = await f.host.behaviors.commit(f.botId)
-    await expect(f.host.behaviors.rollback(f.botId, draft.repo!.revisions[0]!.hash)).rejects.toThrow(/missing/)
+    await expect(f.host.behaviors.rollback(f.botId, draft.repo!.mainCommit!)).rejects.toThrow(/missing/)
     expect((await f.host.behaviors.getView(f.botId)).repo!.deployedCommit).toBe(old)
   }, 15000)
 

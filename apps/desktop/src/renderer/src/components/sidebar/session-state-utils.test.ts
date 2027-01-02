@@ -1,6 +1,7 @@
 import type { AskUserQuestionRequest, ChatMessage, PermissionRequest, PlanApprovalRequest } from '@superone/shared/agent-types'
 import {
   countBotAttention,
+  environmentMark,
   getPendingReason,
   inputProjectPathKey,
   isLiveSession,
@@ -317,6 +318,50 @@ describe('projectFolderMark', () => {
       _sessions: { child: { _parentSessionId: 'parent' } },
       unseenCompletedSessions: new Set(['child']),
     })).toBeNull()
+  })
+})
+
+describe('environmentMark', () => {
+  const running = { status: 'streaming' as const }
+  const asking = { pendingQuestion: { requestId: 'q' } as AskUserQuestionRequest }
+
+  it('shows green when any checkout is running and none need attention', () => {
+    expect(environmentMark(
+      { '/a': { _sessions: {} }, '/b': { _sessions: { run: running } } },
+      [{ pathKey: '/a' }, { pathKey: '/b' }],
+    )).toBe('running')
+  })
+
+  it('prefers red over green across checkouts', () => {
+    expect(environmentMark(
+      {
+        '/a': { _sessions: { run: running } },
+        '/b': { _sessions: {}, unseenCompletedSessions: new Set(['done']) },
+      },
+      [{ pathKey: '/a' }, { pathKey: '/b' }],
+    )).toBe('attention')
+    expect(environmentMark(
+      {
+        '/a': { _sessions: { run: running } },
+        '/b': { _sessions: { ask: asking } },
+      },
+      [{ pathKey: '/a' }, { pathKey: '/b' }],
+    )).toBe('attention')
+  })
+
+  it('ignores unseen spawn children and side chats', () => {
+    expect(environmentMark(
+      {
+        '/a': {
+          _sessions: {
+            side: { status: 'streaming', _sideChatParentId: 'p' },
+            child: { _parentSessionId: 'p' },
+          },
+          unseenCompletedSessions: new Set(['child']),
+        },
+      },
+      [{ pathKey: '/a' }],
+    )).toBeNull()
   })
 })
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { ChevronRight, CloudOff, FolderPlus, Power, RotateCw, Search, SquarePen } from 'lucide-react-native'
@@ -10,7 +10,7 @@ import {
   type MobileEnvironmentProject,
 } from '../multi-device-state'
 import type { SessionListRow } from '../session-list-state'
-import { environmentInputAttentionCount, projectHasInputAttention } from '../sidebar-focus-state'
+import { environmentFolderMark, projectHasInputAttention } from '../sidebar-focus-state'
 import { useMobileTheme } from '../theme/context'
 import type { SessionListActions } from '../ui'
 import { EnvironmentKindIcon } from '../ui/environment-kind-icon'
@@ -23,6 +23,7 @@ import { SESSION_LIST_MAX_HEIGHT } from '../ui/virtual-session-list'
 import { CollapsiblePanel } from '../ui/workspace-section-heading'
 import type { WorkspaceListCache } from '../workspace-list-cache'
 import { triggerFocusHaptic } from './sidebar-focus-bar'
+import { SessionActivityContext } from './use-session-activity'
 import { WorkspaceProjectRow } from './workspace-project-row'
 
 export interface WorkspaceEnvironmentSectionProps {
@@ -89,10 +90,13 @@ export function WorkspaceEnvironmentSection({
 }: WorkspaceEnvironmentSectionProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
+  const activity = useContext(SessionActivityContext)
   const unreachable = isBucketUnreachable(bucket)
   const offline = bucket.connection === 'offline' || unreachable
   const open = expanded && !offline
-  const attentionCount = environmentInputAttentionCount(bucket, inputPathSet)
+  const envMark = !open && !offline
+    ? environmentFolderMark(bucket, activity, inputPathSet, (key) => cache.get(key)?.rows)
+    : null
   const actions: SwipeAction[] = offline ? [] : [
     ...(onNewSession ? [{ key: 'new-session', label: 'New session', icon: SquarePen, onPress: onNewSession }] : []),
     ...(onSearch ? [{ key: 'search', label: 'Search', icon: Search, onPress: onSearch }] : []),
@@ -149,35 +153,19 @@ export function WorkspaceEnvironmentSection({
             backgroundColor: revealed ? colors.background : !offline && pressed ? colors.muted : colors.surface,
           })}
         >
-          {() => <>
+          {({ revealed, pressed }) => <>
             <EnvironmentKindIcon
               kind={bucket.kind}
               connection={bucket.connection}
               activePath={bucket.activePath}
               unreachable={unreachable}
               size={15}
+              mark={envMark}
+              ringColor={revealed ? colors.background : !offline && pressed ? colors.muted : colors.surface}
             />
             <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13, fontWeight: '600' }}>
               {bucket.label}
             </Text>
-            {!open && !offline && attentionCount > 0 ? (
-              <View
-                testID={`environment-attention-${bucket.environmentId}`}
-                style={{
-                  minWidth: 18,
-                  height: 18,
-                  paddingHorizontal: 5,
-                  borderRadius: radius.pill,
-                  backgroundColor: colors.error,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={{ color: colors.destructiveForeground, fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
-                  {attentionCount}
-                </Text>
-              </View>
-            ) : null}
             {!offline ? <SectionChevron expanded={open} color={colors.mutedForeground} /> : null}
           </>}
         </HeaderSwipeRow>

@@ -229,6 +229,28 @@ describe('environment sections', () => {
     expect(dot).toBeInTheDocument()
   })
 
+  it('shows a green running dot on a collapsed environment when only running turns exist', () => {
+    const project = createDefaultProjectState()
+    project._sessions = {
+      run: { ...createDefaultPerSessionState(), status: 'streaming', sessionProvider: 'claude' },
+    }
+    useChatStore.setState({ projectSessions: { '/src/app': project } })
+    renderList({
+      collapsedEnvironmentIds: ['desktop'],
+      folderSessions: {
+        '/src/app': [
+          { sessionId: 'run', title: 'Still working', lastActiveAt: '2026-10-09T00:00:00.000Z', messageCount: 1 },
+        ],
+      },
+    })
+
+    const desktopHeader = document.querySelector('[data-environment-id="desktop"] > [data-slot="environment-section-header"]')
+    expect(desktopHeader?.querySelector('[data-slot="sidebar-running-dot"]')).toBeInTheDocument()
+    expect(desktopHeader?.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
+    expect(screen.queryByText('app')).toBeNull()
+    expect(screen.queryByText('Still working')).toBeNull()
+  })
+
   it('gives a long device the leftover pane and grows its sessions', () => {
     const sessions = Array.from({ length: 20 }, (_, index) => ({
       sessionId: `s${index}`,

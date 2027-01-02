@@ -1,5 +1,5 @@
 import type { HarnessId } from '@superone/shared/agent-types'
-import { sessionIsLive } from './session-activity-state'
+import { sessionIsLive, sessionNeedsInput } from './session-activity-state'
 import { isListedSession } from '@superone/shared/session-list-visibility'
 
 /** One row of a remote project's session list, as `list_sessions` returns it. */
@@ -130,13 +130,12 @@ export function flattenSessionGroups(
   groupLimit?: number,
 ): SessionListItem[] {
   const items: SessionListItem[] = []
-  const shownSessionId = groupLimit === 0 ? null : activeSessionId
   for (const { parent, children } of visibleSessionGroups(groupSessionRows(rows), groupLimit, activeSessionId)) {
     const hasChildren = children.length > 0
     const collapsed = hasChildren && !expandedIds.has(parent.sessionId)
     items.push({ session: parent, child: false, hasChildren, collapsed })
     const visible = collapsed
-      ? children.filter((child) => child.sessionId === shownSessionId || sessionIsLive(child))
+      ? children.filter(sessionNeedsInput)
       : children
     for (const child of visible) {
       items.push({ session: child, child: true, hasChildren: false, collapsed: false })
@@ -185,7 +184,9 @@ export function visibleSessionGroups(
   activeSessionId?: string | null,
 ): SessionListGroup[] {
   const { attention, scheduled, normal } = partitionSessionGroups(groups)
-  if (limit === 0) return attention
+  if (limit === 0) {
+    return attention.filter((group) => sessionNeedsInput(group.parent) || group.children.some(sessionNeedsInput))
+  }
   const required = [...attention, ...scheduled]
   const visible = limit == null
       ? [...required, ...normal]

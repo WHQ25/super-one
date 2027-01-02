@@ -31,7 +31,8 @@ function Preview({ width = 280 }: { width?: number }) {
     const project = createDefaultProjectState()
     const child = createDefaultPerSessionState()
     child._title = 'M2-3 — Bind the phone number and build the opening wizard'
-    child.status = 'streaming'
+    child.status = 'idle'
+    child.pendingQuestion = { requestId: 'q1', questions: [{ question: 'Continue?', header: '', options: [], multiSelect: false }] }
     child._historyHydrated = false
     child.messages = [{
       id: 'initial-task', role: 'user', status: 'complete', providerId: 'claude',
@@ -139,11 +140,12 @@ export const RemoteChildActivity: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.queryByText('Check the remote build')).not.toBeInTheDocument()
     await userEvent.click(canvas.getByRole('button', { name: 'Start remote child' }))
-    const title = await canvas.findByText('Check the remote build')
+    await expect(canvas.queryByText('Check the remote build')).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: 'Needs input' }))
+    const title = await canvas.findByText('Approve the command')
     await expect(title.closest('.group\\/session')?.querySelector('.lucide-corner-down-right')).not.toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Finish child' }))
-    await expect(canvas.getByText('Check the remote build')).toBeInTheDocument()
-    await userEvent.click(canvas.getByRole('button', { name: 'Read completion' }))
+    await expect(canvas.queryByText('Approve the command')).not.toBeInTheDocument()
     await expect(canvas.queryByText('Check the remote build')).not.toBeInTheDocument()
   },
 }
@@ -449,10 +451,9 @@ function AllNestingPreview() {
     const previousScheduled = useScheduledSendsStore.getState()
     const project = createDefaultProjectState()
     project._activeSessionId = 'opening-wizard'
-    const streaming = createDefaultPerSessionState()
-    streaming.status = 'streaming'
-    project._sessions['review-upload'] = streaming
-    project.unseenCompletedSessions.add('review-upload')
+    const waiting = createDefaultPerSessionState()
+    waiting.pendingQuestion = { requestId: 'q1', questions: [{ question: 'Allow upload?', header: '', options: [], multiSelect: false }] }
+    project._sessions['review-upload'] = waiting
     useAppStore.setState({ currentFolder: NESTED_FOLDER, tmpFolder: null })
     useChatStore.setState({ activeProject: NESTED_FOLDER, projectSessions: { [NESTED_FOLDER]: project } })
     useScheduledSendsStore.setState({

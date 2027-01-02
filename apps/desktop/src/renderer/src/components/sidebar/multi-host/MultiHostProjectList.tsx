@@ -21,7 +21,7 @@ import type { EnvironmentBucket, HostCheckout, SidebarGroupBy, SidebarSort } fro
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { openCreateAutomation } from '@/lib/automation-composer-actions'
 import { ProjectSidebarRow } from '@/components/sidebar/ProjectSidebarRow'
-import { countEnvironmentAttentionSessions, inputProjectPathKey } from '@/components/sidebar/session-state-utils'
+import { environmentMark, inputProjectPathKey } from '@/components/sidebar/session-state-utils'
 import { useChatStore } from '@/stores/chat'
 import { useGlobalSearchStore } from '@/stores/global-search'
 import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness'
@@ -633,10 +633,10 @@ export function EnvironmentHeader({
   folderSessions?: Record<string, SessionHistoryEntry[]>
   childSessions?: Record<string, Record<string, SessionHistoryEntry[]>>
 }) {
-  const attentionCount = useChatStore((state) =>
+  const mark = useChatStore((state) =>
     expanded
-      ? 0
-      : countEnvironmentAttentionSessions(
+      ? null
+      : environmentMark(
           state.projectSessions,
           bucket.checkouts,
           folderSessions,
@@ -668,7 +668,7 @@ export function EnvironmentHeader({
       onRename={(name) => renameEnvironment(bucket.connectionId, name)}
       onEnterFocus={() => focusEnvironment(bucket.environmentId)}
       upgradingLabel={upgradingLabel}
-      attentionCount={attentionCount}
+      mark={mark}
       dragHandle={dragHandle}
     />
   )

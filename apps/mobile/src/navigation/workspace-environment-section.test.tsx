@@ -1,8 +1,9 @@
 import { beforeEach, expect, jest, test } from '@jest/globals'
-import { act, fireEvent, screen } from '@testing-library/react-native'
+import { act, fireEvent, screen, within } from '@testing-library/react-native'
 import type { MobileEnvironmentBucket } from '../multi-device-state'
 import { renderWithTheme } from '../test-render'
 import { WorkspaceListCache } from '../workspace-list-cache'
+import { SessionActivityContext } from './use-session-activity'
 import {
   OfflineEnvironmentsSection,
   WorkspaceEnvironmentSection,
@@ -150,15 +151,65 @@ test('the local host cannot be turned off from the phone', async () => {
     .toEqual(['new-session', 'search', 'add-project'])
 })
 
-test('pierces input-attention project rows and shows attention badge when collapsed', async () => {
+test('pierces input-attention project rows and shows a red icon corner dot when collapsed', async () => {
   const inputPathSet = new Set(['remote:node-1:/srv/app'])
   await renderWithTheme(makeSection({ expanded: false, inputPathSet }))
 
-  expect(screen.getByTestId('environment-attention-env-1')).toBeTruthy()
-  expect(screen.getByText('1')).toBeTruthy()
+  const header = screen.getByTestId('environment-header-env-1')
+  expect(within(header).getByTestId('sidebar-attention-dot')).toBeTruthy()
+  expect(screen.queryByTestId('environment-attention-env-1')).toBeNull()
   expect(screen.getByTestId('environment-pierced-env-1')).toBeTruthy()
   expect(screen.getByText('app')).toBeTruthy()
   expect(screen.queryByText('api')).toBeNull()
+})
+
+test('shows a green corner dot on a collapsed environment for running work without piercing projects', async () => {
+  const { rerender } = await renderWithTheme(
+    <SessionActivityContext.Provider value={{
+      run: {
+        sessionId: 'run',
+        projectPath: 'remote:node-1:/srv/app',
+        status: 'streaming',
+        provider: 'claude',
+        pendingCount: 0,
+        pendingReason: { en: null, zh: null },
+      },
+    }}>
+      {makeSection({ expanded: false })}
+    </SessionActivityContext.Provider>,
+  )
+  const header = screen.getByTestId('environment-header-env-1')
+  expect(within(header).getByTestId('sidebar-running-dot')).toBeTruthy()
+  expect(within(header).queryByTestId('sidebar-attention-dot')).toBeNull()
+  expect(screen.queryByTestId('environment-pierced-env-1')).toBeNull()
+  expect(screen.queryByText('app')).toBeNull()
+
+  await rerender(
+    <SessionActivityContext.Provider value={{
+      run: {
+        sessionId: 'run',
+        projectPath: 'remote:node-1:/srv/app',
+        status: 'streaming',
+        provider: 'claude',
+        pendingCount: 0,
+        pendingReason: { en: null, zh: null },
+      },
+      unread: {
+        sessionId: 'unread',
+        projectPath: 'remote:node-1:/srv/api',
+        status: 'idle',
+        provider: 'codex',
+        pendingCount: 0,
+        isUnseen: true,
+        pendingReason: { en: null, zh: null },
+      },
+    }}>
+      {makeSection({ expanded: false })}
+    </SessionActivityContext.Provider>,
+  )
+  expect(within(screen.getByTestId('environment-header-env-1')).getByTestId('sidebar-attention-dot')).toBeTruthy()
+  expect(within(screen.getByTestId('environment-header-env-1')).queryByTestId('sidebar-running-dot')).toBeNull()
+  expect(screen.queryByTestId('environment-pierced-env-1')).toBeNull()
 })
 
 test('renders retry affordance on project load error and empty message on empty device', async () => {

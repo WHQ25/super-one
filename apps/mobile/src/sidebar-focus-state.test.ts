@@ -6,6 +6,7 @@ import {
   commitsSwipeBack,
   draftScopeForFocus,
   draftsForFocus,
+  environmentFolderMark,
   environmentInputAttentionCount,
   focusBack,
   focusContextKey,
@@ -226,13 +227,20 @@ describe('attention and environment summaries', () => {
     expect(environmentInputAttentionCount(remoteBucket, inputPaths)).toBe(1)
   })
 
-  it('derives input paths from workspace activity and summarizes environment counts', () => {
-    const paths = inputPathsFromActivity({
-      s1: { sessionId: 's1', projectPath: '/work/app', status: 'idle', provider: 'codex', pendingCount: 1, pendingReason: { en: null, zh: null } },
-      s2: { sessionId: 's2', projectPath: '/work/docs', status: 'idle', provider: 'codex', pendingCount: 0, pendingReason: { en: null, zh: null } },
-    })
+  it('derives input paths strictly from pending user input and computes environment corner marks', () => {
+    const activity = {
+      s1: { sessionId: 's1', projectPath: '/work/app', status: 'idle', provider: 'codex' as const, pendingCount: 1, pendingReason: { en: null, zh: null } },
+      s2: { sessionId: 's2', projectPath: '/work/docs', status: 'streaming', provider: 'codex' as const, pendingCount: 0, pendingReason: { en: null, zh: null } },
+      s3: { sessionId: 's3', projectPath: 'remote:node-1:/srv/app', status: 'idle', provider: 'codex' as const, pendingCount: 0, isUnseen: true, pendingReason: { en: null, zh: null } },
+    }
+    const paths = inputPathsFromActivity(activity)
     expect(paths.has('/work/app')).toBe(true)
     expect(paths.has('/work/docs')).toBe(false)
+    expect(paths.has('remote:node-1:/srv/app')).toBe(false)
+    expect(environmentFolderMark(localBucket, { s2: activity.s2 })).toBe('running')
+    expect(environmentFolderMark(localBucket, activity)).toBe('attention')
+    expect(environmentFolderMark(remoteBucket, activity)).toBe('attention')
+    expect(environmentFolderMark(offlineBucket, activity)).toBeNull()
     expect(summarizeEnvironmentCounts(buckets)).toEqual({ total: 3, online: 2, offline: 1 })
   })
 })

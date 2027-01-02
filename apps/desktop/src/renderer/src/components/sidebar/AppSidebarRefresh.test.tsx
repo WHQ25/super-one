@@ -18,7 +18,8 @@ function registerChild() {
     _title: 'New child',
     _historyHydrated: true,
     _parentSessionId: 'sid-1',
-    status: 'streaming',
+    status: 'idle',
+    pendingQuestion: { requestId: 'q1', questions: [{ question: 'Continue?', header: '', options: [], multiSelect: false }] },
     messages: [{
       role: 'user', content: [{ type: 'text', text: 'Review the code' }],
       metadata: {

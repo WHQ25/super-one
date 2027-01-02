@@ -8,6 +8,7 @@ import type { EnvironmentConnection, EnvironmentKind, LoadStatus } from '@/lib/m
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { HostConnectionToggle } from '@/components/sidebar/HostConnectionToggle'
 import { SidebarHoverChevron, sidebarRowActionsClass } from '@/components/sidebar/hover-disclosure'
+import type { ProjectFolderMark } from '@/components/sidebar/session-state-utils'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from '@/components/sidebar/sidebar-double-click'
 import { EnvironmentKindIcon, EnvironmentUpgradingIcon } from './EnvironmentKindIcon'
 import { EnvironmentHoverCard, type EnvironmentHoverDetails } from './EnvironmentHoverCard'
@@ -93,7 +94,7 @@ export function EnvironmentSectionHeader({
   cardOpen,
   details,
   upgradingLabel,
-  attentionCount = 0,
+  mark = null,
   dragHandle,
 }: {
   label: string
@@ -124,7 +125,7 @@ export function EnvironmentSectionHeader({
   details?: EnvironmentHoverDetails
   /** Set while this desktop is installing the node's CLI. The leading glyph becomes the loading bars. */
   upgradingLabel?: string
-  attentionCount?: number
+  mark?: ProjectFolderMark | null
   /** Pointer listeners from a sortable list; the row drags its environment. */
   dragHandle?: ReturnType<typeof useSortable>['listeners']
 }) {
@@ -142,7 +143,7 @@ export function EnvironmentSectionHeader({
       <SidebarHoverChevron
         expanded={open}
         locked={quiet || upgrading}
-        mark={!open && attentionCount > 0 ? 'attention' : undefined}
+        mark={!open && !quiet && mark ? mark : undefined}
         glyph={upgradingLabel
           ? <EnvironmentUpgradingIcon label={upgradingLabel} />
           : <EnvironmentKindIcon kind={kind} connection={connection} path={path} unreachable={unreachable} />}

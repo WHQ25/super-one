@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionActivity } from '@superone/shared/session-activity'
-import { completionSeen, countAttentionSessions, mergeSessionActivity, projectHasAttention, sessionActivityIconStatus, spawnChildWorking } from './session-activity-state'
+import { completionSeen, countAttentionSessions, mergeSessionActivity, projectFolderMark, projectNeedsInput, sessionActivityIconStatus, spawnChildWorking } from './session-activity-state'
 
 const idle: SessionActivity = { sessionId: 'other', projectPath: '/project', provider: 'codex', status: 'idle', completedMessageId: 'reply-1', pendingCount: 0, pendingReason: { en: null, zh: null } }
 
@@ -63,15 +63,48 @@ describe('sessionActivityIconStatus', () => {
   })
 })
 
-describe('projectHasAttention', () => {
-  it('is true when a session in that project is live, pending or unseen', () => {
+describe('projectNeedsInput', () => {
+  it('is true only when a session in that project has pending user input', () => {
     const pending = { ...idle, sessionId: 'ask', projectPath: '/repo', pendingCount: 1 }
-    expect(projectHasAttention({ ask: pending }, '/repo')).toBe(true)
-    expect(projectHasAttention({ ask: pending }, '/other')).toBe(false)
-    expect(projectHasAttention({ other: { ...idle, isUnseen: true } }, '/project')).toBe(true)
-    expect(projectHasAttention({ other: { ...idle, status: 'streaming' } }, '/project')).toBe(true)
-    expect(projectHasAttention({ other: { ...idle, realtimeActive: true } }, '/project')).toBe(true)
-    expect(projectHasAttention({ other: idle }, '/project')).toBe(false)
+    expect(projectNeedsInput({ ask: pending }, '/repo')).toBe(true)
+    expect(projectNeedsInput({ ask: pending }, '/other')).toBe(false)
+    expect(projectNeedsInput({ other: { ...idle, isUnseen: true } }, '/project')).toBe(false)
+    expect(projectNeedsInput({ other: { ...idle, status: 'streaming' } }, '/project')).toBe(false)
+    expect(projectNeedsInput({ other: { ...idle, realtimeActive: true } }, '/project')).toBe(false)
+    expect(projectNeedsInput({ other: idle }, '/project')).toBe(false)
+  })
+})
+
+describe('projectFolderMark', () => {
+  it('returns green for running turns and red for pending or unread root sessions', () => {
+    expect(projectFolderMark({ run: { ...idle, sessionId: 'run', status: 'streaming' } }, ['/project'])).toBe('running')
+    expect(projectFolderMark({ call: { ...idle, sessionId: 'call', realtimeActive: true } }, ['/project'])).toBe('running')
+    expect(projectFolderMark({ ask: { ...idle, sessionId: 'ask', pendingCount: 1 } }, ['/project'])).toBe('attention')
+    expect(projectFolderMark({ unread: { ...idle, sessionId: 'unread', isUnseen: true } }, ['/project'])).toBe('attention')
+  })
+
+  it('prefers red over green and ignores unseen spawn children', () => {
+    expect(projectFolderMark({
+      run: { ...idle, sessionId: 'run', status: 'streaming' },
+      unread: { ...idle, sessionId: 'unread', isUnseen: true },
+    }, ['/project'])).toBe('attention')
+    expect(projectFolderMark({
+      child: { ...idle, sessionId: 'child', parentSessionId: 'parent', isUnseen: true },
+    }, ['/project'])).toBeNull()
+    expect(projectFolderMark(
+      { child: { ...idle, sessionId: 'child', isUnseen: true } },
+      ['/project'],
+      [{ sessionId: 'child', parentSessionId: 'parent' }],
+    )).toBeNull()
+  })
+
+  it('reads cached unseen rows and respects live read overrides', () => {
+    expect(projectFolderMark({}, ['/project'], [{ sessionId: 's1', isUnseen: true }])).toBe('attention')
+    expect(projectFolderMark(
+      { s1: { ...idle, sessionId: 's1', isUnseen: false } },
+      ['/project'],
+      [{ sessionId: 's1', isUnseen: true }],
+    )).toBeNull()
   })
 })
 

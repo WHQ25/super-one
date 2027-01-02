@@ -69,7 +69,7 @@ test('uses the same title and icon size as a session row', async () => {
   expect(screen.getByTestId('session-list-icon')).toHaveStyle({ width: 18, height: 18 })
 })
 
-test('shows a pending session under a collapsed project', async () => {
+test('shows a pending session and red corner dot under a collapsed project', async () => {
   const pending: SessionActivity = {
     sessionId: 'ask', projectPath: '/repo', status: 'idle', provider: 'codex',
     pendingCount: 1, pendingReason: { en: 'Allow Bash?', zh: '允许 Bash？' }, title: 'Needs input',
@@ -81,25 +81,40 @@ test('shows a pending session under a collapsed project', async () => {
   )
   expect(screen.getByText('Needs input')).toBeTruthy()
   expect(screen.getByText('Allow Bash?')).toBeTruthy()
+  expect(screen.getByTestId('sidebar-attention-dot')).toBeTruthy()
 })
 
-test('shows a running session under a collapsed project', async () => {
+test('hides a running session under a collapsed project and shows a green corner dot', async () => {
   const running: SessionActivity = {
     sessionId: 'run', projectPath: '/repo', status: 'streaming', provider: 'claude',
     pendingCount: 0, pendingReason: { en: null, zh: null }, title: 'Long running task',
   }
-  await renderWithTheme(
+  const { rerender } = await renderWithTheme(
     <SessionActivityContext.Provider value={{ run: running }}>
       {row({ seed: [{ sessionId: 'idle', title: 'Idle session' }, { sessionId: 'run', title: 'Long running task' }] })}
     </SessionActivityContext.Provider>,
   )
-  expect(screen.getByText('Long running task')).toBeTruthy()
+  expect(screen.queryByText('Long running task')).toBeNull()
   expect(screen.queryByText('Idle session')).toBeNull()
+  expect(screen.getByTestId('sidebar-running-dot')).toBeTruthy()
+  expect(screen.queryByTestId('sidebar-attention-dot')).toBeNull()
+
+  await rerender(
+    <SessionActivityContext.Provider value={{ run: running }}>
+      {row({ expanded: true, seed: [{ sessionId: 'idle', title: 'Idle session' }, { sessionId: 'run', title: 'Long running task' }] })}
+    </SessionActivityContext.Provider>,
+  )
+  expect(screen.getByText('Long running task')).toBeTruthy()
+  expect(screen.queryByTestId('sidebar-running-dot')).toBeNull()
 })
 
-test('shows an unseen session under a collapsed project', async () => {
+test('hides an unseen session under a collapsed project and prefers a red dot over green', async () => {
   await renderWithTheme(
     <SessionActivityContext.Provider value={{
+      run: {
+        sessionId: 'run', projectPath: '/repo', status: 'streaming', provider: 'claude',
+        pendingCount: 0, pendingReason: { en: null, zh: null }, title: 'Running session',
+      },
       unread: {
         sessionId: 'unread', projectPath: '/repo', status: 'idle', provider: 'codex',
         pendingCount: 0, pendingReason: { en: null, zh: null }, title: 'Unseen completed session',
@@ -109,8 +124,11 @@ test('shows an unseen session under a collapsed project', async () => {
       {row({ seed: [{ sessionId: 'idle', title: 'Idle session' }, { sessionId: 'unread', title: 'Unseen completed session' }] })}
     </SessionActivityContext.Provider>,
   )
-  expect(screen.getByText('Unseen completed session')).toBeTruthy()
+  expect(screen.queryByText('Unseen completed session')).toBeNull()
+  expect(screen.queryByText('Running session')).toBeNull()
   expect(screen.queryByText('Idle session')).toBeNull()
+  expect(screen.getByTestId('sidebar-attention-dot')).toBeTruthy()
+  expect(screen.queryByTestId('sidebar-running-dot')).toBeNull()
 })
 
 test('shows the sessions once expanded', async () => {
@@ -250,7 +268,7 @@ test('reads past a page that ends inside a collaboration parent\'s children', as
   expect(pageCalls(request)).toBe(3)
 })
 
-test('nests a child the host has not listed yet under its parent once it runs again', async () => {
+test('nests a child the host has not listed yet under its parent and keeps it hidden until expanded', async () => {
   const running: SessionActivity = {
     sessionId: 'child', projectPath: '/repo', status: 'streaming', provider: 'claude', parentSessionId: 's1',
     pendingCount: 0, pendingReason: { en: null, zh: null }, title: 'Woken child',
@@ -260,7 +278,10 @@ test('nests a child the host has not listed yet under its parent once it runs ag
       {row({ expanded: true })}
     </SessionActivityContext.Provider>,
   )
-  expect(screen.getByRole('button', { name: 'Show sessions started by Fix the drawer' })).toBeTruthy()
+  const toggle = screen.getByRole('button', { name: 'Show sessions started by Fix the drawer' })
+  expect(toggle).toBeTruthy()
+  expect(screen.queryByText('Woken child')).toBeNull()
+  await act(async () => { fireEvent.press(toggle) })
   expect(screen.getByText('Woken child')).toBeTruthy()
 })
 

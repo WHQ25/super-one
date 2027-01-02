@@ -65,7 +65,7 @@ describe('project child lists', () => {
     expect(screen.getByText('Open child').closest('[data-child-session-list]')).toHaveClass('min-w-0')
   })
 
-  it('reveals a remote running child without loading its transcript or opening the child list', async () => {
+  it('keeps a collapsed parent child list hidden for running and unseen children, and reveals one needing input', async () => {
     const isExpanded = true
     const path = 'remote:conn-b:/work/app'
     const onLoadChildSessions = vi.fn()
@@ -85,29 +85,28 @@ describe('project child lists', () => {
       title: 'Remote running child', parentSessionId: 'parent',
       pendingCount: 0, pendingReason: { en: null, zh: null },
     }
-    // The running notice can precede the title and collaboration relationship.
     act(() => useChatStore.getState().handleAgentEvent({
       type: 'session_activity', activity: { ...activity, title: null, parentSessionId: undefined },
     }))
     expect(screen.queryByText('Remote running child')).toBeNull()
     act(() => useChatStore.getState().handleAgentEvent({ type: 'session_activity', activity }))
-
-    const title = await screen.findByText('Remote running child')
-    const parentRow = screen.getByText('Remote parent').closest('.group\\/session')!
-    // Row → SessionDeleteFrame (two divs) → the parent's group, which also holds its children.
-    expect(parentRow.parentElement?.parentElement?.parentElement).toContainElement(title)
-    expect(title.closest('.group\\/session')?.querySelector('.lucide-corner-down-right')).not.toBeNull()
+    expect(screen.queryByText('Remote running child')).toBeNull()
     expect(onLoadChildSessions).not.toHaveBeenCalled()
     expect(useChatStore.getState().projectSessions[path]._sessions['remote-child'].messages).toEqual([])
 
-    // A completion stays visible until it is read on the source node or a phone.
     act(() => useChatStore.getState().handleAgentEvent({
-      type: 'session_activity', activity: { ...activity, status: 'idle', completedMessageId: 'done' }, completed: true,
+      type: 'session_activity',
+      activity: { ...activity, status: 'idle', pendingCount: 1, title: 'Approve remote child' },
     }))
-    expect(screen.getByText('Remote running child')).toBeInTheDocument()
+    const title = await screen.findByText('Approve remote child')
+    const parentRow = screen.getByText('Remote parent').closest('.group\\/session')!
+    expect(parentRow.parentElement?.parentElement?.parentElement).toContainElement(title)
+    expect(title.closest('.group\\/session')?.querySelector('.lucide-corner-down-right')).not.toBeNull()
+
     act(() => useChatStore.getState().handleAgentEvent({
-      type: 'session_activity', activity: { ...activity, status: 'idle', completedMessageId: 'done', seenCompletedMessageId: 'done' },
+      type: 'session_activity', activity: { ...activity, status: 'idle', pendingCount: 0, completedMessageId: 'done' }, completed: true,
     }))
+    expect(screen.queryByText('Approve remote child')).toBeNull()
     expect(screen.queryByText('Remote running child')).toBeNull()
   })
 
@@ -147,7 +146,7 @@ describe('project child lists', () => {
     expect(screen.getByText('Approve the command')).toBeInTheDocument()
   })
 
-  it('reveals a listed remote child whose activity placeholder has no messages', async () => {
+  it('keeps a listed remote child hidden while collapsed until it needs input', async () => {
     const path = 'remote:conn-b:/work/app'
     render(
       <ProjectSidebarRow
@@ -168,11 +167,18 @@ describe('project child lists', () => {
         pendingCount: 0, pendingReason: { en: null, zh: null },
       },
     }))
+    expect(screen.queryByText('Listed child')).toBeNull()
+    act(() => useChatStore.getState().handleAgentEvent({
+      type: 'session_activity', activity: {
+        sessionId: 'remote-child', projectPath: path, status: 'idle', provider: 'claude',
+        pendingCount: 1, pendingReason: { en: 'Allow Bash?', zh: null },
+      },
+    }))
     expect(await screen.findByText('Listed child')).toBeInTheDocument()
     expect(screen.queryByText('Idle sibling')).toBeNull()
   })
 
-  it('keeps an unseen parent visible when collapsed, but hides unseen children', () => {
+  it('hides unseen parents and unseen children when collapsed and shows the folder attention dot', () => {
     useChatStore.setState({
       projectSessions: {
         [folder.path]: {
@@ -199,7 +205,7 @@ describe('project child lists', () => {
       />,
     )
 
-    expect(screen.getByText('Unseen parent')).toBeInTheDocument()
+    expect(screen.queryByText('Unseen parent')).toBeNull()
     expect(screen.queryByText('Unseen child')).toBeNull()
     expect(screen.queryByText('Idle parent')).toBeNull()
     expect(screen.queryByText('Unseen child of idle')).toBeNull()
@@ -220,6 +226,8 @@ describe('project child lists', () => {
         }}
       />,
     )
+    expect(screen.getByText('Unseen parent')).toBeInTheDocument()
+    expect(screen.queryByText('Unseen child')).toBeNull()
     expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
   })
 

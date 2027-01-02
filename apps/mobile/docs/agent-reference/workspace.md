@@ -66,8 +66,8 @@ project scrolls inside 256px, mounts only the visible window, and loads the
 next page of `SESSION_PAGE_SIZE` (30) near the bottom. There is no Show more
 control. A clipped edge fades 24px, and only while that edge still hides rows.
 Expanded collaboration children scroll in their own 144px list. While that
-list is collapsed, a live, unseen, pending, or foreground child stays inline
-under the parent. A rightward swipe paints Settle, then Pin, then Delete
+list is collapsed, only a child waiting on user input stays inline under the
+parent. A rightward swipe paints Settle, then Pin, then Delete
 against the title. A running turn or a live voice call hides Settle; a row
 already in Settled offers Unsettle and Delete.
 The host still pages *rows*, so a page can stop inside a parent's children.
@@ -77,12 +77,14 @@ the page to learn whether more follow; a refresh of the loaded rows must not
 report one more, or the list pages for it and redraws its loading row.
 A live child the list has not paged in yet is inserted from `session_activity`,
 whose `parentSessionId` nests it under its parent.
-Live work is the exception, matching the desktop sidebar: groups that are
-running, unseen, or waiting on the user stay at the top of the open list. A
-collapsed project still renders those rows in the sidebar flow, outside that
-scroller; the session on screen folds away with its project. In an open project
-the session on screen is appended, not moved to the top, so switching does not
-reshuffle the list. `session_activity` /
+Live work stays prioritized at the top of an open project, matching the desktop
+sidebar: groups that are running, unseen, or waiting on the user sort ahead of
+idle sessions. A collapsed project or collapsed environment hides running and
+unread completions, keeping only rows waiting on user input; instead, collapsed
+folder and device icons show a bottom-right corner dot (red for pending input
+or an unread completion, green for running, red winning over green). In an open
+project the session on screen is appended, not moved to the top, so switching
+does not reshuffle the list. `session_activity` /
 `session.activity` supply the live status and pending copy; the header
 menu shows a red attention dot only for pending/unseen work so a closed drawer
 still says the user is needed.
@@ -110,8 +112,8 @@ such as the Duo held as a book. Reduced motion skips it.
 owned per row (`WorkspaceProjectRow`) rather than per drawer — one shared list
 state could only ever serve one project, which is what made this an accordion. A
 row mounts its list the first time it is expanded, or as soon as a session in it
-is live, unseen, or pending, and keeps it mounted after; collapsing hides ordinary
-rows without dropping the loaded list. Expanding unfolds the rows (height 240ms
+is waiting on user input, and keeps it mounted after; collapsing hides ordinary,
+running, and unread rows without dropping the loaded list. Expanding unfolds the rows (height 240ms
 + staggered fade/slide) rather than snapping them in; collapse is 180ms with no
 stagger. Reduced motion skips both, and so does any expansion the user did not
 tap: the drawer remounts the list on every open with the active project already

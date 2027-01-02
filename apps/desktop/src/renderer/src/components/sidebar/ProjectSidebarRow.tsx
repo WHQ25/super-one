@@ -493,10 +493,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       !!foregroundSessionId && session.sessionId === foregroundSessionId
     const isPinnedGroup = (group: SidebarSessionGroup) =>
       isForegroundSession(group.parent) || group.children.some(isForegroundSession)
-    // A collapsed child list, while the project stays open, keeps running work
-    // and the session on screen. A collapsed project keeps only a prompt.
-    const isVisibleWhenCollapsed = (session: SessionHistoryEntry) =>
-      isAttention(session) || isForegroundSession(session)
 
     const sections = partitionSidebarSessionGroups(
       groupSidebarSessions(sessions),
@@ -508,7 +504,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       ...sections,
       attention: sections.attention.filter((group) =>
         needsUserInput(group.parent)
-        || (!group.parent.parentSessionId && isUnseen(group.parent))
         || group.children.some(needsUserInput)),
     }
     const displayLimit = sections.attention.length + sections.scheduled.length + sections.normal.length
@@ -516,8 +511,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     return {
       groupsToShow,
       showSessions: open || groupsToShow.length > 0,
-      isVisibleWhenCollapsed,
-      isVisibleInCollapsedProject: needsUserInput,
+      needsUserInput,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the two signatures are the change signals for the chat and realtime store state read above through getState
   }, [listedSessions, settledSessions, folder.path, open, liveSessionSig, realtimeSessionSig, scheduledBySession, foregroundSessionId])
@@ -737,7 +731,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
                   const childrenToShow = visibleChildSessions(
                     children,
                     open && childrenExpanded,
-                    open ? derived.isVisibleWhenCollapsed : derived.isVisibleInCollapsedProject,
+                    derived.needsUserInput,
                   )
                   const parentPresentation = sessionPresentation?.(parent)
                   const childRows = childrenToShow.map((child) => {
@@ -782,8 +776,8 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
                       focusEnvironmentId={focusEnvironmentId}
                     />
                     {hasChildren && (
-                      <SidebarHeightMorph morphKey={childrenExpanded}>
-                        {childrenExpanded ? (
+                      <SidebarHeightMorph morphKey={open && childrenExpanded}>
+                        {open && childrenExpanded ? (
                           <ActiveSessionList
                             kind="child"
                             hasMore={childSessionsHasMore[parent.sessionId] === true}

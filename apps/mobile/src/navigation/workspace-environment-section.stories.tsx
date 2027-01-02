@@ -1,7 +1,9 @@
 import { View } from 'react-native'
 import type { MobileEnvironmentBucket } from '../multi-device-state'
+import type { WorkspaceActivity } from '../session-activity-state'
 import { MobileThemeProvider } from '../theme/context'
 import { WorkspaceListCache } from '../workspace-list-cache'
+import { SessionActivityContext } from './use-session-activity'
 import { WorkspaceEnvironmentSection } from './workspace-environment-section'
 import { WorkspaceList } from './workspace-list'
 
@@ -30,17 +32,35 @@ function device(id: string, label: string, projects: number, extra: Partial<Mobi
   }
 }
 
-type FrameProps = { environments: MobileEnvironmentBucket[]; colorScheme?: 'light' | 'dark'; width?: number; height?: number }
+type FrameProps = {
+  environments: MobileEnvironmentBucket[]
+  colorScheme?: 'light' | 'dark'
+  width?: number
+  height?: number
+  activity?: WorkspaceActivity
+  collapsedEnvironmentIds?: string[]
+}
 
-function Frame({ environments, colorScheme = 'light', width = 320, height = 640 }: FrameProps) {
+function Frame({
+  environments,
+  colorScheme = 'light',
+  width = 320,
+  height = 640,
+  activity = {},
+  collapsedEnvironmentIds,
+}: FrameProps) {
+  const cache = new WorkspaceListCache()
+  if (collapsedEnvironmentIds) cache.rememberFolds({ collapsedEnvironmentIds: new Set(collapsedEnvironmentIds) })
   return (
     <MobileThemeProvider colorScheme={colorScheme}>
-      <View style={{ width, height }}>
-        <WorkspaceList client={null} projects={[]} activeProject={null} activeSessionId={null} sessions={[]}
-          cache={new WorkspaceListCache()} visible listRevision={0} environments={environments}
-          onNewSession={() => {}} onOpenSession={() => {}} onPinSession={async () => true}
-          onSettleSession={async () => true} onDeleteSession={async () => true} onSearch={() => {}} onAddProject={() => {}} />
-      </View>
+      <SessionActivityContext.Provider value={activity}>
+        <View style={{ width, height }}>
+          <WorkspaceList client={null} projects={[]} activeProject={null} activeSessionId={null} sessions={[]}
+            cache={cache} visible listRevision={0} environments={environments}
+            onNewSession={() => {}} onOpenSession={() => {}} onPinSession={async () => true}
+            onSettleSession={async () => true} onDeleteSession={async () => true} onSearch={() => {}} onAddProject={() => {}} />
+        </View>
+      </SessionActivityContext.Provider>
     </MobileThemeProvider>
   )
 }
@@ -79,3 +99,46 @@ export const WithOfflineDevice = {
   args: { environments: [device('local', 'Studio', 30), device('gpu', 'GPU box', 0, { connection: 'offline', activePath: null, projectsStatus: 'idle' })] },
 }
 export const NarrowAndShort = { args: { environments: [device('local', 'Studio', 2), device('build', 'Build server', 30)], width: 260, height: 420 } }
+export const CollapsedStatusDots = {
+  args: {
+    environments: [device('local', 'Studio', 2), device('build', 'Build server', 2), device('gpu', 'GPU box', 2)],
+    collapsedEnvironmentIds: ['env-build', 'env-gpu'],
+    activity: {
+      'local-run': {
+        sessionId: 'local-run',
+        projectPath: '/srv/local/project-1',
+        status: 'streaming',
+        provider: 'claude' as const,
+        pendingCount: 0,
+        pendingReason: { en: null, zh: null },
+      },
+      'local-unread': {
+        sessionId: 'local-unread',
+        projectPath: '/srv/local/project-2',
+        status: 'idle',
+        provider: 'codex' as const,
+        pendingCount: 0,
+        isUnseen: true,
+        pendingReason: { en: null, zh: null },
+      },
+      'build-run': {
+        sessionId: 'build-run',
+        projectPath: 'remote:build:/srv/build/project-1',
+        status: 'streaming',
+        provider: 'claude' as const,
+        pendingCount: 0,
+        pendingReason: { en: null, zh: null },
+      },
+      'gpu-unread': {
+        sessionId: 'gpu-unread',
+        projectPath: 'remote:gpu:/srv/gpu/project-1',
+        status: 'idle',
+        provider: 'codex' as const,
+        pendingCount: 0,
+        isUnseen: true,
+        pendingReason: { en: null, zh: null },
+      },
+    },
+  },
+}
+export const CollapsedStatusDotsDark = dark(CollapsedStatusDots)

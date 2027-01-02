@@ -190,11 +190,23 @@ export const HoverCard: Story = {
 export const CollapsedWithAttention: Story = {
   args: {
     expanded: false,
-    attentionCount: 3,
+    mark: 'attention',
   },
   render: (args) => <Frame><EnvironmentSectionHeader {...args} /></Frame>,
   play: async ({ canvasElement }) => {
     const dot = canvasElement.querySelector('[data-slot="sidebar-attention-dot"]')
+    await expect(dot).toBeInTheDocument()
+  },
+}
+
+export const CollapsedWithRunning: Story = {
+  args: {
+    expanded: false,
+    mark: 'running',
+  },
+  render: (args) => <Frame><EnvironmentSectionHeader {...args} /></Frame>,
+  play: async ({ canvasElement }) => {
+    const dot = canvasElement.querySelector('[data-slot="sidebar-running-dot"]')
     await expect(dot).toBeInTheDocument()
   },
 }

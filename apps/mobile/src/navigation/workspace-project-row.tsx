@@ -5,7 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import type { RelayClient } from '@superone/relay-client'
 import { useMobileLocale } from '../i18n/context'
 import type { Project } from '../project-types'
-import { projectHasAttention } from '../session-activity-state'
+import { projectFolderMark, projectNeedsInput } from '../session-activity-state'
 import { listActivityPaths, type SessionListItem, type SessionListRow } from '../session-list-state'
 import { useMobileTheme } from '../theme/context'
 import { SessionListBody, SwipeSessionRow, type SessionListActions } from '../ui'
@@ -14,6 +14,7 @@ import { SessionRowContent } from '../ui/session-row-content'
 import { SESSION_UNFOLD } from '../ui/session-unfold'
 import { sessionListLayout, sessionRowEntering, sessionRowExiting } from '../ui/session-unfold-motion'
 import { SettledSessionSection } from '../ui/settled-session-section'
+import { SidebarIconDot } from '../ui/sidebar-icon-dot'
 import { SpinningIcon } from '../ui/spinning-icon'
 import { HeaderSwipeRow, type SwipeAction } from '../ui/swipe-row'
 import { Text } from '../ui/text'
@@ -54,17 +55,11 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const activity = useContext(SessionActivityContext)
   const storageKey = props.cacheKey ?? resolveWorkspaceCacheKey(props.project.path, props.environmentId)
-  const needsAttention = listActivityPaths(storageKey, props.project.path, props.environmentId)
-    .some((path) => projectHasAttention(activity, path))
+  const activityPaths = listActivityPaths(storageKey, props.project.path, props.environmentId)
+  const needsInput = activityPaths.some((path) => projectNeedsInput(activity, path))
   const expanded = props.hideHeader ? true : props.expanded
-  // Read the first time this project is expanded, and kept after. Collapsing
-  // hides the ordinary list instead of dropping it, so re-expanding costs no
-  // request. Live work is the desktop exception: a collapsed project still
-  // shows running, unseen, and pending sessions, so those rows arm the list
-  // too. Without the gate every project would fetch the moment the drawer
-  // opened. A list already in the cache arms for free — it is not a request.
-  const [armed, setArmed] = useState(expanded || needsAttention || props.cache.get(storageKey) !== undefined)
-  if ((expanded || needsAttention) && !armed) setArmed(true)
+  const [armed, setArmed] = useState(expanded || needsInput || props.cache.get(storageKey) !== undefined)
+  if ((expanded || needsInput) && !armed) setArmed(true)
   // Only a tap on this row plays the unfold. The list opens the active project
   // on its own every time the drawer mounts, and rows sliding in on an
   // expansion nobody asked for read as the list being re-fetched.
@@ -97,6 +92,9 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
   const settledFold = useSettledFold(props.cache, storageKey)
 
   const loading = expanded && (sessions.busy || !sessions.loaded)
+  const folderMark = expanded
+    ? null
+    : projectFolderMark(activity, activityPaths, armed ? sessions.rows : props.cache.get(storageKey)?.rows ?? props.seed)
   const toggle = () => { setTapped(true); props.onToggle() }
   const headerActions: SwipeAction[] = [
     ...(props.onNewSession ? [{ key: 'new-session', label: 'New session', icon: SquarePen, onPress: props.onNewSession }] : []),
@@ -117,11 +115,12 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
         contentStyle={({ revealed }) => ({ minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12,
           borderRadius: radius.md, backgroundColor: revealed ? colors.background : colors.surface })}
       >
-        {() => <>
-          <View testID={loading ? 'project-list-loading' : 'project-list-icon'} accessible={false} style={{ width: 18, height: 18 }}>
+        {({ revealed }) => <>
+          <View testID={loading ? 'project-list-loading' : 'project-list-icon'} accessible={false} style={{ width: 18, height: 18, overflow: 'visible' }}>
             {loading
               ? <SpinningIcon icon={LoaderCircle} size={18} color={colors.mutedForeground} />
               : <Folder size={18} color={colors.mutedForeground} />}
+            <SidebarIconDot mark={folderMark} ringColor={revealed ? colors.background : colors.surface} />
           </View>
           <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 15, flex: 1 }}>{props.project.name}</Text>
           <ProjectChevron expanded={expanded} animate={animate} color={colors.mutedForeground} />

@@ -6,8 +6,8 @@ import {
   type MobileEnvironmentBucket,
   type MobileEnvironmentProject,
 } from './multi-device-state'
-import { sessionIsLive, type WorkspaceActivity } from './session-activity-state'
-import type { SessionListRow } from './session-list-state'
+import { projectFolderMark, sessionNeedsInput, type SidebarIconMark, type WorkspaceActivity } from './session-activity-state'
+import { listActivityPaths, type SessionListRow } from './session-list-state'
 
 export type SidebarFocus =
   | { kind: 'environment'; environmentId: string }
@@ -336,11 +336,32 @@ export function environmentInputAttentionCount(
   return count
 }
 
+export function environmentFolderMark(
+  bucket: Pick<MobileEnvironmentBucket, 'projects'>,
+  activity: WorkspaceActivity,
+  inputPathSet?: ReadonlySet<string>,
+  rowsForKey?: (key: string) => readonly SessionListRow[] | undefined,
+): SidebarIconMark | null {
+  let running = false
+  for (const project of bucket.projects) {
+    if (projectHasInputAttention(project, inputPathSet)) return 'attention'
+    const paths = listActivityPaths(
+      project.key,
+      project.project.path,
+      project.isLocalHost ? undefined : project.environmentId,
+    )
+    const mark = projectFolderMark(activity, paths, rowsForKey?.(project.key))
+    if (mark === 'attention') return 'attention'
+    if (mark === 'running') running = true
+  }
+  return running ? 'running' : null
+}
+
 export function inputPathsFromActivity(activity: WorkspaceActivity): ReadonlySet<string> {
   const paths = new Set<string>()
   for (const session of Object.values(activity)) {
-    if (session.pendingCount > 0 || session.isUnseen || sessionIsLive(session)) {
-      if (session.projectPath) paths.add(session.projectPath)
+    if (sessionNeedsInput(session) && session.projectPath) {
+      paths.add(session.projectPath)
     }
   }
   return paths

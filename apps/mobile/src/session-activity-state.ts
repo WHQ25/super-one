@@ -1,7 +1,9 @@
 import type { SessionActivity } from '@superone/shared/session-activity'
+import { isListedSession } from '@superone/shared/session-list-visibility'
 
 export type MobileSessionActivity = SessionActivity & { isUnseen?: boolean }
 export type WorkspaceActivity = Readonly<Record<string, MobileSessionActivity>>
+export type SidebarIconMark = 'attention' | 'running'
 
 /**
  * Statuses that keep a session reachable in a collapsed project, matching
@@ -16,8 +18,16 @@ export const LIVE_SESSION_STATUSES: ReadonlySet<string> = new Set([
   'background',
 ])
 
+export function sessionNeedsInput(session: { pendingCount?: number }): boolean {
+  return (session.pendingCount ?? 0) > 0
+}
+
+export function sessionIsRunning(session: { status?: string; realtimeActive?: boolean }): boolean {
+  return !!session.realtimeActive || LIVE_SESSION_STATUSES.has(session.status ?? '')
+}
+
 function sessionNeedsAttention(session: Pick<MobileSessionActivity, 'pendingCount' | 'isUnseen'>): boolean {
-  return session.pendingCount > 0 || !!session.isUnseen
+  return sessionNeedsInput(session) || !!session.isUnseen
 }
 
 /**
@@ -106,8 +116,46 @@ export function spawnChildWorking(activity: WorkspaceActivity, parentId: string)
   return false
 }
 
-/** A project row stays open enough to show live, unseen, and pending work. */
-export function projectHasAttention(activity: WorkspaceActivity, projectPath: string): boolean {
+export function projectNeedsInput(activity: WorkspaceActivity, projectPath: string): boolean {
   return Object.values(activity).some((session) =>
-    session.projectPath === projectPath && sessionIsLive(session))
+    session.projectPath === projectPath && sessionNeedsInput(session))
+}
+
+export function projectFolderMark(
+  activity: WorkspaceActivity,
+  projectPaths: readonly string[],
+  rows?: ReadonlyArray<{
+    sessionId: string
+    parentSessionId?: string | null
+    pendingCount?: number
+    isUnseen?: boolean
+    status?: string
+    realtimeActive?: boolean
+    isHidden?: boolean
+    isSettled?: boolean
+  }>,
+): SidebarIconMark | null {
+  const childIds = new Set<string>()
+  const activeById = new Map<string, MobileSessionActivity>()
+  for (const session of Object.values(activity)) {
+    if (!projectPaths.includes(session.projectPath)) continue
+    activeById.set(session.sessionId, session)
+    if (session.parentSessionId) childIds.add(session.sessionId)
+  }
+  for (const row of rows ?? []) {
+    if (row.parentSessionId) childIds.add(row.sessionId)
+  }
+  let running = false
+  for (const session of activeById.values()) {
+    if (sessionNeedsInput(session)) return 'attention'
+    if (session.isUnseen && !childIds.has(session.sessionId)) return 'attention'
+    if (sessionIsRunning(session)) running = true
+  }
+  for (const row of rows ?? []) {
+    if (activeById.has(row.sessionId) || !isListedSession(row)) continue
+    if (sessionNeedsInput(row)) return 'attention'
+    if (row.isUnseen && !childIds.has(row.sessionId)) return 'attention'
+    if (sessionIsRunning(row)) running = true
+  }
+  return running ? 'running' : null
 }

@@ -149,6 +149,28 @@ export function projectFolderMark(
   return running ? 'running' : null
 }
 
+export function environmentMark(
+  projectSessions: Readonly<Record<string, {
+    _sessions?: Readonly<Record<string, InputSession & { _parentSessionId?: string | null }>>
+    unseenCompletedSessions?: ReadonlySet<string>
+  } | undefined>>,
+  checkouts: ReadonlyArray<{ pathKey: string }>,
+  folderSessions?: Readonly<Record<string, ReadonlyArray<{ sessionId: string; parentSessionId?: string | null }> | undefined>>,
+  childSessions?: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<{ sessionId: string }> | undefined>> | undefined>>,
+): ProjectFolderMark | null {
+  let running = false
+  for (const checkout of checkouts) {
+    const mark = projectFolderMark(
+      projectSessions[checkout.pathKey],
+      folderSessions?.[checkout.pathKey],
+      childSessions?.[checkout.pathKey],
+    )
+    if (mark === 'attention') return 'attention'
+    if (mark === 'running') running = true
+  }
+  return running ? 'running' : null
+}
+
 /** Project paths that have a session waiting on the user. Stable when sorted. */
 export function inputProjectPathKey(
   projectSessions: Readonly<Record<string, { _sessions?: Readonly<Record<string, InputSession>> } | undefined>>,

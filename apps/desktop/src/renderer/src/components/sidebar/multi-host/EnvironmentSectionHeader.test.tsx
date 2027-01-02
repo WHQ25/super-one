@@ -286,7 +286,7 @@ describe('environment focus entry', () => {
     expect(screen.getByRole('button', { name: 'Add Project' }).closest('[data-slot="tooltip-trigger"]')).toBeNull()
   })
 
-  it('shows bell and attention count only when collapsed and count is positive', () => {
+  it('shows the corner dot only when collapsed and online', () => {
     const { rerender } = render(
       <EnvironmentSectionHeader
         label="This Mac"
@@ -296,11 +296,26 @@ describe('environment focus entry', () => {
         projectsStatus="ready"
         projectsError={null}
         onToggle={() => {}}
-        attentionCount={2}
+        mark="attention"
       />,
     )
-    const dot = document.querySelector('[data-slot="sidebar-attention-dot"]')
-    expect(dot).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="sidebar-running-dot"]')).toBeNull()
+
+    rerender(
+      <EnvironmentSectionHeader
+        label="This Mac"
+        kind="local"
+        connection="connected"
+        expanded={false}
+        projectsStatus="ready"
+        projectsError={null}
+        onToggle={() => {}}
+        mark="running"
+      />,
+    )
+    expect(document.querySelector('[data-slot="sidebar-running-dot"]')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
 
     rerender(
       <EnvironmentSectionHeader
@@ -311,9 +326,10 @@ describe('environment focus entry', () => {
         projectsStatus="ready"
         projectsError={null}
         onToggle={() => {}}
-        attentionCount={2}
+        mark="attention"
       />,
     )
     expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
+    expect(document.querySelector('[data-slot="sidebar-running-dot"]')).toBeNull()
   })
 })

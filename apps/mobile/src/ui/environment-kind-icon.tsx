@@ -1,7 +1,9 @@
 import { Cloud, CloudOff, Monitor, TriangleAlert, Wifi } from 'lucide-react-native'
 import { View } from 'react-native'
 import type { MobileEnvironmentConnection, MobileEnvironmentKind } from '../multi-device-state'
+import type { SidebarIconMark } from '../session-activity-state'
 import { useMobileTheme } from '../theme/context'
+import { SidebarIconDot } from './sidebar-icon-dot'
 
 export interface EnvironmentKindIconProps {
   kind: MobileEnvironmentKind
@@ -11,6 +13,8 @@ export interface EnvironmentKindIconProps {
   size?: number
   color?: string
   showUpgradeBadge?: boolean
+  mark?: SidebarIconMark | null
+  ringColor?: string
 }
 
 export function EnvironmentKindIcon({
@@ -21,6 +25,8 @@ export function EnvironmentKindIcon({
   size = 14,
   color,
   showUpgradeBadge = true,
+  mark,
+  ringColor,
 }: EnvironmentKindIconProps) {
   const { tokens: { colors } } = useMobileTheme()
   const iconColor = color ?? colors.mutedForeground
@@ -36,7 +42,7 @@ export function EnvironmentKindIcon({
         : 'environment-icon-cloud'
 
   const primary = (
-    <View testID={primaryTestId} accessible={false}>
+    <View testID={primaryTestId} accessible={false} style={{ overflow: 'visible' }}>
       {kind === 'local'
         ? <Monitor size={size} color={iconColor} />
         : isOffline
@@ -44,6 +50,7 @@ export function EnvironmentKindIcon({
           : activePath === 'lan'
             ? <Wifi size={size} color={iconColor} />
             : <Cloud size={size} color={iconColor} />}
+      <SidebarIconDot mark={mark} ringColor={ringColor ?? colors.surface} />
     </View>
   )
 

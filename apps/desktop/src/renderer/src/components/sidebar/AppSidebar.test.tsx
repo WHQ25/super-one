@@ -1087,7 +1087,7 @@ describe('AppSidebar interactions', () => {
     expect(screen.queryByText('Show More')).toBeNull()
   })
 
-  it('shows an unseen session while collapsed and prioritizes it when expanded', async () => {
+  it('hides an unseen session while collapsed with a red dot and prioritizes it when expanded', async () => {
     sessionFixtures.byFolder = {
       '/project-a': [
         ...Array.from({ length: 6 }, (_, index) => ({
@@ -1115,8 +1115,10 @@ describe('AppSidebar interactions', () => {
     const { AppSidebar } = await import('./AppSidebar')
     render(<AppSidebar />)
 
-    expect(await screen.findByText('Unseen completed session')).toBeInTheDocument()
+    await screen.findByText('project-a')
+    expect(screen.queryByText('Unseen completed session')).toBeNull()
     expect(screen.queryByText('Normal session 0')).toBeNull()
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('project-a'))
     const unseen = await screen.findByText('Unseen completed session')

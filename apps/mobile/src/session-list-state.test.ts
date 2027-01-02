@@ -49,9 +49,9 @@ describe('flattenSessionGroups', () => {
     expect(items[1].child).toBe(true)
   })
 
-  it('keeps the active child visible while its parent stays collapsed', () => {
+  it('hides idle and active children while their parent stays collapsed', () => {
     const items = flattenSessionGroups([row('a'), row('a1', 'a'), row('a2', 'a')], NONE, 'a2')
-    expect(items.map((item) => item.session.sessionId)).toEqual(['a', 'a2'])
+    expect(items.map((item) => item.session.sessionId)).toEqual(['a'])
     expect(items[0].collapsed).toBe(true)
   })
 
@@ -220,16 +220,16 @@ it('promotes pending groups ahead of recency, like the desktop sidebar', () => {
     .toEqual(['parent', 'child'])
 })
 
-it('keeps unseen children visible even when their group is collapsed and beyond the reveal limit', () => {
+it('hides unseen children when their group is collapsed while still prioritizing the parent', () => {
   const rows = [row('first'), row('parent'), { ...row('unread', 'parent'), isUnseen: true }]
   expect(flattenSessionGroups(rows, NONE, null, 1).map(item => item.session.sessionId))
-    .toEqual(['parent', 'unread'])
+    .toEqual(['parent'])
 })
 
-it('keeps a running child visible while its group is collapsed and beyond the reveal limit', () => {
+it('hides a running child while its group is collapsed while still prioritizing the parent', () => {
   const rows = [row('first'), row('parent'), { ...row('running', 'parent'), status: 'streaming' }]
   expect(flattenSessionGroups(rows, NONE, null, 1).map(item => item.session.sessionId))
-    .toEqual(['parent', 'running'])
+    .toEqual(['parent'])
 })
 
 describe('attention partition', () => {
@@ -246,7 +246,7 @@ describe('attention partition', () => {
     expect(sections.normal.map((group) => group.parent.sessionId)).toEqual(['idle-a', 'idle-b'])
   })
 
-  it('shows live, pending and unseen groups while the project is collapsed', () => {
+  it('shows only pending-input groups while the project is collapsed', () => {
     const groups = groupSessionRows([
       row('idle'),
       { ...row('pending'), pendingCount: 2 },
@@ -254,7 +254,7 @@ describe('attention partition', () => {
       { ...row('running'), status: 'streaming' },
     ])
     expect(visibleSessionGroups(groups, 0).map((group) => group.parent.sessionId))
-      .toEqual(['pending', 'unread', 'running'])
+      .toEqual(['pending'])
   })
 
   it('drops the active session while a project is collapsed', () => {
@@ -282,10 +282,15 @@ describe('scheduled partition', () => {
       .toEqual(['running', 'sooner', 'later', 'idle-0', 'idle-1', 'idle-2'])
   })
 
-  it('keeps a live scheduled session in attention, and leaves scheduled out of a collapsed project', () => {
-    const groups = groupSessionRows([{ ...scheduled('both', 1_000), isUnseen: true }, scheduled('queued', 2_000), row('idle')])
-    expect(partitionSessionGroups(groups).attention.map((group) => group.parent.sessionId)).toEqual(['both'])
-    expect(visibleSessionGroups(groups, 0).map((group) => group.parent.sessionId)).toEqual(['both'])
+  it('keeps a live scheduled session in attention, and leaves non-pending scheduled out of a collapsed project', () => {
+    const groups = groupSessionRows([
+      { ...scheduled('both', 1_000), isUnseen: true },
+      { ...scheduled('asking', 1_500), pendingCount: 1 },
+      scheduled('queued', 2_000),
+      row('idle'),
+    ])
+    expect(partitionSessionGroups(groups).attention.map((group) => group.parent.sessionId)).toEqual(['both', 'asking'])
+    expect(visibleSessionGroups(groups, 0).map((group) => group.parent.sessionId)).toEqual(['asking'])
   })
 })
 

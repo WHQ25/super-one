@@ -754,4 +754,18 @@ describe('SessionRow scheduled icon', () => {
     )
     expect(container.querySelector('.text-red-500, .text-amber-500')).toBeNull()
   })
+
+  it('says what a remote session waits on before its transcript loads', () => {
+    const folder = 'remote:conn-b:/work/app'
+    const project = createDefaultProjectState()
+    project._sessions.r1 = {
+      ...createDefaultPerSessionState(),
+      _historyHydrated: false,
+      activityPendingCount: 1,
+      activityPendingReason: { en: 'Allow Bash?', zh: '允许 Bash？' },
+    }
+    useChatStore.setState({ projectSessions: { [folder]: project } })
+    render(<SessionRow session={entry('r1', 'Remote task')} folderPath={folder} animateTitle={false} {...noop} />)
+    expect(screen.getByText('Allow Bash?')).toBeInTheDocument()
+  })
 })

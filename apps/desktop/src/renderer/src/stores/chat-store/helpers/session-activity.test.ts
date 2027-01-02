@@ -55,6 +55,20 @@ describe('session activity from a paired machine', () => {
     expect(applySessionActivity(asked, activity({ status: 'streaming', pendingCount: 2 }))).toEqual({})
   })
 
+  it('keeps what the prompt asks, and follows it when another replaces it at the same count', () => {
+    const bash = { en: 'Allow Bash?', zh: '允许 Bash？' }
+    const plan = { en: 'Review plan', zh: '审查计划' }
+    const asked = apply(store(), activity({ status: 'streaming', pendingCount: 1, pendingReason: bash }))
+    expect(projectOf(asked)._sessions.s1.activityPendingReason).toEqual(bash)
+    expect(applySessionActivity(asked, activity({ status: 'streaming', pendingCount: 1, pendingReason: { ...bash } }))).toEqual({})
+
+    const replaced = apply(asked, activity({ status: 'streaming', pendingCount: 1, pendingReason: plan }))
+    expect(projectOf(replaced)._sessions.s1.activityPendingReason).toEqual(plan)
+
+    const answered = apply(replaced, activity({ status: 'streaming' }))
+    expect(projectOf(answered)._sessions.s1).toMatchObject({ activityPendingCount: 0, activityPendingReason: { en: null, zh: null } })
+  })
+
   it('does not let a remote summary overwrite a hydrated session', () => {
     const followed = store({ s1: { status: 'streaming', _historyHydrated: true } })
     expect(applySessionActivity(followed, activity({ status: 'streaming', pendingCount: 3 }))).toEqual({})

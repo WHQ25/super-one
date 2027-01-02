@@ -2,6 +2,7 @@ import { useEffectEvent, useLayoutEffect, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
+import type { SessionActivity } from '@superone/shared/session-activity'
 import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
@@ -43,6 +44,8 @@ interface RowSpec {
   status?: 'streaming' | 'background'
   unseen?: boolean
   pendingPlan?: boolean
+  /** A paired machine's summary of its prompt, held until the transcript loads. */
+  remotePendingReason?: SessionActivity['pendingReason']
   /** A sent turn the host has not started yet. */
   sending?: boolean
 }
@@ -63,7 +66,7 @@ function Preview({
   width?: number
 }) {
   const scheduledKey = scheduledIds.join(',')
-  const liveKey = rows.map((row) => `${row.session.sessionId}:${row.status ?? ''}:${row.unseen ? 1 : 0}:${row.pendingPlan ? 1 : 0}:${row.sending ? 1 : 0}`).join('|')
+  const liveKey = rows.map((row) => `${row.session.sessionId}:${row.status ?? ''}:${row.unseen ? 1 : 0}:${row.pendingPlan ? 1 : 0}:${row.remotePendingReason?.en ?? ''}:${row.sending ? 1 : 0}`).join('|')
   // Re-seeds only when the row content (the keys below) changes, reading the rows as they are then.
   const seedStores = useEffectEvent(() => {
     const prevApp = useAppStore.getState()
@@ -73,7 +76,7 @@ function Preview({
     const project = createDefaultProjectState()
     project._activeSessionId = activeId ?? null
     for (const row of rows) {
-      if (!row.status && !row.unseen && !row.pendingPlan && !row.sending) continue
+      if (!row.status && !row.unseen && !row.pendingPlan && !row.remotePendingReason && !row.sending) continue
       const session = createDefaultPerSessionState()
       if (row.status) session.status = row.status
       if (row.sending) session.awaitingAssistantReply = true
@@ -84,6 +87,11 @@ function Preview({
           planFilePath: '/tmp/plan.md',
           allowedPrompts: [],
         }
+      }
+      if (row.remotePendingReason) {
+        session._historyHydrated = false
+        session.activityPendingCount = 1
+        session.activityPendingReason = row.remotePendingReason
       }
       project._sessions[row.session.sessionId] = session
       if (row.unseen) project.unseenCompletedSessions.add(row.session.sessionId)
@@ -451,6 +459,29 @@ export const PendingPlan: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('.lucide-circle-check')).not.toBeNull()
+  },
+}
+
+export const RemotePendingBeforeHydration: Story = {
+  name: 'Remote prompt before its transcript loads',
+  render: () => (
+    <Preview
+      folderPath="remote:conn-b:/work/app"
+      width={220}
+      rows={[
+        { session: entry('remote-bash', 'Run the migration'), status: 'streaming', remotePendingReason: { en: 'Allow Bash?', zh: '允许 Bash？' } },
+        {
+          session: entry('remote-question', 'Pick a storage layout'),
+          remotePendingReason: {
+            en: 'Which implementation should this project use for its session cache?',
+            zh: '这个项目的会话缓存应该使用哪一种实现方式？',
+          },
+        },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Allow Bash\?|允许 Bash？/)).toBeInTheDocument()
   },
 }
 

@@ -21,7 +21,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { SlotList, SlotScopeProvider } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
-import { getPendingReason, harnessGlyphStatus, sessionRowStoreSlice } from './session-state-utils'
+import { harnessGlyphStatus, sessionPendingReason, sessionRowStoreSlice } from './session-state-utils'
 import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionTitle } from '@/hooks/useSessionTitle'
@@ -303,7 +303,7 @@ export const SessionRow = memo(function SessionRow({
   onRenameSession,
   onDeleteSession,
 }: SessionRowProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const currentFolder = useAppStore((s) => s.currentFolder)
   const hasRealProject = useHasRealProject()
   const realtimeCall = useRealtimeCallStore(useShallow((s) => ({
@@ -313,7 +313,7 @@ export const SessionRow = memo(function SessionRow({
   const remoteSessionIds = useChatStore((s) => s.remoteSessions[folderPath] ?? EMPTY_REMOTE_SESSION_IDS)
   // Deliberately does NOT select `lastEventAt` — it changes on every content
   // delta; stall level reads it lazily via getState() once per second.
-  const { activeSid, status, isUnseen, pendingPermissions, pendingQuestion, pendingPlanApproval, animateInitialTitle } = useChatStore(useShallow((s) => (
+  const { activeSid, status, isUnseen, animateInitialTitle, ...pending } = useChatStore(useShallow((s) => (
     sessionRowStoreSlice(s, folderPath, session.sessionId)
   )))
   useEffect(() => {
@@ -324,7 +324,7 @@ export const SessionRow = memo(function SessionRow({
         { projectPath: folderPath, sessionId: session.sessionId }, () => ({ _animateInitialTitle: false }))
     })
   }, [animateTitle, animateInitialTitle, folderPath, session.sessionId])
-  const pendingReason = getPendingReason(pendingPermissions, pendingQuestion, pendingPlanApproval, t)
+  const pendingReason = sessionPendingReason(pending, i18n.language, t)
   const isRunning = status === 'streaming'
   // Stall color on the title (and fallback spinner) mirrors the chat turn
   // footer: amber after 60s without events, red after 120s. Harness icons no

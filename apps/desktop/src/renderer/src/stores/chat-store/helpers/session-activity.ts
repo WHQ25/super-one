@@ -35,8 +35,12 @@ export function applySessionActivity(
   const followsStatus = session
     ? !hydrated && session.status !== status
     : status !== 'idle' || activity.pendingCount > 0
-  const pendingChanged = !hydrated && (session?.activityPendingCount ?? 0) !== activity.pendingCount
-    && (session != null || followsStatus)
+  // One prompt can replace another without moving the count, so the copy is compared too.
+  const pendingChanged = !hydrated && (session != null || followsStatus) && (
+    (session?.activityPendingCount ?? 0) !== activity.pendingCount
+    || (session?.activityPendingReason?.en ?? null) !== (activity.pendingReason?.en ?? null)
+    || (session?.activityPendingReason?.zh ?? null) !== (activity.pendingReason?.zh ?? null)
+  )
   const metadata: Partial<PerSessionState> = !hydrated && (session || followsStatus)
     ? {
       ...brandFromActivity(activity),
@@ -64,7 +68,7 @@ export function applySessionActivity(
           ...(session ?? { ...applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState()), _historyHydrated: false }),
           ...metadata,
           ...(followsStatus ? { status } : {}),
-          ...(!hydrated ? { activityPendingCount: activity.pendingCount } : {}),
+          ...(!hydrated ? { activityPendingCount: activity.pendingCount, activityPendingReason: activity.pendingReason } : {}),
         } } } : {}),
         ...(unseen ? { unseenCompletedSessions: unseen } : {}),
       },

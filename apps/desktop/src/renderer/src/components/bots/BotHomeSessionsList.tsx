@@ -32,6 +32,27 @@ function dedupeEntries(items: BotSessionListEntry[]): BotSessionListEntry[] {
   return out
 }
 
+async function collectBucketPages(
+  fetchPage: (limit: number, offset: number) => Promise<BotSessionPageResult>,
+  wanted: number,
+  isCurrent: () => boolean,
+): Promise<PagedBucketState | null> {
+  const collected: BotSessionListEntry[] = []
+  let offset = 0
+  let total = 0
+  let hasMore = false
+  while (collected.length < wanted) {
+    const page = await fetchPage(BOT_SESSION_PAGE_SIZE, offset)
+    if (!isCurrent()) return null
+    collected.push(...page.sessions)
+    total = page.total
+    hasMore = page.hasMore
+    offset += page.sessions.length
+    if (!page.hasMore || page.sessions.length === 0) break
+  }
+  return { sessions: dedupeEntries(collected), total, hasMore }
+}
+
 function useBotSessionBucket(
   api: BotManagementAPI,
   botId: string,
@@ -44,33 +65,6 @@ function useBotSessionBucket(
   const revisionRef = useRef(0)
   const loadingMoreRef = useRef(false)
 
-  const reload = useCallback(async (reset: boolean) => {
-    if (!enabled || !fetchPage) return
-    const rev = ++revisionRef.current
-    const wanted = reset
-      ? BOT_SESSION_PAGE_SIZE
-      : Math.max(BOT_SESSION_PAGE_SIZE, sessionsRef.current.length)
-    try {
-      const collected: BotSessionListEntry[] = []
-      let offset = 0
-      let total = 0
-      let hasMore = false
-      while (collected.length < wanted) {
-        const page = await fetchPage(BOT_SESSION_PAGE_SIZE, offset)
-        if (revisionRef.current !== rev) return
-        collected.push(...page.sessions)
-        total = page.total
-        hasMore = page.hasMore
-        offset += page.sessions.length
-        if (!page.hasMore || page.sessions.length === 0) break
-      }
-      const sessions = dedupeEntries(collected)
-      sessionsRef.current = sessions
-      setState({ sessions, total, hasMore })
-    } catch {
-    }
-  }, [enabled, fetchPage])
-
   const loadMore = useCallback(async () => {
     if (!enabled || !fetchPage || loadingMoreRef.current) return
     loadingMoreRef.current = true
@@ -82,6 +76,7 @@ function useBotSessionBucket(
       sessionsRef.current = sessions
       setState({ sessions, total: page.total, hasMore: page.hasMore })
     } catch {
+      return
     } finally {
       loadingMoreRef.current = false
     }
@@ -90,22 +85,43 @@ function useBotSessionBucket(
   useEffect(() => {
     if (!enabled || !fetchPage) return
     sessionsRef.current = []
-    void reload(true)
-    const stopBots = api.onChanged(() => { void reload(false) })
+    const runReload = (reset: boolean) => {
+      const rev = ++revisionRef.current
+      const wanted = reset
+        ? BOT_SESSION_PAGE_SIZE
+        : Math.max(BOT_SESSION_PAGE_SIZE, sessionsRef.current.length)
+      void collectBucketPages(fetchPage, wanted, () => revisionRef.current === rev)
+        .then((next) => {
+          if (!next) return
+          sessionsRef.current = next.sessions
+          setState(next)
+        })
+        .catch(() => undefined)
+    }
+    runReload(true)
+    const stopBots = api.onChanged(() => { runReload(false) })
     const stopHome = api.onHomeChanged?.((changedBotId) => {
-      if (changedBotId === botId) void reload(false)
+      if (changedBotId === botId) runReload(false)
     })
     return () => {
       revisionRef.current += 1
       stopBots()
       stopHome?.()
     }
-  }, [api, botId, enabled, fetchPage, reload])
+  }, [api, botId, enabled, fetchPage])
 
   useEffect(() => {
     if (!enabled || !fetchPage || refreshNonce === 0) return
-    void reload(false)
-  }, [enabled, fetchPage, refreshNonce, reload])
+    const rev = ++revisionRef.current
+    const wanted = Math.max(BOT_SESSION_PAGE_SIZE, sessionsRef.current.length)
+    void collectBucketPages(fetchPage, wanted, () => revisionRef.current === rev)
+      .then((next) => {
+        if (!next) return
+        sessionsRef.current = next.sessions
+        setState(next)
+      })
+      .catch(() => undefined)
+  }, [enabled, fetchPage, refreshNonce])
 
   return {
     sessions: state.sessions,

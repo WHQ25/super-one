@@ -248,6 +248,20 @@ describe('an environment another member passes on', () => {
     await vi.waitFor(() => expect(painted).toHaveBeenCalledWith(session.sessionId), { timeout: 5000 })
   }, 40_000)
 
+  it('brings open chats back when another route takes the place of its connection', async () => {
+    const { host, connected, connectionId, openSession, server } = await shared()
+    const session = await openSession()
+    await host.openRemoteSession(connectionId, { ...session, transcript: true, viewport: VIEWPORT })
+    const resynced = vi.fn()
+    host.onRemoteSessionResync((target) => resynced(target.sessionId))
+
+    const environments = host.connections.meshEnvironments
+    const { route, meshId } = environments.get(connectionId)!
+    environments.update(server.key, { ...route!, tunnel: undefined }, undefined, meshId)
+    await connected()
+    await vi.waitFor(() => expect(resynced).toHaveBeenCalledExactlyOnceWith(session.sessionId), { timeout: 3000 })
+  }, 40_000)
+
   it('holds the member to a narrowed share, and ends everything when it is taken back', async () => {
     const { host, row, connected, connectionId, openSession, share, server, viewer } = await shared({
       grants: [{ capability: 'agent', scope: { harness: ['claude'] } }],

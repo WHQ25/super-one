@@ -601,7 +601,7 @@ describe('BotBehaviorsService', () => {
     await expect(service.deploy('bot-1')).rejects.toThrow(/paired test/)
     writeFileSync(join(node, 'index.test.ts'), "export function test(){throw Error('blocked')}")
     const draft = await service.commit('bot-1')
-    await expect(service.rollback('bot-1', draft.repo!.revisions[0]!.hash)).rejects.toThrow(/blocked/)
+    await expect(service.rollback('bot-1', draft.repo!.mainCommit!)).rejects.toThrow(/blocked/)
     expect((await service.getView('bot-1')).repo!.deployedCommit).toBe(original)
   }, 15000)
 

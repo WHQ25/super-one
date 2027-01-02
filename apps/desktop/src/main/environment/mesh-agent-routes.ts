@@ -53,6 +53,8 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
   const passedOn = new Map<MeshMemberConnection, Set<string>>()
   /** The member each environment was last reached through; the environment's own key for a direct link. */
   const carriers = new Map<string, string>(restored)
+  /** Those last reached over a connection of their own, which redials by itself. */
+  const redialing = new Set<string>()
 
   function stillPassedOn(key: string): boolean {
     const carrier = carriers.get(key)
@@ -81,13 +83,18 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
       if (selected.get(key) === best) return
       selected.set(key, best)
       carriers.set(key, best.connection.memberKey)
+      if (best.tunnel) redialing.add(key)
+      else redialing.delete(key)
       publish(key, best)
       return
     }
     const had = selected.delete(key)
     if (!had && !carriers.has(key)) return
     const away = stillPassedOn(key)
-    if (!away) carriers.delete(key)
+    if (!away) {
+      carriers.delete(key)
+      redialing.delete(key)
+    }
     publish(key, null, away ? 'away' : undefined)
   }
 
@@ -142,7 +149,8 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
           if (links.get(connection) !== routes) return
           routes.delete(target.key)
           reconcile(target.key)
-          if (!isOutOfReach(err)) return
+          // A connection of its own redials. This report was made while the member carried none, so an answer now would replace it.
+          if (!isOutOfReach(err) || redialing.has(target.key)) return
           // The member may be back in touch with it without having anything new to report.
           setTimeout(() => { if (links.get(connection) === routes && !connection.closed) ask() }, DESCRIPTOR_RETRY_MS).unref?.()
         })
@@ -162,6 +170,7 @@ export function meshAgentRoutes(nodeHome: string, skip: (member: Member) => bool
       for (const key of new Set([...selected.keys(), ...carriers.keys()])) publish(key, null, 'stopped')
       selected.clear()
       carriers.clear()
+      redialing.clear()
     },
   }
 }

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { generatePairCode, joinPairRoom, newPairRoomKeys } from '@superone/relay-client/pair-room'
 import {
   ALL_AUTH_SCOPES,
@@ -606,6 +606,57 @@ describe('mesh admission', () => {
       await queued
     } finally {
       await runtime.dispose()
+      db.close()
+    }
+  })
+
+  it('fails every desktop tool at once when its controller is connected and asks for none', async () => {
+    const nodeHome = tempHome('superone-admit-missing-')
+    const db = openNodeDatabase(join(nodeHome, 'state.sqlite'))
+    const runtime = new SessionRuntime(
+      createSqliteSessionStore(db as never),
+      new EventLog(db as never, 'env-ha'),
+      { assertValid: () => {} },
+      'env-ha',
+      createSimulatedTurnRunner({ delayMs: 5, chunks: ['x'] }),
+      { hostActions: createSqliteHostActionStore(db as never), runtimeReaperIntervalMs: 0 },
+    )
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const calls: Promise<unknown>[] = []
+    try {
+      const session = runtime.create({ projectId: 'p1', harnessId: 'codex', controllerClientSessionId: 'desk' })
+      const rename = () => {
+        const call = runtime.requestHostAction({
+          sessionId: session.sessionId, toolName: 'session_rename', toolGroup: HOST_ACTION_TOOL_GROUPS.superone, args: {}, deadlineMs: 120_000,
+        })
+        calls.push(call.catch(() => undefined))
+        return call
+      }
+      const pending = async () => (await runtime.pollHostActions({ controllerClientSessionId: 'desk' })).outstanding?.length
+      const queued = () => (db.prepare(`SELECT COUNT(*) AS n FROM host_actions`).get() as { n: number }).n
+
+      // It just connected: its consumer may still be starting.
+      runtime.noteHostActionConsumer('desk', true)
+      void rename()
+      expect(queued()).toBe(1)
+      now += 20_000
+      await expect(rename()).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('does not run its tools') })
+      expect(queued()).toBe(1)
+      // It asks: the call is queued, until it stops asking.
+      expect(await pending()).toBe(1)
+      void rename()
+      expect(queued()).toBe(2)
+      now += 20_000
+      await expect(rename()).rejects.toMatchObject({ code: 'unavailable' })
+      // Away, it may come back with its consumer: a tool that needs no desktop resource waits for it.
+      runtime.noteHostActionConsumer('desk', false)
+      void rename()
+      expect(queued()).toBe(3)
+    } finally {
+      clock.mockRestore()
+      await runtime.dispose()
+      await Promise.all(calls)
       db.close()
     }
   })

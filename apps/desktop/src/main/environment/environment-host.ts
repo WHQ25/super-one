@@ -393,7 +393,10 @@ export class EnvironmentHost {
     this.hostActionConcurrency = Math.max(2, options.hostActionConcurrency ?? 2)
     this.hostActionPollWaitMs = options.hostActionPollWaitMs ?? 10_000
     this.memberInvocations = new MemberInvocations({
-      executor: this.hostActionExecutor,
+      // This desktop's connection to that host polls for the same client session, so either may claim a call the
+      // session addressed to its controller: it runs as on that connection.
+      executor: (claimed, signal, id) => this.hostActionExecutor(
+        claimed, signal, claimed.meshGrants ? id : this.answeringMeshEntry(this.environmentIdOf(id))?.record.connectionId ?? id),
       concurrency: this.hostActionConcurrency,
       pollWaitMs: this.hostActionPollWaitMs,
       transfers: () => this.transfers && {
@@ -402,9 +405,8 @@ export class EnvironmentHost {
         stop: (connectionId) => { if (![...this.memberDeliveries.values()].includes(connectionId)) this.transfers?.stop(connectionId) },
       },
       carried: (environmentId) => {
-        const known = this.connections.listKnown().find((item) => item.environmentId === environmentId && isMeshEnvironment(item.connectionId))
-        const entry = known && this.connections.isConnected(known.connectionId) ? this.connections.meshEnvironments.get(known.connectionId) : undefined
-        return entry?.live?.supervisor ? { gateway: entry.live.gateway, environmentId } : null
+        const live = this.answeringMeshEntry(environmentId)?.live
+        return live ? { gateway: live.gateway, environmentId } : null
       },
       owes: (connectionId) => listLiveDeliveries(connectionId, Date.now()).length > 0 || nextDeliveryDueAt(connectionId) !== null,
     })
@@ -4669,11 +4671,19 @@ export class EnvironmentHost {
     return this.connections.getGateway(known.environmentId)
   }
 
+  /** The connected mesh environment on which this desktop answers that host's Host Actions, if there is one. */
+  private answeringMeshEntry(environmentId: string | null) {
+    const known = this.connections.listKnown().find((item) => item.environmentId === environmentId && isMeshEnvironment(item.connectionId))
+    if (!known || !this.connections.isConnected(known.connectionId)) return undefined
+    const { meshEnvironments } = this.connections
+    return meshEnvironments.answersHostActions(known.connectionId) ? meshEnvironments.get(known.connectionId) : undefined
+  }
+
   private startHostActionConsumer(connectionId: string): void {
-    // A borrowed link runs no consumer: that host asks for one when it has a call this desktop may run. On a
-    // connection of this desktop's own every action still needs what this desktop grants that host
-    // (`host-action-executor.ts`): a grant to use its Agent does not let it act here.
-    if (isMeshEnvironment(connectionId) && !this.connections.meshEnvironments.recovers(connectionId)) return
+    // A session here may have this desktop as its controller, and the host asks no controller to connect for a
+    // call. Every action still needs what this desktop grants that host (`host-action-executor.ts`): a grant to
+    // use its Agent does not let it act here.
+    if (isMeshEnvironment(connectionId) && !this.connections.meshEnvironments.answersHostActions(connectionId)) return
     const client = this.connections.getClient(connectionId)
     if (!client) return
     const existing = this.hostActionConsumers.get(connectionId)

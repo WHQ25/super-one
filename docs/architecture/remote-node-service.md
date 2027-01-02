@@ -1127,6 +1127,14 @@ with a renewal before the tool runs, because the action may have ended while
 the connection was down. While the tool runs, the claim is renewed every third
 of its TTL, and a renewal the node refuses aborts the run.
 
+A call for the controller is queued for its client session; the node does not
+ask a controller to connect. So a desktop runs the consumer on every
+connection a session can be controlled over: a pairing, a connection of its
+own carried by another member, and a member link straight to the host. Only an
+environment another member routes call by call has none. A mesh controller that
+is connected but has not polled 15 s after it connected, or stopped polling,
+fails the call at once with `unavailable` instead of at its deadline.
+
 ### 12.4 Provider credentials
 
 Provider authentication belongs to the execution environment. A node uses its

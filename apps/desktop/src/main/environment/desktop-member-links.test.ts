@@ -198,7 +198,8 @@ describe('a desktop\'s own links to members of its mesh', () => {
     await stream.update([{ kind: 'projects', environmentId: studio.environmentId }])
     stream.close()
     await vi.waitFor(() => expect(calls.some(call => call.method === 'topic.unsubscribe')).toBe(true))
-    expect(calls.some(call => call.method === 'session.hostActionsPoll')).toBe(false)
+    // It may control sessions there, so it asks for their tools; each still needs what this desktop grants (`host-action-executor.ts`).
+    await vi.waitFor(() => expect(calls.some(call => call.method === 'session.hostActionsPoll')).toBe(true))
     expect(calls.some(call => call.method === 'provider.listModels' || call.method === 'harness.resources')).toBe(false)
     expect(() => host.phoneRouteTarget(studio.environmentId)).toThrow()
     // A member's call stays in the mesh it came in by; this connection is of the other one.

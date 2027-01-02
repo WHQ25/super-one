@@ -725,6 +725,7 @@ export function syncMeshRecords(nodeHome: string, records: MeshRecord[]): MeshSt
 }
 
 function commit(nodeHome: string, document: MeshRosterDocument, records: MeshRecord[]): MeshStatus {
+  const previous = readMeshDocument(nodeHome)
   const candidate = { ...document, records }
   const merged = mergeMeshDocument(candidate)
   if (!merged) throw new Error('roster document is not valid')
@@ -733,13 +734,14 @@ function commit(nodeHome: string, document: MeshRosterDocument, records: MeshRec
     ownerRosterPublicKey: document.ownerRosterPublicKey,
     records: merged.records,
   }
-  const before = merged.type === 'personal' ? mergeMeshDocument(document)?.members ?? [] : []
+  const beforeMerged = merged.type === 'personal' && previous ? mergeMeshDocument(previous) : null
+  const before = beforeMerged?.members ?? []
   writeDocument(nodeHome, sanitized, merged)
   if (merged.type === 'personal') {
     const controls = new Set(merged.members.filter((member) => member.controller).map((member) => member.key))
     const had = new Set(before.filter((member) => member.controller).map((member) => member.key))
     for (const key of had) if (!controls.has(key)) notifyMeshGrantsRevoked(nodeHome, key)
-    if (had.size !== controls.size || [...had].some((key) => !controls.has(key))) notifyMeshOffersChanged(nodeHome)
+    if (beforeMerged?.rosterHash !== merged.rosterHash) notifyMeshOffersChanged(nodeHome)
   }
   return meshStatus(nodeHome)
 }
@@ -792,7 +794,7 @@ export function mergeInAnyOrder(document: MeshRosterDocument, orders: MeshRecord
  * Create a personal mesh with this desktop as its first controller. It gets
  * a home of its own, next to every other mesh this device is in.
  */
-export function createPersonalMesh(nodeHome: string, input: { meshName: string; name?: string }): { home: string; status: MeshStatus } {
+export function createPersonalMesh(nodeHome: string, input: { meshName: string; name?: string; routes?: MeshRouteHint[] }): { home: string; status: MeshStatus } {
   const meshName = input.meshName.trim().slice(0, 64)
   if (!meshName) throw new Error('a mesh needs a name')
   const identity = loadOrCreateIdentity(nodeHome, input.name)
@@ -814,6 +816,7 @@ export function createPersonalMesh(nodeHome: string, input: { meshName: string; 
     epoch: 1,
     rosterKey: rosterHex,
     meshName,
+    ...(input.routes?.length ? { routes: input.routes.map((route) => ({ url: route.url })) } : {}),
   })
   return installPersonalMesh(nodeHome, { meshId, ownerRosterPublicKey: rosterHex, records: [record] }, {
     rosterPem: roster.privateKeyPem,

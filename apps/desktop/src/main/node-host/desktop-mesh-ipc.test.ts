@@ -16,6 +16,7 @@ vi.mock('./node-host-controller', () => ({
 
 import { createMesh, leavePersonalMesh, meshHomeById, meshStatus } from '@superone/runtime/mesh/store'
 import {
+  configureMeshLanBridge,
   createDesktopMesh,
   forgetDesktopMeshProfile,
   getDesktopMeshDevicesView,
@@ -76,6 +77,25 @@ describe('several meshes on the desktop', () => {
     expect(getDesktopMeshDevicesView().roster.find((device) => device.entry)?.worker).toBe(true)
     setDesktopMeshWorker(false)
     expect(getDesktopMeshDevicesView().roster.find((device) => device.entry)?.worker).toBe(false)
+  })
+
+  it('records the configured relay route when creating a personal mesh', async () => {
+    configureMeshLanBridge({
+      getLanEndpoints: () => [],
+      getRelayUrl: () => 'https://relay.super-one.dev/',
+      registerLanPair: () => () => {},
+    })
+    try {
+      const nodeHome = desktopNodeHostPaths(state.userData).nodeHome
+      const created = await createDesktopMesh('Home')
+      const home = meshHomeById(nodeHome, created.meshId)!
+      expect(meshStatus(home).members?.[0]?.routes).toEqual([{ url: 'wss://relay.super-one.dev' }])
+    } finally {
+      configureMeshLanBridge({
+        getLanEndpoints: () => [],
+        registerLanPair: () => () => {},
+      })
+    }
   })
 
   it('changes, leaves, returns to and forgets only the mesh shown', async () => {

@@ -10,7 +10,7 @@ import { watchMeshOffers } from './grant-watch'
 import { isPersonalMeshHome } from './homes'
 import { connectMeshMember, type MeshMemberConnection, type MeshMemberRefusal } from './member-client'
 import type { MemberLink } from './member-router'
-import { dropMeshPeerPaths, grantedToMember, meshPeerReport, meshSetAsidePaths, recordMeshPeerReport, type MeshPeerReport } from './peer-links'
+import { dropMeshPeerPaths, grantedToMember, meshPeerReport, meshSetAsidePaths, recordMeshPeerReport, setMeshMemberOutbound, type MeshPeerReport } from './peer-links'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, ownMeshRouteHintsIssuedAt, relayRouteId } from './route-hints'
 import { meshStatus, readMeshDocument, syncMeshRecords } from './store'
 
@@ -103,13 +103,21 @@ export function memberRoutesOf(
 ): MeshMemberRoute[] {
   const relayOf = (route: { kind: string; url: string }) => route.kind === 'relay'
   const known = new Set([
-    ...members.flatMap((row) => row.routes ?? []).map((route) => relayRouteId(route.url)),
+    ...members.flatMap((row) => row.routes ?? []).map((route) => relayRouteId(route.url)).filter((url): url is string => url !== null),
     ...meshRouteAddressesOf(nodeHome, loadOrCreateIdentity(nodeHome).publicKeyFingerprint).filter(relayOf).map((route) => route.url),
   ])
   const hinted = meshRouteAddressesOf(nodeHome, member.key)
+  const relays = relayRoutesOf({
+    key: member.key,
+    routes: [...(member.routes ?? []), ...hinted.filter((route) => relayOf(route) && known.has(route.url))],
+  })
+  const fallbackRelays = relays.length === 0 && hinted.length === 0 && member.kind === 'desktop'
+    ? relayRoutesOf({ key: member.key, routes: [...known].map((url) => ({ url })) })
+    : []
   return [
     ...hinted.filter((route) => !relayOf(route)).map((route) => ({ id: `${route.kind}:${route.url}`, relayLegs: 0, open: () => openListener(route.url) })),
-    ...relayRoutesOf({ key: member.key, routes: [...(member.routes ?? []), ...hinted.filter((route) => relayOf(route) && known.has(route.url))] }),
+    ...relays,
+    ...fallbackRelays,
   ]
 }
 
@@ -307,15 +315,26 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     const connection = state.connection
     state.connection = null
     state.link = null
-    if (connection) options.onLink?.(connection, null)
+    if (connection) {
+      setMeshMemberOutbound(nodeHome, state.key, false)
+      options.onLink?.(connection, null)
+    }
     connection?.close()
   }
   const holdsFrom = (key: string) => (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
-    // A provider behind it is away, not withdrawn: this link is how the device hears that it is back.
     || (meshPeerReport(nodeHome, key)?.away?.length ?? 0) > 0
     || meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === key)
-  // What this device offers a member and where it says it is, without the signatures: a step with no stored row is signed anew each time it is read.
+  const keepLink = (key: string) => {
+    if (holdsFrom(key)) return true
+    if (!isPersonalMeshHome(nodeHome)) return false
+    const members = roster()?.members
+    if (!members) return false
+    const me = self()
+    return members.some((row) => row.key === me && row.controller === true)
+      && members.some((row) => row.key === key && row.controller === true)
+  }
   const offersTo = (key: string) => JSON.stringify([
+    isPersonalMeshHome(nodeHome) ? meshStatus(nodeHome).rosterHash ?? '' : '',
     ownMeshRouteHintsIssuedAt(nodeHome),
     options.offered(),
     grantedToMember(nodeHome, key),
@@ -361,7 +380,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       },
     })
     if (state.connection === connection) publishLink(connection)
-    state.outcome = holdsFrom(state.key) ? 'connected' : 'noGrants'
+    state.outcome = keepLink(state.key) ? 'connected' : 'noGrants'
     state.announced = offers
     state.announcedAt = Date.now()
   }
@@ -419,6 +438,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
   const adopt = (state: MemberState, member: RosterMember, connection: MeshMemberConnection, route: MeshMemberRoute) => {
     const replaced = state.connection
     state.connection = connection
+    setMeshMemberOutbound(nodeHome, state.key, true)
     state.link = {
       environmentId: member.environmentId,
       relayLegs: connection.relayLegs,
@@ -435,12 +455,13 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     const adoptedAt = Date.now()
     connection.onOffersChanged(() => {
       if (state.connection !== connection) return
-      void exchange(state, connection).then(() => { if (!holdsFrom(state.key)) lost() }).catch(lost)
+      void exchange(state, connection).then(() => { if (!keepLink(state.key)) lost() }).catch(lost)
     })
     connection.onClose((code) => {
       if (state.connection !== connection) return
       state.connection = null
       state.link = null
+      setMeshMemberOutbound(nodeHome, state.key, false)
       options.onLink?.(connection, null)
       if (stopped) return
       // A link that stayed up ends a run of closes. One that was taken and closed again does not: a dial that is
@@ -493,12 +514,9 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
         if (stopped || connection.closed) return connection.close()
         state.retryAt = 0
         state.removal = null
-        if (!holdsFrom(state.key)) {
-          // Told; nothing is held from it, so there is nothing to call over a connection to it. This device
-          // closed it, and dials again only when it has something new to tell.
+        if (!keepLink(state.key)) {
           state.failures = 0
           drop(state)
-          // Published before it closes: what was held here was withdrawn, not only out of reach.
           publishLink(connection)
           options.onLink?.(connection, null)
           connection.close()
@@ -545,8 +563,10 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       // A listener address that did not answer is left alone until its turn comes again.
       const due = manual ? every : every.filter((route) => route.relayLegs > 0 || now >= (state.probes.get(route.id)?.retryAt ?? 0))
       if (state.connection && !state.connection.closed) {
-        // What it passes was set aside when another connection of it closed, a pairing it had here. This link
-        // to it is up, so it is asked again: what it still passes is held again, and the rest is let go.
+        if (!keepLink(state.key)) {
+          drop(state)
+          return
+        }
         if (manual || meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === state.key)) {
           const connection = state.connection
           await exchange(state, connection).catch(() => {
@@ -554,13 +574,16 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
             if (state.connection === connection) drop(state)
           })
           if (!state.connection || state.connection.closed) return
+          if (!keepLink(state.key)) {
+            drop(state)
+            return
+          }
         }
         const legs = state.connection.relayLegs
         const better = due.filter((route) => route.relayLegs < legs)
         if (better.length > 0) await dial(state, member, better)
         return
       }
-      // With no other way to the member, its listeners are tried as often as the member is.
       const routes = due.length > 0 ? due : every
       if (routes.length === 0) {
         state.outcome = 'noRoute'
@@ -568,7 +591,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       }
       if (!manual && state.removal?.hash === (status.rosterHash ?? '') && now < state.removal.retryAt) return
       if (!manual && now < state.retryAt) return schedule(state.retryAt - now)
-      const wanted = manual || state.removal !== null || holdsFrom(member.key)
+      const wanted = manual || state.removal !== null || keepLink(member.key)
         || state.announced !== offersTo(member.key)
         || now - state.announcedAt >= REANNOUNCE_MS
       if (wanted) await dial(state, member, routes)
@@ -618,12 +641,13 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     soon = setTimeout(() => { soon = null; void sync() }, Math.max(delayMs, 0))
     soon.unref?.()
   }
-  // What this device offers changed (a grant, a limit, a capability it holds and passes on), or a member told it something new.
   const stopWatch = watchMeshOffers(nodeHome, (except) => {
     for (const state of states.values()) {
       if (!state.connection || state.connection.closed || state.key === except) continue
       const connection = state.connection
-      void exchange(state, connection).catch(() => drop(state))
+      void exchange(state, connection)
+        .then(() => { if (state.connection === connection && !keepLink(state.key)) drop(state) })
+        .catch(() => drop(state))
     }
     schedule(50)
   })

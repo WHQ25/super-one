@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { generateEd25519KeyPair } from '@superone/runtime/crypto/crypto-util'
 import { openNodeDatabase } from '@superone/runtime/db/database'
 import { meshOfferChains, writeMeshGrants } from '@superone/runtime/mesh/delegations'
-import { dropMeshPeerPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
+import { dropMeshPeerPaths, meshMemberConnected, recordMeshPeerReport, resetMeshPeerLinksForTests, setMeshMemberOutbound } from '@superone/runtime/mesh/peer-links'
 import { rawPublicKeyFromPem } from '@superone/runtime/mesh/sign'
-import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
+import { addMeshMember, createMesh, createPersonalMesh, installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { readMeshDevicesView } from './mesh-devices-view'
 
@@ -130,6 +130,29 @@ describe('readMeshDevicesView', () => {
     writeMeshGrants(node.home, { memberFingerprint: desk.key, grants: [{ capability: 'agent', scope: { harness: 'claude' } }] })
     report()
     expect(step()).toEqual({ origin: 'GPU Node', originKey: node.key, path: 'GPU Node → Studio → Phone', held: false })
+  })
+
+  it('reports a controller-only personal mesh peer online while its outbound link is open', () => {
+    const nodeHome = home()
+    const { home: personalHome } = createPersonalMesh(nodeHome, { meshName: 'Home', name: 'Studio' })
+    const peer = generateEd25519KeyPair()
+    const peerRoster = generateEd25519KeyPair()
+    addMeshMember(personalHome, {
+      key: peer.fingerprint,
+      publicKey: peer.publicKeyRaw.toString('hex'),
+      environmentId: 'env-peer',
+      name: 'Mac mini',
+      kind: 'desktop',
+      controller: true,
+      rosterKey: peerRoster.publicKeyRaw.toString('hex'),
+    })
+    const presence = () => readMeshDevicesView(personalHome, 'Studio', (member) => meshMemberConnected(personalHome, member.key))
+      .roster.find((device) => device.key === peer.fingerprint)?.presence
+    expect(presence()).toBe('offline')
+    setMeshMemberOutbound(personalHome, peer.fingerprint, true)
+    expect(presence()).toBe('online')
+    setMeshMemberOutbound(personalHome, peer.fingerprint, false)
+    expect(presence()).toBe('offline')
   })
 })
 

@@ -23,12 +23,12 @@ import { meshRpcPort } from './index'
 import { admitMeshJoinFrame, MESH_JOIN_REJECTED, MESH_JOIN_REQUEST, MESH_JOIN_ROSTER } from './join'
 import { effectiveCapabilityGrants, setMeshMemberBlocks, writeMeshDisabledCapabilities } from './local-limits'
 import { connectMeshMember } from './member-client'
-import { exchangeMeshOffers } from './member-links'
+import { createMeshMemberLinks, exchangeMeshOffers } from './member-links'
 import { runInstructedJoin } from './move'
 import { createOnlineMeshLinks } from './online-meshes'
 import { admittedCapabilityGrants, recordPassedOnSteps } from './passed-on-grants'
 import { createMemberRpcRouter } from './member-router'
-import { recordMeshPeerReport, signMeshBind } from './peer-links'
+import { meshMemberConnected, recordMeshPeerReport, resetMeshPeerLinksForTests, signMeshBind, watchDeviceMeshPresence } from './peer-links'
 import { exchangeMeshRouteHints, meshMemberIsWorker, publishMeshRouteHints, republishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
 import { rawPublicKeyFromPem, signMeshRecord } from './sign'
 import {
@@ -54,6 +54,7 @@ const dirs: string[] = []
 const closers: Array<() => Promise<void> | void> = []
 afterEach(async () => {
   resetMeshRouteHintsForTests()
+  resetMeshPeerLinksForTests()
   for (const close of closers.splice(0).reverse()) await close()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -118,14 +119,14 @@ async function serve(host: Device) {
       sessions: auth,
     }),
   })
-  closers.push(async () => { await server.close(); db.close() })
+  closers.push(async () => { await server.close().catch(() => {}); db.close() })
   const url = `${server.url.replace(/^http/, 'ws')}/ws`
   const dial = async (home: string) => {
     const connection = await connectMeshMember({ nodeHome: home, member: meshStatus(home).members!.find((row) => row.key === host.key)!, open: () => new WebSocket(url) as never, relayLegs: 0 })
     closers.push(() => connection.close())
     return connection
   }
-  return { dial, auth }
+  return { dial, auth, url, server }
 }
 
 describe('a personal mesh', () => {
@@ -583,6 +584,79 @@ describe('several meshes at once', () => {
     expect(await meshOf(other.status.meshId)).toBe('failed_precondition')
     expect(await meshOf(own.status.meshId)).toBe(own.status.meshId)
   })
+
+  it('records relay routes on the genesis entry of a personal mesh', () => {
+    const mac = device('mac')
+    const { home, status } = createPersonalMesh(mac.nodeHome, {
+      meshName: 'Home',
+      name: 'mac',
+      routes: [{ url: 'wss://relay.example' }],
+    })
+    expect(status.members?.[0]?.routes).toEqual([{ url: 'wss://relay.example' }])
+    expect(meshStatus(home).members?.[0]?.routes).toEqual([{ url: 'wss://relay.example' }])
+  })
+
+  it('keeps links between controller-only devices, tracks presence, and syncs roster changes', async () => {
+    const mac = device('mac')
+    const desk = device('desk')
+    const worker = device('worker')
+    const { home } = createPersonalMesh(mac.nodeHome, { meshName: 'Home', name: 'mac' })
+    const onDesk = join_(home, desk, { controller: true, worker: false })
+    setPersonalMeshWorker(home, false)
+
+    const deskServer = await serve(desk)
+    const presenceEvents: number[] = []
+    const stopPresence = watchDeviceMeshPresence(mac.nodeHome, () => presenceEvents.push(Date.now()))
+    closers.push(stopPresence)
+    const links = createMeshMemberLinks({
+      nodeHome: home,
+      enabled: () => true,
+      offered: () => ['agent'],
+      routesOf: (member) => member.key === desk.key
+        ? [{ id: 'listener', relayLegs: 0, open: () => new WebSocket(deskServer.url) as never }]
+        : [],
+      intervalMs: 60_000,
+    })
+    closers.push(() => links.stop())
+
+    await links.sync()
+    expect(meshMemberConnected(home, desk.key)).toBe(true)
+    expect(meshMemberConnected(onDesk, mac.key)).toBe(true)
+    expect(presenceEvents.length).toBeGreaterThanOrEqual(1)
+    expect(await links.refresh(desk.key)).toEqual([{ key: desk.key, name: 'desk', status: 'connected' }])
+
+    join_(onDesk, worker, { kind: 'node', controller: false })
+    await vi.waitFor(() => expect(meshStatus(home).members?.map((member) => member.key)).toContain(worker.key), { timeout: 5_000 })
+
+    setPersonalMeshWorker(home, true)
+    setMeshMemberController(home, mac.key, false)
+    await vi.waitFor(() => expect(meshMemberConnected(home, desk.key)).toBe(false), { timeout: 5_000 })
+  }, 15_000)
+
+  it('marks a controller-only peer offline once its link closes', async () => {
+    const mac = device('mac')
+    const desk = device('desk')
+    const { home } = createPersonalMesh(mac.nodeHome, { meshName: 'Home', name: 'mac' })
+    join_(home, desk, { controller: true, worker: false })
+    setPersonalMeshWorker(home, false)
+
+    const deskServer = await serve(desk)
+    const links = createMeshMemberLinks({
+      nodeHome: home,
+      enabled: () => true,
+      offered: () => ['agent'],
+      routesOf: (member) => member.key === desk.key
+        ? [{ id: 'listener', relayLegs: 0, open: () => new WebSocket(deskServer.url) as never }]
+        : [],
+      intervalMs: 60_000,
+    })
+    closers.push(() => links.stop())
+
+    await links.sync()
+    expect(meshMemberConnected(home, desk.key)).toBe(true)
+    await deskServer.server.close()
+    await vi.waitFor(() => expect(meshMemberConnected(home, desk.key)).toBe(false), { timeout: 5_000 })
+  }, 15_000)
 
   it('starts the links of the managed slot again when its mesh changes', () => {
     const mac = device('mac')

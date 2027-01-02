@@ -1684,6 +1684,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   configureMeshLanBridge({
     getLanEndpoints: () => remoteControlService.getLanEndpoints(),
     getTailscaleEndpoints: () => remoteControlService.getTailscaleEndpoints(),
+    getRelayUrl: () => readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
     onMeshChanged: () => remoteControlService.meshesChanged(),
     connectedPhones: () => remoteControlService.connectedPhoneKeys(),
     registerLanPair: (channelId, tempKeyHex, onFrame) => {

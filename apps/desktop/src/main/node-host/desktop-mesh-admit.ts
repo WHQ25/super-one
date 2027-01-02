@@ -10,6 +10,7 @@ import {
   type PairRoom,
 } from '@superone/relay-client'
 import { admitMeshJoinFrame, startMeshAdmit, startMeshJoin, type MeshJoinOptions } from '@superone/runtime/mesh/join'
+import { relayRouteId } from '@superone/runtime/mesh/route-hints'
 import { rawPublicKeyFromPem } from '@superone/runtime/mesh/sign'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
@@ -18,7 +19,7 @@ import type {
   MeshAdmitSession,
   MeshJoinInput,
 } from '@superone/shared/mesh/devices-view'
-import type { MeshType } from '@superone/shared/mesh/roster-encoding'
+import type { MeshRouteHint, MeshType } from '@superone/shared/mesh/roster-encoding'
 import { shellQuote } from '../environment/ssh-bootstrap'
 import { openPairRoomSocket } from '../remote/pair-room-socket'
 
@@ -250,15 +251,27 @@ export function openDesktopMeshAdmitRoom(opts: {
   }
 }
 
-/** How this desktop joins a mesh: by name, as a desktop, offering a roster key so the owner can make it an admin. */
-export function desktopJoinOptions(localName: string): MeshJoinOptions & { openSocket: typeof openPairRoomSocket } {
-  return { name: localName, kind: 'desktop', offerRosterKey: true, openSocket: openPairRoomSocket }
+export function desktopRelayRoutes(relayUrl?: string): MeshRouteHint[] {
+  const relay = relayUrl ? relayRouteId(relayUrl) : null
+  return relay ? [{ url: relay }] : []
+}
+
+export function desktopJoinOptions(localName: string, relayUrl?: string): MeshJoinOptions & { openSocket: typeof openPairRoomSocket } {
+  const routes = desktopRelayRoutes(relayUrl)
+  return {
+    name: localName,
+    kind: 'desktop',
+    offerRosterKey: true,
+    openSocket: openPairRoomSocket,
+    ...(routes.length > 0 ? { routes } : {}),
+  }
 }
 
 export async function runDesktopMeshJoin(opts: {
   nodeHome: string
   localName: string
   input: MeshJoinInput
+  relayUrl?: string
   carried?: MeshJoinOptions['carried']
   beforeApply?: MeshJoinOptions['beforeApply']
 }): Promise<void> {
@@ -268,10 +281,11 @@ export async function runDesktopMeshJoin(opts: {
     tailscale: parsed.tailscale,
     relayUrl: parsed.relayUrl,
   })
+  const joinOptions = desktopJoinOptions(opts.localName, opts.relayUrl || parsed.relayUrl)
   await joinOrderedPairRoom(candidates, (candidate) => startMeshJoin(opts.nodeHome, {
     ...parsed,
     relayUrl: candidate.url,
-    ...desktopJoinOptions(opts.localName),
+    ...joinOptions,
     ...(opts.input.worker === undefined ? {} : { worker: opts.input.worker }),
     ...(opts.carried?.length ? { carried: opts.carried } : {}),
     ...(opts.beforeApply ? { beforeApply: opts.beforeApply } : {}),

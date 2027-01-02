@@ -11,6 +11,7 @@ import {
 } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
 import { hasMeshGrantWatch, notifyAllMeshStepsRevoked, notifyMeshOffersChanged } from './grant-watch'
+import { deviceHome } from './homes'
 import { effectiveCapabilityGrants } from './local-limits'
 import { meshProviderTag } from './peer-artifact'
 import { nodeMeshVerifier, pemFromRawPublicKey, signMeshRecord } from './sign'
@@ -66,20 +67,49 @@ const MAX_CHAIN_STEPS = 16
 interface PeerLinks {
   memberByClient: Map<string, string>
   clientByMember: Map<string, string>
+  outbound: Set<string>
   reports: Map<string, MeshPeerReport>
   /** Paths set aside when a member's link closed, to compare with what it reports once it is back. */
   unreachable: Map<string, MeshHeldPath[]>
 }
 
 const linksByHome = new Map<string, PeerLinks>()
+const presenceWatches = new Map<string, Set<() => void>>()
 
 function links(nodeHome: string): PeerLinks {
   let found = linksByHome.get(nodeHome)
   if (!found) {
-    found = { memberByClient: new Map(), clientByMember: new Map(), reports: new Map(), unreachable: new Map() }
+    found = { memberByClient: new Map(), clientByMember: new Map(), outbound: new Set(), reports: new Map(), unreachable: new Map() }
     linksByHome.set(nodeHome, found)
   }
   return found
+}
+
+export function watchDeviceMeshPresence(nodeHome: string, changed: () => void): () => void {
+  const key = deviceHome(nodeHome)
+  const set = presenceWatches.get(key) ?? new Set()
+  set.add(changed)
+  presenceWatches.set(key, set)
+  return () => {
+    set.delete(changed)
+    if (set.size === 0) presenceWatches.delete(key)
+  }
+}
+
+export function setMeshMemberOutbound(nodeHome: string, memberKey: string, connected: boolean): void {
+  const state = links(nodeHome)
+  const key = lower(memberKey)
+  const had = state.outbound.has(key)
+  if (had === connected) return
+  if (connected) state.outbound.add(key)
+  else state.outbound.delete(key)
+  for (const changed of [...presenceWatches.get(deviceHome(nodeHome)) ?? []]) {
+    try {
+      changed()
+    } catch {
+      continue
+    }
+  }
 }
 
 const lower = (value: string) => value.toLowerCase()
@@ -266,7 +296,10 @@ export function unbindMeshClient(nodeHome: string, clientSessionId: string): str
 /** Whether a member is connected now: over its own connection to this host, or one this host holds something over. */
 export function meshMemberConnected(nodeHome: string, memberKey: string): boolean {
   const key = lower(memberKey)
-  return hasMeshGrantWatch(nodeHome, key) || boundMeshClient(nodeHome, key) !== null || (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
+  return hasMeshGrantWatch(nodeHome, key)
+    || boundMeshClient(nodeHome, key) !== null
+    || links(nodeHome).outbound.has(key)
+    || (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
 }
 
 export function meshPeerReport(nodeHome: string, memberKey: string): MeshPeerReport | null {

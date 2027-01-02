@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildCliMeshJoinCommand,
   buildMeshInviteUrl,
+  desktopJoinOptions,
+  desktopRelayRoutes,
   parseMeshJoinInput,
 } from './desktop-mesh-admit'
 import { readMeshDisabledCapabilities, writeMeshDisabledCapabilities } from '@superone/runtime/mesh/local-limits'
@@ -102,5 +104,18 @@ describe('desktop-mesh-admit and mesh-preferences', () => {
     const saved = writeMeshDisabledCapabilities(home, ['computer', 'browser', 'invalid.cap', 'browser'])
     expect(saved).toEqual(['computer', 'browser'])
     expect(readMeshDisabledCapabilities(home)).toEqual(['computer', 'browser'])
+  })
+
+  it('includes normalized relay routes in desktop join options', () => {
+    expect(desktopRelayRoutes('https://relay.super-one.dev/')).toEqual([{ url: 'wss://relay.super-one.dev' }])
+    expect(desktopRelayRoutes('')).toEqual([])
+    expect(desktopRelayRoutes('not-a-url')).toEqual([])
+    expect(desktopJoinOptions('Studio', 'wss://relay.super-one.dev/')).toMatchObject({
+      name: 'Studio',
+      kind: 'desktop',
+      offerRosterKey: true,
+      routes: [{ url: 'wss://relay.super-one.dev' }],
+    })
+    expect(desktopJoinOptions('Studio').routes).toBeUndefined()
   })
 })

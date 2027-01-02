@@ -46,6 +46,7 @@ import {
   buildCliMeshJoinCommand,
   cancelActiveMeshAdmit,
   desktopJoinOptions,
+  desktopRelayRoutes,
   openDesktopMeshAdmitRoom,
   parseMeshJoinInput,
   runDesktopMeshJoin,
@@ -69,6 +70,7 @@ type MeshLanPairRegister = (
 let meshLanBridge: {
   getLanEndpoints: () => string[]
   getTailscaleEndpoints?: () => string[]
+  getRelayUrl?: () => string
   registerLanPair: MeshLanPairRegister
   onMeshChanged?: () => void | Promise<void>
   connectedPhones?: () => string[]
@@ -77,6 +79,7 @@ let meshLanBridge: {
 export function configureMeshLanBridge(bridge: {
   getLanEndpoints: () => string[]
   getTailscaleEndpoints?: () => string[]
+  getRelayUrl?: () => string
   registerLanPair: MeshLanPairRegister
   onMeshChanged?: () => void | Promise<void>
   /** Keys of the mesh phones connected now. */
@@ -163,10 +166,15 @@ export async function ensureDesktopMesh(): Promise<MeshDevicesSnapshot> {
 }
 
 /** Create a personal mesh next to the ones this desktop is in, and show it. */
-export async function createDesktopMesh(name?: string): Promise<MeshDevicesSnapshot> {
+export async function createDesktopMesh(name?: string, relayUrl?: string): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
   const meshName = name?.trim() || t('settings.remote.mesh.selector.defaultName')
-  const { status } = createPersonalMesh(desktopMeshNodeHome(), { meshName, name: localDesktopName() })
+  const routes = desktopRelayRoutes(relayUrl || meshLanBridge?.getRelayUrl?.())
+  const { status } = createPersonalMesh(desktopMeshNodeHome(), {
+    meshName,
+    name: localDesktopName(),
+    ...(routes.length > 0 ? { routes } : {}),
+  })
   selectedMeshId = status.meshId ?? null
   await meshesChanged()
   return selectedMeshView()
@@ -296,7 +304,7 @@ export async function runInstructedDesktopJoin(instruction: MeshMoveInstruction)
   if (readAppSettings().experimentalMeshEnabled !== true) throw new Error('Device Mesh is disabled in settings')
   cancelActiveMeshAdmit()
   const nodeHome = desktopMeshNodeHome()
-  await runInstructedJoin(nodeHome, instruction, desktopJoinOptions(localDesktopName()))
+  await runInstructedJoin(nodeHome, instruction, desktopJoinOptions(localDesktopName(), meshLanBridge?.getRelayUrl?.()))
   resyncMeshPeers(true)
   await ensureNodeHost().catch(() => {})
   await meshLanBridge?.onMeshChanged?.()
@@ -462,7 +470,7 @@ async function openAdmitRoom(opts: {
   onEvent: (event: MeshAdmitEvent) => void
 }): Promise<ReturnType<typeof openDesktopMeshAdmitRoom>> {
   assertMeshFeatureEnabled()
-  if (!inAnyMesh(desktopMeshNodeHome())) await createDesktopMesh()
+  if (!inAnyMesh(desktopMeshNodeHome())) await createDesktopMesh(undefined, opts.relayUrl)
   else await ensureNodeHost().catch(() => {})
   const nodeHome = selectedMeshHome()
   return openDesktopMeshAdmitRoom({
@@ -571,6 +579,7 @@ export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevices
     nodeHome,
     localName: localDesktopName(),
     input,
+    relayUrl: meshLanBridge?.getRelayUrl?.(),
     carried: [...prepared.values()].map((reply) => (reply as { request: never }).request),
     beforeApply: async ({ document, adminFingerprint }) => {
       joined = document.meshId

@@ -327,4 +327,28 @@ describe('the ways to a member', () => {
     publishMeshRouteHints(O.home, [{ kind: 'relay', url: 'https://own.example' }])
     expect(toA()).toEqual(['relay:wss://relay.example', 'relay:wss://own.example'])
   })
+
+  it('falls back to known relays for a desktop member with no roster routes or hints', () => {
+    const [owner, desktop, node] = [home('owner'), home('desktop'), home('node')]
+    createMesh(owner.home, { name: owner.name, kind: 'desktop' })
+    for (const [member, kind] of [[desktop, 'desktop'], [node, 'node']] as const) {
+      addMeshMember(owner.home, {
+        key: member.key,
+        publicKey: Buffer.from(rawPublicKeyFromPem(member.identity.publicKeyPem)).toString('hex'),
+        environmentId: member.identity.environmentId,
+        name: member.name,
+        kind,
+      })
+    }
+    installMeshDocument(desktop.home, readMeshDocument(owner.home)!)
+    const members = meshStatus(owner.home).members!
+    const desktopMember = members.find((member) => member.key === desktop.key)!
+    const nodeMember = members.find((member) => member.key === node.key)!
+    expect(memberRoutesOf(owner.home, desktopMember, members)).toEqual([])
+    publishMeshRouteHints(owner.home, [{ kind: 'relay', url: 'https://own.example/' }])
+    expect(memberRoutesOf(owner.home, desktopMember, members).map((route) => route.id)).toEqual(['relay:wss://own.example'])
+    expect(memberRoutesOf(owner.home, nodeMember, members)).toEqual([])
+    acceptMeshRouteHints(owner.home, desktop.key, [signed(desktop, desktop, [LAN])])
+    expect(memberRoutesOf(owner.home, desktopMember, members).map((route) => route.id)).toEqual([`lan:${LAN.url}`])
+  })
 })

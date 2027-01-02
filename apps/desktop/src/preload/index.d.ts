@@ -26,6 +26,7 @@ import type {
   DraftUpsertRequest,
   EnvironmentInstallProgress,
   EnvironmentListItem,
+  EnvironmentUsageSample,
   ExternalCliHarnessId,
   ExternalCliInstallEvent,
   ExternalCliInstallResult,
@@ -1505,8 +1506,8 @@ export interface EnvironmentAPI extends MediaComposerAPI {
   rename(connectionId: string, label: string): Promise<void>
   /** Store the environment order. Desktop and phone list environments in it. */
   reorder(connectionIds: string[]): Promise<void>
-  /** Installed memory, free memory, and one CPU sample while the host can be asked. */
-  memory(connectionId: string): Promise<{ totalBytes: number | null; freeBytes: number | null; cpuPercent: number | null }>
+  /** Installed memory, free memory, and one CPU sample while the host can be asked; `gpu` adds the GPU load. */
+  memory(connectionId: string, options?: { gpu?: boolean }): Promise<EnvironmentUsageSample>
   retryNow(
     connectionId: string,
   ): Promise<'started' | 'already_connected' | 'blocked' | 'disposed'>

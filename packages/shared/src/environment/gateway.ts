@@ -1,4 +1,4 @@
-import type { EnvironmentLiveStatus, ExecutionEnvironmentDescriptor } from './descriptor'
+import type { EnvironmentLiveStatus, EnvironmentStatusRequest, ExecutionEnvironmentDescriptor } from './descriptor'
 import type { EnvironmentUsageReport } from './subscription-usage'
 import type {
   EnvironmentEventEnvelope,
@@ -43,9 +43,10 @@ export interface EnvironmentGateway {
   getSnapshot?(): Promise<EnvironmentSnapshot>
   /**
    * Free memory (`environment.status`); older nodes reject it as unsupported.
-   * `sampleCpu` asks the node for one CPU sample and waits out that window.
+   * `sampleCpu` asks the node for one CPU sample and waits out that window;
+   * `sampleGpu` asks for the GPU load.
    */
-  getLiveStatus?(options?: { sampleCpu?: boolean }): Promise<EnvironmentLiveStatus>
+  getLiveStatus?(options?: EnvironmentStatusRequest): Promise<EnvironmentLiveStatus>
   /**
    * Subscription usage of the node's logins (`environment.usage`); older nodes reject it as unsupported.
    * `force` skips the node's short cache, for an explicit refresh.

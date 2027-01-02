@@ -66,16 +66,50 @@ export interface EnvironmentMachine {
   memoryBytes: number
   /** GPU model names. */
   gpus?: string[]
+  /** The same GPUs with what else the host can read about them. Older nodes omit it. */
+  gpuDetails?: EnvironmentGpu[]
+}
+
+export interface EnvironmentGpu {
+  name: string
+  /** GPU cores, which Apple GPUs report. */
+  cores?: number
+  /** The GPU's own memory. Apple GPUs have none and use the system memory. */
+  memoryBytes?: number
+}
+
+/** How busy one GPU is. `name` matches `EnvironmentGpu.name`; values the host cannot read are omitted. */
+export interface EnvironmentGpuLoad {
+  name: string
+  /** Whole-number busy share, 0–100. */
+  percent?: number
+  usedMemoryBytes?: number
 }
 
 /**
  * What changes while a node runs, read on demand through `environment.status`.
- * `cpuPercent` is present only when the caller asked for one sample (`sampleCpu: true`).
+ * `cpuPercent` and `gpus` are present only when the caller asked for them (`sampleCpu: true`, `sampleGpu: true`).
  */
 export interface EnvironmentLiveStatus {
   freeMemoryBytes: number
   /** Whole-number busy share, 0–100, from one short sample. */
   cpuPercent?: number
+  /** GPUs whose load the host can read. */
+  gpus?: EnvironmentGpuLoad[]
+}
+
+/** What an `environment.status` call asks for beyond free memory. Older nodes ignore what they do not know. */
+export interface EnvironmentStatusRequest {
+  sampleCpu?: boolean
+  sampleGpu?: boolean
+}
+
+/** A machine's load as the desktop shows it. Null is a value the host did not give. */
+export interface EnvironmentUsageSample {
+  totalBytes: number | null
+  freeBytes: number | null
+  cpuPercent: number | null
+  gpus?: EnvironmentGpuLoad[]
 }
 
 /** Well-known constant for the in-process desktop environment before identity is persisted. */

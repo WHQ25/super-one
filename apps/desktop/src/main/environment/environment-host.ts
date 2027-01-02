@@ -1,4 +1,4 @@
-import type { AdvertisedHarnessId } from '@superone/shared/environment'
+import type { AdvertisedHarnessId, EnvironmentUsageSample } from '@superone/shared/environment'
 import { isEnvironment } from '@superone/shared/environment'
 import { environmentMentionStatus } from '@superone/shared/environment-mention'
 import type { DetailTarget, DetailUpdate } from '@superone/shared/environment/detail'
@@ -3927,21 +3927,23 @@ export class EnvironmentHost {
   }
 
   /**
-   * Installed memory, free memory, and one CPU sample while the host is reachable.
-   * Free and CPU stay null when the host is offline or too old to answer `environment.status`.
+   * Installed memory, free memory, and one CPU sample while the host is reachable,
+   * with the GPU load when `gpu` asks for it. Free and CPU stay null when the host is offline or too old to answer `environment.status`.
    * The sample is this call only. Nothing keeps polling.
    */
-  async memory(connectionId: string): Promise<{ totalBytes: number | null; freeBytes: number | null; cpuPercent: number | null }> {
+  async memory(connectionId: string, options?: { gpu?: boolean }): Promise<EnvironmentUsageSample> {
+    const sampleGpu = options?.gpu === true
     if (connectionId === 'local') {
-      const [{ readLocalNodeContext }, { sampleCpuPercent }] = await Promise.all([
+      const [{ readLocalNodeContext }, { sampleCpuPercent, sampleGpuLoad }] = await Promise.all([
         import('./local-node-context'),
         import('@superone/runtime/machine'),
       ])
-      const [{ machine, live }, cpuPercent] = await Promise.all([
+      const [{ machine, live }, cpuPercent, gpus] = await Promise.all([
         readLocalNodeContext(),
         sampleCpuPercent(),
+        sampleGpu ? sampleGpuLoad() : undefined,
       ])
-      return { totalBytes: machine.memoryBytes, freeBytes: live.freeMemoryBytes, cpuPercent }
+      return { totalBytes: machine.memoryBytes, freeBytes: live.freeMemoryBytes, cpuPercent, ...(gpus ? { gpus } : {}) }
     }
     const known = this.connections.listKnown().find((item) => item.connectionId === connectionId)
     const gateway = known ? this.getGateway(known.environmentId) : null
@@ -3950,7 +3952,7 @@ export class EnvironmentHost {
     }
     const [descriptor, live] = await Promise.all([
       gateway.getDescriptor().catch(() => null),
-      gateway.getLiveStatus({ sampleCpu: true }).catch(() => null),
+      gateway.getLiveStatus({ sampleCpu: true, ...(sampleGpu ? { sampleGpu } : {}) }).catch(() => null),
     ])
     const cpuPercent = typeof live?.cpuPercent === 'number' && Number.isFinite(live.cpuPercent)
       ? Math.min(100, Math.max(0, Math.round(live.cpuPercent)))
@@ -3959,6 +3961,7 @@ export class EnvironmentHost {
       totalBytes: descriptor?.machine?.memoryBytes ?? null,
       freeBytes: live?.freeMemoryBytes ?? null,
       cpuPercent,
+      ...(live?.gpus ? { gpus: live.gpus } : {}),
     }
   }
 

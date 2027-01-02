@@ -37,6 +37,7 @@ import type {
   QuestionResponseInput,
   SendMessageInput,
   ListSessionsOptions,
+  EnvironmentStatusRequest,
   SessionGateway,
   SessionLoadResult,
   TranscriptFoldResult,
@@ -515,7 +516,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.systemInfo()
   }
 
-  async getLiveStatus(options?: { sampleCpu?: boolean }) {
+  async getLiveStatus(options?: EnvironmentStatusRequest) {
     return this.client.liveStatus(options)
   }
 

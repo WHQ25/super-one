@@ -15,7 +15,7 @@ import type { TerminalCommandRule } from '@superone/shared/terminal-command-rule
 import type { AttachmentOriginalStatus, ControllerPairingEvent, NodePairingEvent, DshPluginInstallSource, StageAttachmentOriginalRequest, StageRemoteFileRequest, StagedRemoteFile, FileEntryKind, PinnedSessionEntry, ScheduledSend, SettledSessionPage, WindowFoldStep, WindowMiniMode } from '@superone/shared/agent-types'
 import type { GitHubItemState, GitHubRefKind, GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
 import type { ConsumerBinding, ConsumerId, Credential, EndpointOverride, Platform, ServiceEndpoint } from '@superone/shared/platform-registry'
-import type { DraftListEntry, DraftUpsertRequest, EnvironmentUsageReport, ExternalCliHarnessId, ExternalCliInstallEvent, ExternalCliInstallResult, ExternalCliUpdateCheckOptions, ExternalCliUpdateInfo, PairRemoteInput, ProjectSnapshot, RepairPairingInput } from '@superone/shared/environment'
+import type { DraftListEntry, DraftUpsertRequest, EnvironmentUsageReport, EnvironmentUsageSample, ExternalCliHarnessId, ExternalCliInstallEvent, ExternalCliInstallResult, ExternalCliUpdateCheckOptions, ExternalCliUpdateInfo, PairRemoteInput, ProjectSnapshot, RepairPairingInput } from '@superone/shared/environment'
 import type { UsageCountsQueryRange, UsageStatsResult } from '@superone/shared/usage-stats'
 import type { IosSimulatorChrome, IosSimulatorCreateRequest, IosSimulatorDevice, IosSimulatorRuntimeOption, IosSimulatorStatus } from '@superone/shared/ios-simulator'
 import type { DeviceCapture, DeviceDescriptor, DeviceFrame, DeviceInput, DeviceInputResult, DeviceState, DeviceStreamOptions, DeviceViewfinderClaim } from '@superone/shared/device'
@@ -869,12 +869,8 @@ const environmentAPI = {
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_RENAME, connectionId, label),
   reorder: (connectionIds: string[]) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_REORDER, connectionIds) as Promise<void>,
-  memory: (connectionId: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_MEMORY, connectionId) as Promise<{
-      totalBytes: number | null
-      freeBytes: number | null
-      cpuPercent: number | null
-    }>,
+  memory: (connectionId: string, options?: { gpu?: boolean }) =>
+    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_MEMORY, connectionId, options) as Promise<EnvironmentUsageSample>,
   retryNow: (connectionId: string) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_RETRY_NOW, connectionId) as Promise<
       'started' | 'already_connected' | 'blocked' | 'disposed'

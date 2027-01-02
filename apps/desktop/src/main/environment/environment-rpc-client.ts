@@ -1,5 +1,5 @@
 import { SUBSCRIPTION_HARNESSES } from '@superone/shared/environment'
-import type { ControlLease, EnvironmentLiveStatus, EnvironmentUsageReport, EnvironmentUsageRequest, ExecutionEnvironmentDescriptor, TerminalReadResult, TopicSubscribeInput } from '@superone/shared/environment'
+import type { ControlLease, EnvironmentLiveStatus, EnvironmentStatusRequest, EnvironmentUsageReport, EnvironmentUsageRequest, ExecutionEnvironmentDescriptor, TerminalReadResult, TopicSubscribeInput } from '@superone/shared/environment'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 import type { UsageCountsQueryRange, UsageStatsResult } from '@superone/shared/usage-stats'
@@ -28,8 +28,8 @@ export abstract class EnvironmentRpcClient {
     return this.rpc('environment.systemInfo')
   }
 
-  async liveStatus(options?: { sampleCpu?: boolean }): Promise<EnvironmentLiveStatus> {
-    return this.rpc('environment.status', options?.sampleCpu ? { sampleCpu: true } : undefined)
+  async liveStatus(options?: EnvironmentStatusRequest): Promise<EnvironmentLiveStatus> {
+    return this.rpc('environment.status', options)
   }
 
   async usage(force?: boolean): Promise<EnvironmentUsageReport> {

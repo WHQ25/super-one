@@ -1,9 +1,25 @@
-import { cpus, freemem, type CpuInfo } from 'node:os'
+import { cpus, freemem, platform, type CpuInfo } from 'node:os'
 import type { EnvironmentLiveStatus } from '@superone/shared/environment'
+import { runCommand, type RunCommand } from './command'
+
+/**
+ * Memory macOS can hand out, from `vm_stat`: free, purgeable and file cache
+ * pages, as Activity Monitor counts it. `os.freemem()` there is only the free
+ * pages, which stay close to zero on a healthy Mac.
+ */
+export function parseVmStat(output: string): number | null {
+  const pageSize = Number(/page size of (\d+) bytes/.exec(output)?.[1])
+  const pages = ['Pages free', 'Pages purgeable', 'File-backed pages'].map((name) => (
+    Number(new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(output)?.[1])
+  ))
+  const bytes = pages.reduce((sum, count) => sum + count, 0) * pageSize
+  return Number.isFinite(bytes) ? bytes : null
+}
 
 /** Free memory now; the rest of a machine's facts are static (`machine-info.ts`). */
-export function readLiveStatus(): EnvironmentLiveStatus {
-  return { freeMemoryBytes: freemem() }
+export async function readLiveStatus(run: RunCommand = runCommand): Promise<EnvironmentLiveStatus> {
+  const available = platform() === 'darwin' ? parseVmStat((await run('vm_stat', [])) ?? '') : null
+  return { freeMemoryBytes: available ?? freemem() }
 }
 
 /** Long enough for a stable percent, short enough that a hover card does not wait. */
